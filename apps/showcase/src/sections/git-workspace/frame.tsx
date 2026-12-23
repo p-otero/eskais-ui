@@ -9,7 +9,12 @@ const projects = [
   { value: "LNT", label: "LNT · Lantern" },
 ]
 
-type View = "tasks" | "activity" | "git"
+export const View = {
+  tasks: "tasks",
+  activity: "activity",
+  git: "git",
+} as const
+export type View = (typeof View)[keyof typeof View]
 
 const views: { id: View; label: string }[] = [
   { id: "tasks", label: "Tasks" },

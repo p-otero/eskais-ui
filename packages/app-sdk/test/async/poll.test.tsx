@@ -4,16 +4,13 @@ import { StrictMode, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 import es from "../../locales/es.json"
-import {
-  defineLocale,
-  ErrorReason,
-  PollStatus,
-  pollUntil,
-  ServiceErrorKind,
-  toServiceError,
-  WorkErrorCode,
-} from "../../src/index.ts"
-import { DataLayer, usePollUntil } from "../../src/react/index.ts"
+import { defineLocale, ErrorReason, ServiceErrorKind } from "../../src/index.ts"
+import { PollStatus } from "../../src/entry/live.ts"
+import { pollUntil } from "../../src/async/poll.ts"
+import { toServiceError } from "../../src/entry/blocks.ts"
+import { WorkErrorCode } from "../../src/async/constants.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { usePollUntil } from "../../src/react/entry/live.ts"
 
 const Visibility = { hidden: "hidden", visible: "visible" } as const
 type Visibility = (typeof Visibility)[keyof typeof Visibility]

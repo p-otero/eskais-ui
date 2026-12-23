@@ -1,8 +1,9 @@
-import { hashKey, type DefaultedQueryObserverOptions, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { hashKey, type DefaultedQueryObserverOptions, type QueryClient, type QueryKey } from "@tanstack/query-core"
 
 import type { Controller, ControllerScope } from "../controller/controller.ts"
-import { Operation, TotalKind } from "../core/constants.ts"
+import { Operation, ResourceAction, TotalKind } from "../core/constants.ts"
 import type { CallContext, Page, Query } from "../core/contracts.ts"
+import { isAllowed, refusalError } from "../core/decision.ts"
 import type { ServiceError } from "../core/errors.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { RefreshPolicy, Resource } from "../resource/resource.ts"
@@ -153,6 +154,12 @@ export function buildQuery<T, Id, F>(
   }
 }
 
+function readable<T, Id, F, R>(resource: Resource<T, Id, F>, session: CallContext["session"], read: () => R): R {
+  const decision = resource.check(ResourceAction.list, undefined, { session })
+  if (!isAllowed(decision)) throw refusalError(ResourceAction.list, decision)
+  return read()
+}
+
 export function makePageConfig<T, Id, F, S>(
   client: QueryClient,
   targetResource: Resource<T, Id, F> & ResourceSummarized<S>,
@@ -172,11 +179,14 @@ export function makePageConfig<T, Id, F, S>(
     queryFn: (context) =>
       politeRead(context, () =>
         heldRead(client, targetResource, queryKey, targetPolicy.newRows, () =>
-          targetErrors.run((call) => listPage(targetResource, query, call), {
-            operation: Operation.query,
-            signal: context.signal,
-            session: targetSession,
-          }),
+          targetErrors.run(
+            (call) => readable(targetResource, targetSession, () => listPage(targetResource, query, call)),
+            {
+              operation: Operation.query,
+              signal: context.signal,
+              session: targetSession,
+            },
+          ),
         ),
       ),
     retry: false,

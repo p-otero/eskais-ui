@@ -27,6 +27,7 @@ import { themeGlassItemStrength, type Overrides, type ThemeEditorStore } from ".
 import { GlassControls } from "./theme-editor-glass"
 import { ShapeControls } from "./theme-editor-shape"
 import { themeSnippet } from "./theme-snippet"
+import { GLASS_THEME, LEFT_OFF } from "./appearance-values"
 
 const CUSTOM = "custom"
 
@@ -154,8 +155,8 @@ function ThemeEditor<Theme extends string, Palette extends string>({
   const customised = Object.keys(colours).length > 0
   const snippet = themeSnippet(seeds, {
     density,
-    radius: savedRadius === null && !radiusPicked && appearance.radius.defaultValue !== "default" ? null : radius,
-    glass: theme === "glass" ? (glass ?? themeGlassItemStrength) : undefined,
+    radius: savedRadius === null && !radiusPicked && appearance.radius.defaultValue !== LEFT_OFF ? null : radius,
+    glass: theme === GLASS_THEME ? (glass ?? themeGlassItemStrength) : undefined,
   })
   const override = (next: Overrides) => {
     store.set({ ...overrides, ...next })

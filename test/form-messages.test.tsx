@@ -19,6 +19,9 @@ import {
   type FormMessages,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { FormIssueCode } from "@/components/ui/form-messages"
+
+const ROOT_HANDLE = "root"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -42,7 +45,7 @@ const handleSchema = effectLike<{ handle: string }>((value) => {
   const handle = String(value.handle ?? "")
   if (handle === "") return [{ message: "Expected a handle", path: ["handle"] }]
   if (handle.includes(" ")) return [{ message: "form.handle.spaces", path: ["handle"] }]
-  if (handle === "root") return [{ message: "Handles can't be root", path: [{ key: "handle" }] }]
+  if (handle === ROOT_HANDLE) return [{ message: "Handles can't be root", path: [{ key: "handle" }] }]
   return []
 })
 
@@ -168,7 +171,9 @@ test("a field's messages win over the form's, and undefined falls back to the de
   render(
     <HandleForm
       messages={formMessagesEs}
-      fieldMessages={(issue) => (issue.code === "required" ? `Pick a ${issue.label?.toLowerCase()}` : undefined)}
+      fieldMessages={(issue) =>
+        issue.code === FormIssueCode.required ? `Pick a ${issue.label?.toLowerCase()}` : undefined
+      }
     />,
   )
   await user.click(screen.getByRole("button", { name: "Save" }))
@@ -205,7 +210,27 @@ test("Zod issues get stable codes and params", async () => {
   )
   await user.click(screen.getByRole("button", { name: "Save" }))
   await screen.findByText("Use at most 4 characters.")
-  expect(seen).toEqual(expect.arrayContaining(['name:maxLength:{"max":4}', 'seats:min:{"min":2}', "site:url:{}"]))
+  expect(seen).toEqual(
+    expect.arrayContaining(['name:maxLength:{"max":4}', 'seats:min:{"min":2,"inclusive":true}', "site:url:{}"]),
+  )
+})
+
+test("a bound the value must pass, as .positive(), says so: more than 0, not 0 or more", async () => {
+  const user = userEvent.setup({ delay: null })
+  render(
+    <Form
+      schema={z.object({ amount: z.number().positive(), seats: z.number().lt(10) })}
+      defaultValues={{ amount: 0, seats: 10 }}
+      onSubmit={() => {}}
+    >
+      <FormField name="amount" label="Amount" render={() => <span>amount</span>} />
+      <FormField name="seats" label="Seats" render={() => <span>seats</span>} />
+      <FormActions labels={{ submit: "Save" }} />
+    </Form>,
+  )
+  await user.click(screen.getByRole("button", { name: "Save" }))
+  expect(await screen.findByText("Enter more than 0.")).toBeTruthy()
+  expect(screen.getByText("Enter less than 10.")).toBeTruthy()
 })
 
 test("toFormErrors reads issue lists, objects and FormServerError-like shapes", () => {

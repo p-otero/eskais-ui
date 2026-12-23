@@ -2,12 +2,13 @@ import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ProposalActions } from "@/components/ui/proposal-actions"
+import type { ToolApprovalState } from "@/components/ui/tool-approval-primitive"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export default function ProposalActionsDemo() {
   const attempts = useRef(0)
-  const [decision, setDecision] = useState<"approved" | "rejected">()
+  const [decision, setDecision] = useState<typeof ToolApprovalState.approved | typeof ToolApprovalState.rejected>()
   return (
     <div className="flex flex-col items-center gap-items">
       <p className="text-body-sm text-muted-foreground" aria-live="polite">

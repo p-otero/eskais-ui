@@ -1,14 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import {
-  fieldErrorsByPath,
-  fieldPathOf,
-  httpServiceError,
-  linesTotal,
-  moveItem,
-  quantityTimes,
-  rowErrorsOf,
-} from "../../src/index.ts"
+import { fieldErrorsByPath, fieldPathOf, rowErrorsOf } from "../../src/forms/field-path.ts"
+import { httpServiceError, quantityTimes } from "../../src/index.ts"
+import { linesTotal, moveItem } from "../../src/forms/lines.ts"
 
 const springOrder = {
   errors: [

@@ -4,11 +4,27 @@
  * it exists but couldn't be opened, like another app holding it (NotReadableError, AbortError). `insecure-context`:
  * `getUserMedia` needs HTTPS or localhost. `unsupported`: the browser has no `getUserMedia`.
  */
-type MicrophoneError = "not-allowed" | "not-found" | "not-readable" | "insecure-context" | "unsupported" | "unknown"
+export const MicrophoneError = {
+  notAllowed: "not-allowed",
+  notFound: "not-found",
+  notReadable: "not-readable",
+  insecureContext: "insecure-context",
+  unsupported: "unsupported",
+  unknown: "unknown",
+} as const
+export type MicrophoneError = (typeof MicrophoneError)[keyof typeof MicrophoneError]
+
+/** What asking for the microphone gave: a stream, a person's no, or an error. */
+export const MicrophoneState = {
+  listening: "listening",
+  denied: "denied",
+  error: "error",
+} as const
+export type MicrophoneState = (typeof MicrophoneState)[keyof typeof MicrophoneState]
 
 type MicrophoneResult =
-  | { state: "listening"; stream: MediaStream }
-  | { state: "denied" | "error"; error: MicrophoneError; cause?: unknown }
+  | { state: typeof MicrophoneState.listening; stream: MediaStream }
+  | { state: typeof MicrophoneState.denied | typeof MicrophoneState.error; error: MicrophoneError; cause?: unknown }
 
 const defaultConstraints: MediaTrackConstraints = {
   echoCancellation: true,
@@ -42,7 +58,7 @@ async function requestMicrophone(audio: MediaTrackConstraints | true = defaultCo
     return { state: "listening", stream: await devices.getUserMedia({ audio }) }
   } catch (cause) {
     const error = microphoneError(cause)
-    return { state: error === "not-allowed" ? "denied" : "error", error, cause }
+    return { state: error === MicrophoneError.notAllowed ? "denied" : "error", error, cause }
   }
 }
 
@@ -52,4 +68,4 @@ function stopStream(stream: MediaStream | null | undefined) {
 }
 
 export { microphoneError, requestMicrophone, stopStream }
-export type { MicrophoneError, MicrophoneResult }
+export type { MicrophoneResult }

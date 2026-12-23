@@ -1,6 +1,6 @@
+import { GeolocationAccess } from "@/components/ui/live-sky-primitive"
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react"
 
-import type { GeolocationAccess } from "@/components/ui/live-sky-primitive"
 import { roundedLocation, type SkyLocation } from "@/components/ui/live-sky-weather"
 
 const positionMaxAgeMs = 10 * 60_000
@@ -100,7 +100,7 @@ function useLiveSkyGeolocation({ autoLocate, onLocated }: GeolocationOptions) {
   }, [geolocation])
 
   useEffect(() => {
-    if (!autoLocate || access !== "granted") return
+    if (!autoLocate || access !== GeolocationAccess.granted) return
     let current = true
     geolocation.locate().then(
       (found) => {

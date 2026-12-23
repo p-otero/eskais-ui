@@ -1,6 +1,9 @@
 import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import { assumeType } from "@/lib/narrow"
-type Axis = "x" | "y"
+import { Axis } from "@/lib/orientation"
+
+export const ScrollEdge = { start: "start", end: "end" } as const
+export type ScrollEdge = (typeof ScrollEdge)[keyof typeof ScrollEdge]
 type Metrics = { position: number; client: number; scroll: number }
 
 const edgeTolerance = 1
@@ -64,8 +67,8 @@ const px = (value: string) => Number.parseFloat(value) || 0
 
 function scaleOf(el: HTMLElement, axis: Axis) {
   const rect = el.getBoundingClientRect()
-  const layout = axis === "y" ? el.offsetHeight : el.offsetWidth
-  const screen = axis === "y" ? rect.height : rect.width
+  const layout = axis === Axis.y ? el.offsetHeight : el.offsetWidth
+  const screen = axis === Axis.y ? rect.height : rect.width
   return layout > 0 && screen > 0 ? screen / layout : 1
 }
 
@@ -73,14 +76,22 @@ function trackPoint(el: HTMLElement, axis: Axis, event: PointerEvent) {
   const rect = el.getBoundingClientRect()
   const style = getComputedStyle(el)
   const scale = scaleOf(el, axis)
-  if (axis === "y") return (event.clientY - rect.top) / scale - px(style.borderTopWidth) - px(style.paddingTop)
+  if (axis === Axis.y) return (event.clientY - rect.top) / scale - px(style.borderTopWidth) - px(style.paddingTop)
   if (style.direction === "rtl") {
     return (rect.right - event.clientX) / scale - px(style.borderRightWidth) - px(style.paddingRight)
   }
   return (event.clientX - rect.left) / scale - px(style.borderLeftWidth) - px(style.paddingLeft)
 }
 
-type ScrollAreaType = "auto" | "always" | "scroll" | "hover"
+const SCROLLING_OVERFLOW = new Set(["auto", "scroll"])
+
+export const ScrollAreaType = {
+  auto: "auto",
+  always: "always",
+  scroll: "scroll",
+  hover: "hover",
+} as const
+export type ScrollAreaType = (typeof ScrollAreaType)[keyof typeof ScrollAreaType]
 
 type ScrollAreaModel = {
   type: ScrollAreaType
@@ -166,17 +177,17 @@ function scrollsInside(target: EventTarget | null, viewport: HTMLElement) {
   for (let el = target instanceof Element ? target : null; el && el !== viewport; el = el.parentElement) {
     if (el.scrollTop <= 0 || el.scrollHeight <= el.clientHeight) continue
     const { overflowY } = getComputedStyle(el)
-    if (overflowY === "auto" || overflowY === "scroll") return true
+    if (SCROLLING_OVERFLOW.has(overflowY)) return true
   }
   return false
 }
 
 function scrollbarShown(state: ScrollAreaModel, axis: Axis) {
   const name = names[axis]
-  if (state.type === "always") return true
+  if (state.type === ScrollAreaType.always) return true
   if (!state[name.overflow]) return false
-  if (state.type === "auto" || state.dragging === axis || state[name.scrolling]) return true
-  return state.type === "hover" && state.hovering
+  if (state.type === ScrollAreaType.auto || state.dragging === axis || state[name.scrolling]) return true
+  return state.type === ScrollAreaType.hover && state.hovering
 }
 
 /** Writes CSS variables only when their rounded value changes, and takes them off again. */
@@ -224,7 +235,7 @@ function listen(el: HTMLElement, listeners: Listeners, options?: AddEventListene
 
 type ScrollViewQueries = {
   /** Whether the view is at that edge now, read from the DOM; `undefined` without a viewport, as on the server. */
-  isAt: (edge: "start" | "end") => boolean | undefined
+  isAt: (edge: ScrollEdge) => boolean | undefined
   /** Focuses the viewport, focusable from script while it holds focus when it isn't a tab stop. */
   focusViewport: () => void
   /** Applies changed options, like `stickToEnd` or `type`. */
@@ -232,6 +243,7 @@ type ScrollViewQueries = {
 }
 
 export {
+  SCROLLING_OVERFLOW,
   createStyleWriter,
   draggedPosition,
   listen,
@@ -255,11 +267,10 @@ export {
   thumbGeometry,
   trackPoint,
   wheelPixels,
-  type Axis,
+  Axis,
   type Metrics,
   type ScrollAreaModel,
   type ScrollAreaScrollOptions,
   type ScrollAreaStore,
-  type ScrollAreaType,
   type ScrollViewQueries,
 }

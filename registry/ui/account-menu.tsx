@@ -56,6 +56,9 @@ const accountMenuLabels: AccountMenuLabels = {
   trigger: (name) => `Account: ${name}`,
 }
 
+export const AccountMenuPlacement = { topbar: "topbar", sidebar: "sidebar" } as const
+export type AccountMenuPlacement = (typeof AccountMenuPlacement)[keyof typeof AccountMenuPlacement]
+
 type AccountMenuProps = {
   user: AccountUser
   /** The user's role, as a Badge in the menu's header. */
@@ -72,7 +75,7 @@ type AccountMenuProps = {
    * `sidebar` fills a Sidebar's `footer`: the name and email beside the avatar, the menu above it, and only the avatar
    * (named in a tooltip) in the icon rail, where the rest of the footer hides.
    */
-  placement?: "topbar" | "sidebar"
+  placement?: AccountMenuPlacement
   className?: string
 }
 
@@ -97,7 +100,10 @@ function initialsOf(name: string) {
   return letters.map(firstGrapheme).join("").toLocaleUpperCase()
 }
 
-function AccountAvatar({ user, size }: { user: AccountUser; size: "sm" | "default" }) {
+export const AccountAvatarSize = { sm: "sm", default: "default" } as const
+export type AccountAvatarSize = (typeof AccountAvatarSize)[keyof typeof AccountAvatarSize]
+
+function AccountAvatar({ user, size }: { user: AccountUser; size: AccountAvatarSize }) {
   return (
     <Avatar size={size} aria-hidden="true">
       {user.avatarSrc === undefined ? null : <AvatarImage src={user.avatarSrc} alt="" />}
@@ -120,7 +126,7 @@ function AccountMenu({
   const labels = { ...accountMenuLabels, ...overrides }
   const [confirming, setConfirming] = useState(false)
   const rail = use(SidebarRailContext)
-  const inSidebar = placement === "sidebar"
+  const inSidebar = placement === AccountMenuPlacement.sidebar
   const name = labels.trigger(user.name)
   return (
     <>

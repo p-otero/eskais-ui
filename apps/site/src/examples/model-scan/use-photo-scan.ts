@@ -2,10 +2,11 @@ import type { ScanEngine, ScanEvent, ScanInput, StyleId } from "@eskais/characte
 import { initialScanState, reduceScan, type CharacterScanState } from "@eskais/character/react"
 import { useEffect, useReducer, useRef } from "react"
 
-type ScanAction = Parameters<typeof reduceScan>[1] | { type: "reset" }
+const RESET = "reset"
+type ScanAction = Parameters<typeof reduceScan>[1] | { type: typeof RESET }
 
 const reduce = (state: CharacterScanState, action: ScanAction) =>
-  action.type === "reset" ? initialScanState : reduceScan(state, action)
+  action.type === RESET ? initialScanState : reduceScan(state, action)
 
 // The engine scans a photo in under a second; these hold what it found long enough to see.
 const dwellMs: Partial<Record<ScanEvent["type"], number>> = { landmarks: 900, mask: 400, model: 1200, progress: 80 }

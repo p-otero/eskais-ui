@@ -9,8 +9,9 @@ import type { ComponentProps, ComponentType, SVGProps } from "react"
 import { StarIcon } from "lucide-react"
 
 import { cnState } from "@/lib/utils"
+import type { Size } from "@/lib/size"
 
-type RatingSize = "sm" | "md" | "lg"
+export type RatingSize = Size
 
 const sizeClassNames = {
   sm: "[--rating-size:1rem]",
@@ -74,5 +75,5 @@ function RatingItem({ className, icon: Icon = StarIcon, children, ...props }: Ra
 }
 
 export { createRatingController, Rating, RatingItem }
-export type { RatingItemProps, RatingProps, RatingSize }
+export type { RatingItemProps, RatingProps }
 export type { RatingController, RatingItemState, RatingState, RatingValueChangeReason } from "@ui-sdk/react/rating"

@@ -4,7 +4,7 @@
 
 Don't add them "just in case". The steps below change six files, and they can be taken later without touching a resource, a form or a page of yours.
 
-The backend must answer `GET /api/tenants` with the person's memberships (`[{ id, name, role? }]`) and read the tenant from `X-Tenant-Id` in every other call, checking that the person belongs to it. `references/multi-tenancy.md` has the other places a tenant can live (a subdomain, the session), per-tenant roles, invitations and what a switch guarantees.
+The backend must answer `GET /api/tenants` with the person's memberships (`[{ id, name, role? }]`) and read the tenant from `X-Tenant-Id` in every other call, checking that the person belongs to it. `references/multi-tenancy.md` has the other places a tenant can live (a subdomain, the session), per-tenant permissions, invitations and what a switch guarantees.
 
 Start from the files the starter wrote, then:
 
@@ -12,7 +12,8 @@ Start from the files the starter wrote, then:
 
 ```ts
 // admin/tenant.ts
-import { createBackendClient, defineTenant, TenantLocation, TenantTransport, type Backend } from "@eskais/app-sdk"
+import { createBackendClient, type Backend } from "@eskais/app-sdk/auth"
+import { defineTenant, TenantLocation, TenantTransport } from "@eskais/app-sdk/settings"
 import { z } from "zod"
 
 const memberships = z.array(
@@ -64,29 +65,27 @@ export const serverBackend = createBackend({ baseUrl: backendUrl })
 export const serverTenants = tenantModel(serverBackend)
 ```
 
-**4. The providers**: the session in the URL's tenant, a router that keeps `/t/<tenant>` in every link, and the switcher in the topbar:
+**4. The providers**: the person in the URL's tenant, a router that keeps `/t/<tenant>` in every link, and the switcher in the topbar:
 
 ```tsx
 // admin/providers.tsx
 "use client"
 
-import type { SessionPayload } from "@eskais/app-sdk"
 import { useNextRouter } from "@eskais/app-sdk/next"
-import { DataLayer, usePermissionSession, useRoutedNav } from "@eskais/app-sdk/react"
+import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
 import { usePathname } from "next/navigation"
-import { useMemo, useState, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { NavShell } from "@/components/ui/nav-shell"
 import { NavSignOut } from "@/components/ui/nav-sign-in"
 import { NavTenantSwitcher } from "@/components/ui/nav-tenant-switcher"
-import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
 import { account, type Account } from "./account"
+import { app } from "./app"
 import { errors } from "./backend-errors"
 import { appName, locale } from "./messages"
 import { nav } from "./nav"
-import { permissions } from "./permissions"
 import { tenants } from "./tenant"
 
 function AppShell({ children }: { children: ReactNode }) {
@@ -108,16 +107,13 @@ function AppShell({ children }: { children: ReactNode }) {
   )
 }
 
-type AppProvidersProps = { payload: SessionPayload<Account, Account>; children: ReactNode }
+type AppProvidersProps = { user: Account; children: ReactNode }
 
-export function AppProviders({ payload, children }: AppProvidersProps) {
+export function AppProviders({ user, children }: AppProvidersProps) {
   const router = useNextRouter({ tenant: tenants })
-  const [client] = useState(() => createDataClient())
   const tenant = tenants.fromUrl(usePathname())
-  const inTenant = useMemo(() => ({ ...payload, tenant }), [payload, tenant])
-  const session = usePermissionSession(permissions, inTenant, locale)
   return (
-    <DataLayer client={client} session={session} router={router} locale={locale} errors={errors}>
+    <DataLayer app={app} user={user} tenant={tenant} router={router} locale={locale} errors={errors}>
       <AppShell>{children}</AppShell>
       <ToastStack />
     </DataLayer>
@@ -170,6 +166,6 @@ export default async function IntoTenant({ params }: { params: Promise<{ path: s
 }
 ```
 
-The switcher is one more block: `npx shadcn@latest add @eskais/nav-tenant-switcher`.
+The switcher is one more block: `npx shadcn@4.23.0 add @eskais/nav-tenant-switcher`.
 
 Check it as a person in two tenants: signing in opens the first one, the switcher changes the URL and the rows, and the URL of a tenant they don't belong to answers 404.

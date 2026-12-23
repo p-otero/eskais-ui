@@ -1,4 +1,5 @@
-import { defineJob, JobState, msg } from "@eskais/app-sdk"
+import { defineJob, JobState } from "@eskais/app-sdk/live"
+import { msg } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { callJson } from "./http"

@@ -4,32 +4,21 @@ import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
-import {
-  ActionTargetKind,
-  createControllerScope,
-  createSession,
-  defineAction,
-  defineResource,
-  isPagePosition,
-  memoryService,
-  refuse,
-  ResourceAction,
-  type HistoryQuery,
-  type HistorySource,
-} from "../../src/index.ts"
-import {
-  createActionDialog,
-  createActionPreview,
-  createResourceCount,
-  createResourceHistory,
-  createResourceOptions,
-} from "../../src/react/index.ts"
+import { createControllerScope } from "../../src/controller/controller.ts"
+import { createSession, data, defineAction, defineResource, memoryService, textField } from "../../src/index.ts"
+import { isPagePosition } from "../../src/entry/blocks.ts"
+import { type HistoryQuery, type HistorySource } from "../../src/entry/history.ts"
+import { createActionDialog } from "../../src/react/action-dialog-controller.ts"
+import { createResourceCount } from "../../src/react/count-controller.ts"
+import { createResourceHistory } from "../../src/react/history-controller.ts"
+import { createResourceOptions } from "../../src/react/options-controller.ts"
 import { backoffice, CustomerStatus } from "../fixtures.ts"
+import { denial, denied } from "../decisions.ts"
 
 const noteSchema = z.object({ id: z.number(), text: z.string() })
 type Note = z.infer<typeof noteSchema>
 
-describe("createResourceCount, createResourceHistory, createResourceOptions, createActionDialog and createActionPreview in pure Node", () => {
+describe("createResourceCount, createResourceHistory, createResourceOptions, and createActionDialog in pure Node", () => {
   test("createResourceCount reads filtered counts and custom read endpoints with zero DOM", async () => {
     expect(typeof document).toBe("undefined")
     const { customers } = backoffice({ count: 9 })
@@ -65,19 +54,22 @@ describe("createResourceCount, createResourceHistory, createResourceOptions, cre
         return Promise.resolve({ items, total: snapshots.length })
       },
     }
-    const notes = defineResource<Note>()({
-      key: "node-history-notes",
-      schema: noteSchema,
+    const notes = defineResource("node-history-notes", {
+      one: "Note",
+      other: "Notes",
       service: memoryService(noteSchema, { rows: [{ id: 1, text: "v4" }] }),
+      title: (row) => row.text,
+      fields: {
+        id: data(z.number()),
+        text: textField(),
+      },
+      can: { history: ({ has }) => has("notes.audit") || denial("Audit restricted") },
       audit: { history: source },
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const scope = createControllerScope()
-    const admin = createSession({ user: { id: 1 }, can: () => true })
-    const denied = createSession({
-      user: { id: 2 },
-      can: (op) => op !== ResourceAction.history || refuse("Audit restricted"),
-    })
+    const admin = createSession({ user: { id: 1 }, permissions: ["notes.audit"] })
+    const reader = createSession({ user: { id: 2 } })
 
     const ctrl = createResourceHistory(notes, 1, { client, size: 2, session: admin, scope })
     await ctrl.settled()
@@ -89,8 +81,8 @@ describe("createResourceCount, createResourceHistory, createResourceOptions, cre
     expect(ctrl.getState().entries.map((entry) => entry.id)).toEqual(["4", "3", "2", "1"])
     expect(ctrl.getState().hasMore).toBe(false)
 
-    const blocked = createResourceHistory(notes, 1, { client, session: denied })
-    expect(blocked.getState().allowed).toEqual(refuse("Audit restricted"))
+    const blocked = createResourceHistory(notes, 1, { client, session: reader })
+    expect(blocked.getState().decision).toEqual(denied("Audit restricted"))
     expect(blocked.getState().isLoading).toBe(false)
     blocked.dispose()
     scope.dispose()
@@ -123,9 +115,11 @@ describe("createResourceCount, createResourceHistory, createResourceOptions, cre
     let shouldFail = true
     const messages: (string | undefined)[] = []
 
-    const run = defineAction<unknown, { name: string }, { ok: true }>({
+    const run = defineAction({
       id: "node.dialog-action",
-      input: z.object({ name: z.string() }),
+      input: {
+        name: textField(),
+      },
       run: () => (shouldFail ? Promise.reject(new Error("boom")) : Promise.resolve({ ok: true })),
       success: "Saved!",
     })
@@ -139,8 +133,8 @@ describe("createResourceCount, createResourceHistory, createResourceOptions, cre
     dialog.setOpen(true)
     expect(dialog.getState().open).toBe(true)
 
-    const failed = await dialog.submit({ name: "a" })
-    expect(failed).toBeUndefined()
+    const failed = await dialog.run({ name: "a" })
+    expect(failed.ok).toBe(false)
     expect(dialog.getState().open).toBe(true)
     expect(dialog.getState().error).toBeDefined()
 
@@ -149,29 +143,10 @@ describe("createResourceCount, createResourceHistory, createResourceOptions, cre
 
     dialog.setOpen(true)
     shouldFail = false
-    const succeeded = await dialog.submit({ name: "a" })
-    expect(succeeded).toEqual({ ok: true })
+    const succeeded = await dialog.run({ name: "a" })
+    expect(succeeded).toEqual({ ok: true, value: { ok: true } })
     expect(dialog.getState().open).toBe(false)
     expect(messages).toEqual(["Saved!"])
-    scope.dispose()
-  })
-
-  test("createActionPreview loads dry-run preview without committing and respects enabled flag", async () => {
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const scope = createControllerScope()
-    const archive = defineAction({
-      id: "node.archive-preview",
-      run: () => Promise.resolve(),
-      preview: () => Promise.resolve({ summary: "3 items will be archived", count: 3 }),
-    })
-
-    const off = createActionPreview(archive, { kind: ActionTargetKind.none }, { client, enabled: false, scope })
-    expect(off.getState().preview).toBeUndefined()
-    expect(off.getState().isLoading).toBe(false)
-
-    const on = createActionPreview(archive, { kind: ActionTargetKind.none }, { client, enabled: true, scope })
-    await on.settled()
-    expect(on.getState().preview).toMatchObject({ summary: "3 items will be archived", count: 3 })
     scope.dispose()
   })
 })

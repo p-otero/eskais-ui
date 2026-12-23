@@ -26,9 +26,10 @@ import { gitTree, type GitTreeOptions } from "@/components/ui/git-tree-primitive
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { useInstanceState } from "@/components/ui/use-instance-state"
 import { useTrailRows } from "@/components/ui/use-trail-rows"
-import { gitStatusTones, indexGitFiles, type GitFileStatus, type GitTreeFile } from "@/lib/git-status"
+import { gitStatusTones, indexGitFiles, GitFileStatus, type GitTreeFile } from "@/lib/git-status"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
+import { SegmentType } from "@/components/ui/virtual-rows"
 
 type GitTreeLabels = {
   /** Read after a changed file's name: "Modified". */
@@ -77,9 +78,10 @@ const markClassNames: Record<Tone, string> = {
   violet: "text-violet",
 }
 
-type FileKind = "code" | "data" | "image" | "text" | "other"
+export const GitTreeFileKind = { code: "code", data: "data", image: "image", text: "text", other: "other" } as const
+export type GitTreeFileKind = (typeof GitTreeFileKind)[keyof typeof GitTreeFileKind]
 
-const fileKinds: [RegExp, FileKind][] = [
+const fileKinds: [RegExp, GitTreeFileKind][] = [
   [/\.(?:[cm]?[jt]sx?|css|html|vue|svelte|py|rb|go|rs|java|kt|swift|c|h|cpp|sh)$/i, "code"],
   [/\.(?:json|ya?ml|toml|lock)$/i, "data"],
   [/\.(?:png|jpe?g|gif|svg|webp|avif|ico)$/i, "image"],
@@ -166,7 +168,10 @@ const GitTreeRow = memo(function GitTreeRow({
           <NodeIcon folder={folder} expanded={expanded} path={item.value} />
         </span>
         <span
-          className={cn("min-w-0 truncate", file?.status === "deleted" && "line-through decoration-destructive")}
+          className={cn(
+            "min-w-0 truncate",
+            file?.status === GitFileStatus.deleted && "line-through decoration-destructive",
+          )}
           title={file?.from ? `${file.from} → ${item.value}` : undefined}
           ref={textSlot ? (el: HTMLElement | null) => textSlot(index, el) : undefined}
         >
@@ -304,7 +309,7 @@ function GitTree({
                 className={cn("flex min-w-0 flex-col outline-none", virtual.virtual && "relative")}
               >
                 {virtual.segments.map((segment) => {
-                  if (segment.type === "gap") {
+                  if (segment.type === SegmentType.gap) {
                     return (
                       <div
                         key={segment.key}

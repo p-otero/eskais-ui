@@ -1,4 +1,8 @@
-type DateShape = "day" | "time"
+export const DateShape = {
+  day: "day",
+  time: "time",
+} as const
+export type DateShape = (typeof DateShape)[keyof typeof DateShape]
 
 // Spec: ECMA-376 Part 1 §18.8.30 (and BIFF8's same built-ins), the number formats that show a date or a time.
 const builtInDates = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 45, 46, 47])
@@ -32,11 +36,10 @@ function serialDate(serial: number, shape: DateShape, date1904 = false): string 
   const base = date1904 ? epoch1904 : serial < lotusLeapDay ? epoch1900Early : epoch1900
   const wall = new Date(base + Math.round(serial * dayMs))
   const day = `${pad(wall.getUTCFullYear(), 4)}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}`
-  if (shape === "day" && wall.getTime() % dayMs === 0) return day
+  if (shape === DateShape.day && wall.getTime() % dayMs === 0) return day
   const seconds = wall.getUTCSeconds()
   const time = `${pad(wall.getUTCHours())}:${pad(wall.getUTCMinutes())}${seconds ? `:${pad(seconds)}` : ""}`
   return serial < 1 ? time : `${day} ${time}`
 }
 
 export { dateShapeOf, serialDate }
-export type { DateShape }

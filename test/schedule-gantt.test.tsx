@@ -9,6 +9,7 @@ import { ScheduleGantt, type GanttResource, type GanttTask } from "@/components/
 import { formatDays, layoutGantt, monthColumns, weekendDays } from "@/components/ui/schedule-gantt-model"
 import { barAfterKey } from "@/components/ui/schedule-gantt-navigation"
 import { scheduleGantt, type GanttTaskChange } from "@/components/ui/schedule-gantt-primitive"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -135,7 +136,7 @@ test("a drag moves a bar by whole days", () => {
 test("an agent moves, resizes and selects tasks, and hears why when it can't", async () => {
   render(<Planner />)
   await settle()
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== SnapshotTail.more)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const gantt = entries.find((entry) => entry.component === "schedule-gantt")
   expect(gantt?.actions).toEqual(expect.arrayContaining(["move", "resize", "select", "setZoom"]))

@@ -6,9 +6,8 @@ import {
   type QueryClient,
   type QueryKey,
   type QueryObserverResult,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
-import type { ApprovalSource } from "../approval/approval.ts"
 import type { Audit } from "../audit/audit.ts"
 import type { Board, BoardColumn } from "../board/board.ts"
 import {
@@ -17,20 +16,21 @@ import {
   type ControllerContext,
   type ControllerScope,
 } from "../controller/controller.ts"
-import { ActionTargetKind, Operation } from "../core/constants.ts"
-import type { DataLabels } from "../core/data-labels.ts"
+import { TargetKind, Operation } from "../core/constants.ts"
+import type { ActionLabels } from "../core/data-labels.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
-import { isRefusal, unavailableError, type Allowed } from "../core/refusal.ts"
+import { type Decision, isAllowed, unavailableError } from "../core/decision.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { appLocale } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { actionLabelsOf } from "../i18n/labels.ts"
 import type { Locale } from "../i18n/locale.ts"
+import { pathsOf } from "../resource/column-paths.ts"
 import { listAll } from "../resource/list-all.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import { defineView, type View } from "../view/view.ts"
-import type { WorkflowStep } from "../workflow/workflow.ts"
-import { runAction } from "./action-controller.ts"
+import type { WorkflowStep } from "../workflow/workflow-types.ts"
+import { attemptAction } from "./action-controller.ts"
 import { keptData } from "./kept-data.ts"
 import { relationContext } from "./relation-context.ts"
 
@@ -59,12 +59,12 @@ export type BoardSnapshot<T, F, Id> = {
 export type BoardControllerActions<T> = {
   refetch: () => void
   /** `board.checkMove` with the cards on the board, for the controller's session or an agent's. */
-  checkMove: (row: T, to: string, options?: BoardMoveRun) => Allowed
+  checkMove: (row: T, to: string, options?: BoardMoveRun) => Decision
   /** The step a move there takes, for your own markup: `asks` says it needs an input, and `action` is its form's. */
   stepTo: (row: T, to: string, options?: Pick<BoardMoveRun, "session">) => WorkflowStep<T> | undefined
   /**
    * Moves the card at once and saves it; a failure puts it back and rejects with the `ServiceFailure`, a refusal
-   * rejects with the tagged `AppActionRefusedError` before anything changes.
+   * rejects with the tagged `ActionRefusedError` before anything changes.
    */
   move: (row: T, to: string, options?: BoardMoveRun) => Promise<unknown>
 }
@@ -79,8 +79,7 @@ export type BoardControllerOptions<T, F, Id> = {
   session?: Session | undefined
   errors?: Errors | undefined
   locale?: Locale | undefined
-  labels?: DataLabels | undefined
-  approvals?: ApprovalSource | undefined
+  labels?: ActionLabels | undefined
   audit?: Audit | undefined
   autoStart?: boolean | undefined
   scope?: ControllerScope | undefined
@@ -99,8 +98,7 @@ export type BoardBindingInputs<T, F, Id> = {
   session: Session | undefined
   errors: Errors
   locale: Locale
-  labels: DataLabels
-  approvals: ApprovalSource | undefined
+  labels: ActionLabels
   audit: Audit | undefined
 }
 
@@ -108,6 +106,8 @@ export type BoardBinding<T, F, Id> = {
   controller: BoardController<T, F, Id>
   snapshotFor: (inputs: BoardBindingInputs<T, F, Id>) => BoardSnapshot<T, F, Id>
   sync: (inputs: BoardBindingInputs<T, F, Id>) => void
+  /** Asks for the cards before anything subscribes, unless the client has them or has asked. */
+  ask: () => void
 }
 
 type BoardPage<T> = { items: T[]; truncated: boolean }
@@ -145,7 +145,7 @@ function makeBoardConfig<T, F, Id>(
               filter,
               ...(search === undefined ? {} : { search }),
               limit: board.limit,
-              paths: board.cardFields().map((column) => column.key),
+              paths: pathsOf(board.cardFields()),
             },
           ),
         { operation: Operation.query, signal, session },
@@ -183,7 +183,7 @@ export function createBoardBinding<T, Id, F>(
   const { client } = options
   let source = initialSource
   let locale = options.locale ?? appLocale.get()
-  let labels = options.labels ?? dataLabelsOf(locale)
+  let labels = options.labels ?? actionLabelsOf(locale)
   let board = source.in(locale)
   let view = options.view ?? defineView(board.resource, board.options.view)
   const initialViewState = view.getState()
@@ -191,7 +191,6 @@ export function createBoardBinding<T, Id, F>(
   let enabled = options.enabled !== false
   let session = options.session
   let errors = options.errors ?? defineErrors()
-  let approvals = options.approvals
   let audit = options.audit
 
   let current = makeBoardConfig(client, board, view, fixedFilter, enabled, session, errors)
@@ -280,7 +279,10 @@ export function createBoardBinding<T, Id, F>(
       ctrlCtx = ctx
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stopQuery = observer.subscribe(batched)
@@ -306,7 +308,7 @@ export function createBoardBinding<T, Id, F>(
         if (!ctx.isDisposed()) void observer.refetch()
       }
 
-      const checkMove = (row: T, to: string, moveOptions: BoardMoveRun = {}): Allowed =>
+      const checkMove = (row: T, to: string, moveOptions: BoardMoveRun = {}): Decision =>
         board.checkMove(row, to, {
           session: moveOptions.session ?? session,
           notAllowed: labels.notAllowed,
@@ -315,17 +317,16 @@ export function createBoardBinding<T, Id, F>(
 
       const move = (row: T, to: string, moveOptions: BoardMoveRun = {}): Promise<unknown> => {
         const allowed = checkMove(row, to, moveOptions)
-        if (isRefusal(allowed)) return Promise.reject(unavailableError(board.move.id, allowed.reason, labels.refusal))
+        if (!isAllowed(allowed)) return Promise.reject(unavailableError(board.move.id, allowed.reason, labels.refusal))
         return ctx.track(
-          runAction(
+          attemptAction(
             client,
             board.move,
-            { kind: ActionTargetKind.row, row },
+            { kind: TargetKind.row, row },
             { ...moveOptions.input, to },
             {
               session: moveOptions.session ?? session,
               errors,
-              approvals,
               audit,
             },
           ),
@@ -341,7 +342,7 @@ export function createBoardBinding<T, Id, F>(
         actions: { refetch, checkMove, stepTo, move },
       }
     },
-    { autoStart: options.autoStart, equal: sameBoardSnapshot, scope: options.scope },
+    { autoStart: options.autoStart, equal: sameBoardSnapshot, scope: options.scope, name: "board" },
   )
 
   function sync(inputs: BoardBindingInputs<T, F, Id>): void {
@@ -364,7 +365,6 @@ export function createBoardBinding<T, Id, F>(
       inputs.session === session &&
       inputs.errors === errors &&
       inputs.labels === labels &&
-      inputs.approvals === approvals &&
       inputs.audit === audit &&
       next.queryHash === current.queryHash
     if (unchanged) return
@@ -378,12 +378,18 @@ export function createBoardBinding<T, Id, F>(
     session = inputs.session
     errors = inputs.errors
     labels = inputs.labels
-    approvals = inputs.approvals
     audit = inputs.audit
     current = next
     if (viewChanged) syncViewSubscription()
     observer.setOptions(next.options)
     ctrlCtx?.notify()
+  }
+
+  function ask(): void {
+    // Spec: the observer already made the query, so one nobody asked for is there with no answer yet.
+    const known = client.getQueryState(current.options.queryKey)
+    if (enabled && (known === undefined || (known.dataUpdatedAt === 0 && known.errorUpdatedAt === 0)))
+      void client.prefetchQuery(current.options)
   }
 
   function snapshotFor(inputs: BoardBindingInputs<T, F, Id>): BoardSnapshot<T, F, Id> {
@@ -420,7 +426,7 @@ export function createBoardBinding<T, Id, F>(
     },
   }
 
-  return { controller, snapshotFor, sync }
+  return { controller, snapshotFor, sync, ask }
 }
 
 /**

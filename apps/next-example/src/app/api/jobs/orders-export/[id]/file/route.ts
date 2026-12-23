@@ -1,6 +1,6 @@
 import { backend } from "../../../../../../admin/backend"
 import { exportStatus, problem } from "../../../../../../admin/work-backend"
-import { JobState } from "@eskais/app-sdk"
+import { JobState } from "@eskais/app-sdk/live"
 
 type Context = { params: Promise<{ id: string }> }
 

@@ -1,6 +1,6 @@
 # Background work: jobs, live data, polling, leases and the clock
 
-Each piece has a controller without React (`defineJob`, `defineLive`, `pollUntil`, `createLease`, `subscribeNow`) and a hook in `@eskais/app-sdk/react`. Failures go through the `DataLayer`'s error policy and retry with the same `RetryOptions`. Don't write `setInterval` loops, reconnect logic or your own job trackers.
+Each piece has a controller without React (`defineJob`, `defineLive`, `pollUntil`, `createLease`, `subscribeNow`, from `@eskais/app-sdk/live`) and a hook in `@eskais/app-sdk/live/react`. Failures go through the `DataLayer`'s error policy and retry with the same `RetryOptions`. Don't write `setInterval` loops, reconnect logic or your own job trackers.
 
 A small JSON helper the samples share; it parses every answer at the boundary:
 
@@ -28,12 +28,12 @@ Running ids survive a reload, and `NavJobs` lists the runs in the shell.
 
 ```ts
 // admin/jobs.ts
-import { ActionScope, ActionTargetKind, defineAction, defineJob, JobState, msg, type JobRun } from "@eskais/app-sdk"
+import { defineBulkAction, msg } from "@eskais/app-sdk"
+import { defineJob, JobState } from "@eskais/app-sdk/live"
 import { z } from "zod"
 
 import { callJson } from "./http"
 import { orders } from "./resources"
-import type { Order } from "./schemas"
 
 const progress = z.object({ done: z.number(), total: z.number().optional() })
 const exportStatus = z.union([
@@ -45,7 +45,7 @@ const exportStatus = z.union([
 
 export const exportOrders = defineJob<{ ids: readonly number[] }, { rows: number }>({
   id: "orders.export",
-  label: msg("orders.exportJob"),
+  label: "Export of orders",
   start: ({ ids }, { signal }) =>
     callJson(z.object({ id: z.string() }), "/api/jobs/orders-export", {
       method: "POST",
@@ -60,12 +60,11 @@ export const exportOrders = defineJob<{ ids: readonly number[] }, { rows: number
   invalidates: [orders],
 })
 
-export const exportSelected = defineAction<Order, void, JobRun<{ rows: number }>>({
+export const exportSelected = defineBulkAction(orders, {
   id: "orders.exportSelected",
-  resource: orders,
-  scope: [ActionScope.bulk],
-  run: (target, _input, context) =>
-    exportOrders.start({ ids: target.kind === ActionTargetKind.rows ? target.rows.map((row) => row.id) : [] }, context),
+  batch: async (rows, _input, context) => {
+    await exportOrders.start({ ids: rows.map((row) => row.id) }, context)
+  },
 })
 
 export const jobs = [exportOrders]
@@ -92,7 +91,7 @@ A backend that pushes a job's progress takes `stream` instead of waiting on poll
 
 ```ts
 // admin/export-stream.ts
-import { defineJob, eventSourceHub, isRecord, JobState, type JobStatus } from "@eskais/app-sdk"
+import { defineJob, eventSourceHub, JobState, type JobStatus } from "@eskais/app-sdk/live"
 import { z } from "zod"
 
 import { callJson } from "./http"
@@ -107,7 +106,7 @@ const status = z.union([
 ])
 
 function readStatus(data: unknown, _event: MessageEvent<unknown>, id: string): JobStatus<{ rows: number }> | undefined {
-  if (!isRecord(data) || data.jobId !== id) return undefined
+  if (!z.object({ jobId: z.literal(id) }).safeParse(data).success) return undefined
   const parsed = status.safeParse(data)
   return parsed.success ? parsed.data : undefined
 }
@@ -127,18 +126,16 @@ export const recountOrders = defineJob<void, { rows: number }>({
 
 ## Live data: `defineLive`
 
-A push source (an `EventSource`, a WebSocket, Firestore's `onSnapshot`) writes a resource's changes into the cache. Lists and records then follow the server without polling, and a list under `NewRows.hold` keeps new rows behind its "N new rows" button.
+A push source (an `EventSource`, a WebSocket, Firestore's `onSnapshot`) writes a resource's changes into the cache. Lists and records then follow the server without polling, and a list under `newRows: NewRows.hold` keeps new rows behind its "N new rows" button.
 
 ```ts
 // admin/live.ts
-import { defineLive, LiveEventType, type LiveEvent } from "@eskais/app-sdk"
+import { defineLive, LiveEventType, type LiveEvent } from "@eskais/app-sdk/live"
 import { z } from "zod"
 
-import { orders } from "./resources"
-import { order, type Order } from "./schemas"
+import { orders, type Order } from "./resources"
 
 const liveEvent = z.union([
-  z.object({ type: z.enum([LiveEventType.created, LiveEventType.updated]), row: order }),
   z.object({ type: z.enum([LiveEventType.removed, LiveEventType.restored]), id: z.number() }),
   z.object({ type: z.literal(LiveEventType.invalidate) }),
 ])
@@ -163,8 +160,9 @@ export const ordersLive = defineLive(orders, {
 // admin/live-badge.tsx
 "use client"
 
-import { LiveStatus } from "@eskais/app-sdk"
-import { useLive, useText } from "@eskais/app-sdk/react"
+import { LiveStatus } from "@eskais/app-sdk/live"
+import { useLive } from "@eskais/app-sdk/live/react"
+import { useText } from "@eskais/app-sdk/react"
 
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
@@ -193,23 +191,35 @@ export function LiveBadge() {
 
 For server-sent events, don't write the `EventSource` by hand: `eventSourceLive({ url, events })` reads each named event's JSON. When one stream carries events for several resources, share an `eventSourceHub` so they ride one connection (browsers allow few per origin over HTTP/1.1):
 
+A pushed body is parsed before it reaches the cache. `rowOf` checks it with the resource's fields:
+
+```ts
+// admin/row-of.ts
+import type { StandardSchema } from "@eskais/app-sdk"
+
+export function rowOf<Row>(resource: { readonly schema: StandardSchema<unknown, Row> }, body: unknown) {
+  const read = resource.schema["~standard"].validate(body)
+  return read instanceof Promise || read.issues ? undefined : read.value
+}
+```
+
 ```ts
 // admin/live-events.ts
-import { defineLive, eventSourceHub, LiveEventType, type LiveEvent } from "@eskais/app-sdk"
+import { defineLive, eventSourceHub, LiveEventType, type LiveEvent } from "@eskais/app-sdk/live"
 
-import { customers, orders } from "./resources"
-import { customer, order, type Customer, type Order } from "./schemas"
+import { customers, orders, type Customer, type Order } from "./resources"
+import { rowOf } from "./row-of"
 
 const events = eventSourceHub({ url: "/api/events", withCredentials: true })
 
 function orderChanged(data: unknown): LiveEvent<Order, number> {
-  const parsed = order.safeParse(data)
-  return parsed.success ? { type: LiveEventType.updated, row: parsed.data } : { type: LiveEventType.invalidate }
+  const row = rowOf(orders, data)
+  return row === undefined ? { type: LiveEventType.invalidate } : { type: LiveEventType.updated, row }
 }
 
 function customerChanged(data: unknown): LiveEvent<Customer, number> {
-  const parsed = customer.safeParse(data)
-  return parsed.success ? { type: LiveEventType.updated, row: parsed.data } : { type: LiveEventType.invalidate }
+  const row = rowOf(customers, data)
+  return row === undefined ? { type: LiveEventType.invalidate } : { type: LiveEventType.updated, row }
 }
 
 export const ordersLive = defineLive(orders, events.live({ events: { "order.updated": orderChanged } }))
@@ -228,8 +238,9 @@ Reads until the answer is final: a payment verified after the provider's redirec
 // admin/payment-status.tsx
 "use client"
 
-import { PollStatus } from "@eskais/app-sdk"
-import { usePollUntil, useText } from "@eskais/app-sdk/react"
+import { PollStatus } from "@eskais/app-sdk/live"
+import { usePollUntil } from "@eskais/app-sdk/live/react"
+import { useText } from "@eskais/app-sdk/react"
 import { z } from "zod"
 
 import { callJson } from "./http"
@@ -264,14 +275,15 @@ Every poll in App SDK backs off when the server answers 429 and resumes after it
 // admin/new-orders-notice.tsx
 "use client"
 
+import { defineWords } from "@eskais/app-sdk"
 import { useResourceCount, useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
 
-import { orders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { orders, orderStatus } from "./resources"
 
-const pending = { status: [OrderStatus.pending] }
+const pending = { status: [orderStatus.values.pending] }
+const words = defineWords("new-orders", { more: "{count, plural, one {# new order} other {# new orders}}" })
 
 export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () => void }) {
   const t = useText()
@@ -281,7 +293,7 @@ export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () =
   return (
     <div aria-live="polite">
       <Button variant="secondary" onClick={onShow}>
-        {t("orders.newCount", { count: fresh })}
+        {t(words.more({ count: fresh }))}
       </Button>
     </div>
   )
@@ -291,33 +303,32 @@ export function NewOrdersNotice({ shown, onShow }: { shown: number; onShow: () =
 A backend with its own "new items" endpoint ("3 new tickets since you looked") goes in `refresh.newRowsCount`, not on the service: the service's `count` is also the table's total. `ResourceTable`, `ResourcePage` and `useResourceList` then show its count in the "N new rows" notice, and pressing it reads the list again:
 
 ```ts
-import { createBackendClient, defineResource, msg, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineResource, restService } from "@eskais/app-sdk"
+import { createBackendClient } from "@eskais/app-sdk/auth"
 
-const ticket = z.object({ id: z.number(), subject: z.string() })
-type Ticket = z.infer<typeof ticket>
+import { number, text } from "@/components/ui/fields"
 
 const backend = createBackendClient({ baseUrl: "/api" })
 
-export const tickets = defineResource<Ticket>()({
-  key: "tickets",
-  schema: ticket,
-  service: restService<Ticket, number>("/api/tickets"),
+export const tickets = defineResource("tickets", {
+  one: "Ticket",
+  other: "Tickets",
+  service: restService("/api/tickets"),
   title: (row) => row.subject,
+  fields: { id: number(), subject: text({ label: "Subject", required: true }) },
   refresh: {
     newRowsCount: {
       key: "new-count",
       interval: 30_000,
       count: ({ since, signal }) =>
         backend.get<number>("/tickets/new-count", { query: { since: since.toISOString() }, signal }),
-      // "{count, plural, one {# new ticket} other {# new tickets}}"
-      label: msg("tickets.newCount"),
+      label: "{count, plural, one {# new ticket} other {# new tickets}}",
     },
   },
 })
 ```
 
-`since` is when the list last read its rows; the first count waits one interval, polls stop while the page is hidden, and a 429 keeps the last count until its `Retry-After`. Without `label`, the catalog's `newRows` (or `resources.<key>.newRows`) words it. For a count outside a list, `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`. `NewRows.hold` is for a list that holds back rows it already read. For a poll of your own on TanStack Query, `politeRead(context, read)` and `politeInterval(ms)` from `@eskais/app-sdk/react` do the same; `rateLimitedUntil(error)` and `pollDelay(interval, until)` from `@eskais/app-sdk` are the parts without React.
+`since` is when the list last read its rows; the first count waits one interval, polls stop while the page is hidden, and a 429 keeps the last count until its `Retry-After`. Without `label`, the catalog's `newRows` (or `resources.<key>.newRows`) words it. For a count outside a list, `useResourceCount(resource, filter, { read: { key: "new", count: (filter, context) => … } })`. `newRows: NewRows.hold` is for a list that holds back rows it already read. For a poll of your own, `usePollUntil` waits for a 429's `Retry-After` the same way.
 
 ## A server lock: `useLease`
 
@@ -327,8 +338,9 @@ Holds a lock while a screen shows: an edit lock on an order, a seat at checkout.
 // admin/order-lock.tsx
 "use client"
 
-import { LeaseStatus, problemDetailError, type LeaseContext } from "@eskais/app-sdk"
-import { useLease } from "@eskais/app-sdk/react"
+import { LeaseStatus, type LeaseContext } from "@eskais/app-sdk/live"
+import { problemDetailError } from "@eskais/app-sdk"
+import { useLease } from "@eskais/app-sdk/live/react"
 
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
@@ -366,8 +378,9 @@ One timer per granularity serves the whole page. Never call `Date.now()` in rend
 // admin/resend-code.tsx
 "use client"
 
-import { Granularity } from "@eskais/app-sdk"
-import { useCooldown, useNow, useText } from "@eskais/app-sdk/react"
+import { Granularity } from "@eskais/app-sdk/live"
+import { useCooldown, useNow } from "@eskais/app-sdk/live/react"
+import { useText } from "@eskais/app-sdk/react"
 
 import { Button } from "@/components/ui/button"
 
@@ -402,8 +415,10 @@ A countdown to a deadline, like an SLA, is `useNow` and `fmt.duration`: "1h 29m 
 // admin/sla.tsx
 "use client"
 
-import { DurationUnit, Granularity } from "@eskais/app-sdk"
-import { useFormat, useNow, useText } from "@eskais/app-sdk/react"
+import { DurationUnit } from "@eskais/app-sdk"
+import { Granularity } from "@eskais/app-sdk/live"
+import { useFormat, useText } from "@eskais/app-sdk/react"
+import { useNow } from "@eskais/app-sdk/live/react"
 
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"

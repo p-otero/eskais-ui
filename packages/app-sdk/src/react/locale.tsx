@@ -3,11 +3,13 @@
 import { createContext, use, useCallback, useMemo, type ReactNode } from "react"
 
 import { isString } from "../core/guards.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
-import { localeOfCode, packageText } from "../i18n/app-locale.ts"
+import { allowedDecision, type Decision, deniedDecision, isAllowed } from "../core/decision.ts"
+import { localeOfCode } from "../i18n/app-locale.ts"
+import { languageEn } from "../i18n/catalog-en-parts.ts"
+import { ownText } from "../i18n/current-locale.ts"
 import type { AppLocales } from "../i18n/define-locales.ts"
 import { isMessageRef, resolveText, type Locale, type MessageRef, type MessageValues } from "../i18n/locale.ts"
-import { useAppLocales, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
+import { useAppLocales, useLatestLocale, useShowLocale, useSwitchedLocale } from "./hooks/use-app-locale.ts"
 
 export type LocaleState = {
   /** A BCP 47 code. */
@@ -20,7 +22,7 @@ export type LocaleState = {
   /** The languages the app ships, for a switcher; the current one alone when it gave none. */
   locales: readonly Locale[]
   /** Switches to another of the app's `locales` without a reload; refused with why for a code it doesn't ship. */
-  setLocale(code: string): Allowed
+  setLocale(code: string): Decision
 }
 
 export const LocaleContext = createContext<LocaleState | null>(null)
@@ -28,7 +30,7 @@ export const LocaleContext = createContext<LocaleState | null>(null)
 export type LocaleProviderProps = {
   /** The code the server resolved for the request (`nextLocale`), or a `Locale`. Default `locales`' current one. */
   locale?: Locale | string
-  /** The app's `defineLocales(…)`: the languages `setLocale` switches between. */
+  /** The app's `locales` (`app.locales`): the languages `setLocale` switches between. */
   locales?: AppLocales
   /** Used when the `Locale` carries none. */
   timeZone?: string
@@ -38,28 +40,31 @@ export type LocaleProviderProps = {
 }
 
 function missingLocale(): never {
-  throw new Error("<LocaleProvider> needs a `locale`, or `locales` from defineLocales(…).")
+  throw new Error("<LocaleProvider> needs a `locale`, or the app's `locales`.")
 }
 
 /**
- * The language for `useFormat`, `useText`, `msg()` and every method that words text: the app's. Give it the app's
- * `defineLocales(…)` as `locales`, and the code the server resolved as `locale`, so the server and the browser
- * render the same text. A `DataLayer` inside takes this one.
+ * The language for `useFormat`, `useText`, `msg()` and every method that words text: the app's. Give it
+ * `app.locales` as `locales`, and the code the server resolved as `locale`, so the server and the browser render the
+ * same text. A `DataLayer` inside takes this one.
  */
 export function LocaleProvider({ locale: given, locales, timeZone, onLocaleChange, children }: LocaleProviderProps) {
   const fromStore = useAppLocales(locales, isString(given) ? given : given?.code)
-  const locale = fromStore ?? (given === undefined ? missingLocale() : isString(given) ? localeOfCode(given) : given)
+  const locale = useLatestLocale(
+    fromStore ?? (given === undefined ? missingLocale() : isString(given) ? localeOfCode(given) : given),
+  )
   const code = locale.code
   const zone = timeZone ?? locale.timeZone
   const available = useMemo(() => (locales ? locales.available() : [locale]), [locales, locale])
   useShowLocale(locale)
   const { current, switched } = useSwitchedLocale(locale)
   const setLocale = useCallback(
-    (next: string): Allowed => {
-      if (next === code) return true
-      if (!locales) return refuse(packageText("language.unsupported", { code: next }, locale))
+    (next: string): Decision => {
+      if (next === code) return allowedDecision()
+      if (!locales)
+        return deniedDecision(ownText({ language: languageEn }, "language.unsupported", { code: next }, locale))
       const answer = locales.set(next)
-      if (answer === true) {
+      if (isAllowed(answer)) {
         switched(locales.current())
         onLocaleChange?.(next)
       }
@@ -86,7 +91,7 @@ export type LocalesState = {
   /** The app's languages, each worded by itself in a switcher (`Intl.DisplayNames`). */
   available: readonly Locale[]
   /** Refused with why for a language the app doesn't ship. */
-  set: (code: string) => Allowed
+  set: (code: string) => Decision
 }
 
 /** The app's language and the others it ships, for a language switcher. */

@@ -1,4 +1,4 @@
-import type { DataLabels } from "../core/data-labels.ts"
+import type { DataLabels, FeatureLabels, ImportLabels, ViewLabels } from "../core/data-labels.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import type { stdField } from "./standard.ts"
 
@@ -21,6 +21,7 @@ export const IssueCode = {
   pattern: "pattern",
   invalid: "invalid",
   mismatch: "mismatch",
+  currency: "currency",
 } as const
 export type IssueCode = (typeof IssueCode)[keyof typeof IssueCode]
 
@@ -32,8 +33,8 @@ type Words<Labels> = {
       : Words<Labels[Key]>
 }
 
-/** One ICU message per `DataLabels` text. */
-export type Messages = Words<Omit<DataLabels, "issues" | "errors">> & {
+/** One ICU message per text of `DataLabels` and of each feature's labels. */
+export type Messages = Words<Omit<DataLabels, "issues" | "errors"> & ViewLabels & ImportLabels & FeatureLabels> & {
   readonly issues: Readonly<Record<IssueCode, string>>
   /** `codes` words a backend's error codes, with `{field}` for a field's: `errors.codes.unknown_email`. */
   readonly errors: Words<DataLabels["errors"]> & { readonly codes?: Readonly<Record<string, string>> }

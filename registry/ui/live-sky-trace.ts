@@ -1,4 +1,4 @@
-import type { Building, Street } from "@/components/ui/live-sky-street"
+import { Balconies, type Building, BuildingStyle, type Street } from "@/components/ui/live-sky-street"
 
 /** What a ray met, as a small number so a million rays allocate nothing. */
 const surfaces = {
@@ -126,10 +126,12 @@ function windowRect(building: Building, floor: number, centre: number, bayWidth:
 }
 
 const hasWindowBalcony = (building: Building, floor: number) =>
-  building.balconies === "windows" && floor >= 1 && floor <= Math.min(floorsOf(building) - 1, balconyFloorsAbove)
+  building.balconies === Balconies.windows &&
+  floor >= 1 &&
+  floor <= Math.min(floorsOf(building) - 1, balconyFloorsAbove)
 
 const hasGallery = (building: Building, floor: number) =>
-  building.style === "galeria" && floor >= 1 && floor < floorsOf(building)
+  building.style === BuildingStyle.galeria && floor >= 1 && floor < floorsOf(building)
 
 function traceWindow(street: Street, building: Building, tWall: number, wallY: number, wallZ: number) {
   const floor = Math.floor(wallY / building.floorHeight)
@@ -241,7 +243,7 @@ function traceRailing(
   const z = eyeZ + rayZ * t
   if (y < top || y > top + railingHeightM || z < z0 || z > z1) return
   const rail = y > top + railingHeightM - 0.05 || y < top + 0.06
-  const glazed = building.balconies === "continuous"
+  const glazed = building.balconies === Balconies.continuous
   const bar = (z - z0) % railingBarEveryM < railingBarM
   if (glazed || rail || bar)
     consider(
@@ -289,12 +291,13 @@ function traceProjections(street: Street, building: Building, firstFloor: number
       )
       continue
     }
-    const slabs = building.balconies === "continuous" ? floor < floorsOf(building) : hasWindowBalcony(building, floor)
-    if (!slabs || building.balconies === "none") continue
+    const slabs =
+      building.balconies === Balconies.continuous ? floor < floorsOf(building) : hasWindowBalcony(building, floor)
+    if (!slabs || building.balconies === Balconies.none) continue
     const kind = building.balconies
     const depth = balconyDepth[kind]
     const top = base + 0.12
-    if (kind === "continuous") {
+    if (kind === Balconies.continuous) {
       traceBox(building, wall, depth, top - slabThickness[kind], top, start + 0.3, end - 0.3, slabFaces, floor, 0)
       traceRailing(building, wall - building.side * depth, top, start + 0.3, end - 0.3, floor, 0)
       continue

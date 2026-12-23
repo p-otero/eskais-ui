@@ -13,13 +13,20 @@
   --floating-border: var(--glass-edge);
   --floating-opacity: min(100%, var(--glass-opacity) + var(--glass-floating-lift));
   --floating-backdrop: blur(calc(var(--glass-blur) * 0.75)) saturate(var(--glass-saturation));
-  --floating-shadow: var(--glass-rim), 0 4px 12px -4px oklch(0 0 0 / 0.12), 0 24px 56px -16px oklch(0 0 0 / 0.35);
+  --theme-floating-shadow: var(--glass-rim), 0 4px 12px -4px oklch(0 0 0 / 0.12), 0 24px 56px -16px oklch(0 0 0 / 0.35);
+  --floating-shadow: var(--theme-floating-shadow);
   --control-glass-opacity: 45%;
   --control-glass-rim: var(--glass-rim), 0 1px 2px oklch(0 0 0 / 0.08), 0 4px 10px -4px oklch(0 0 0 / 0.16);
   --control-glass-sheen: var(--glass-specular);
   --control-edge: color-mix(in oklab, var(--input-strong) 65%, var(--foreground));
   --control-track-edge: var(--control-edge);
   --control-glass-edge: var(--control-edge);
+}
+
+/* Spec: as in `theme-glass`, a `.dark` region inside liquid drops its floating shadow and keeps the dark one. */
+[data-theme="liquid"] .dark:not([data-theme], [data-material]),
+[data-material="liquid"] .dark:not([data-theme], [data-material]) {
+  --theme-floating-shadow: initial;
 }
 
 [data-theme="liquid"]:not([data-radius]) {

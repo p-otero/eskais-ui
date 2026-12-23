@@ -82,9 +82,17 @@ function CleanStatus({ repo }: { repo: Repo }) {
   )
 }
 
-type Group = "staged" | "unstaged"
+export const Group = {
+  staged: "staged",
+  unstaged: "unstaged",
+} as const
+export type Group = (typeof Group)[keyof typeof Group]
 
-type WorkingTreePaneProps = { repo: Repo; worktree: Worktree; layout: "toggle" | "groups" }
+/** How a working tree lists its files: one list with a staged toggle, or staged and unstaged groups. */
+export const WorktreeLayout = { toggle: "toggle", groups: "groups" } as const
+export type WorktreeLayout = (typeof WorktreeLayout)[keyof typeof WorktreeLayout]
+
+type WorkingTreePaneProps = { repo: Repo; worktree: Worktree; layout: WorktreeLayout }
 
 function WorkingTreePane({ repo, worktree, layout }: WorkingTreePaneProps) {
   const [group, setGroup] = useState<Group>(worktree.staged.files > 0 ? "staged" : "unstaged")
@@ -97,7 +105,7 @@ function WorkingTreePane({ repo, worktree, layout }: WorkingTreePaneProps) {
             on <GitBranchChip name={repo.branch} /> in <span className="font-mono">{repo.path}</span> · read-only
           </span>
         </span>
-        {layout === "toggle" ? (
+        {layout === WorktreeLayout.toggle ? (
           <SegmentedControl<Group>
             aria-label="Which changes"
             value={group}
@@ -111,10 +119,10 @@ function WorkingTreePane({ repo, worktree, layout }: WorkingTreePaneProps) {
           </SegmentedControl>
         ) : null}
       </header>
-      {layout === "toggle" ? (
+      {layout === WorktreeLayout.toggle ? (
         <GitDiff
           key={group}
-          aria-label={group === "staged" ? "Staged changes" : "Unstaged changes"}
+          aria-label={group === Group.staged ? "Staged changes" : "Unstaged changes"}
           patch={worktree[group].patch}
           fileTree="collapsible"
           className="min-h-0 flex-1"

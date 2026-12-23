@@ -1,5 +1,7 @@
-import { createSession, defineTenant, memoryRouter, TenantLocation } from "@eskais/app-sdk"
-import { DataLayer, useTenantInvitations } from "@eskais/app-sdk/react"
+import { defineTenant, TenantLocation } from "@eskais/app-sdk/settings"
+import { memoryRouter } from "@eskais/app-sdk"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useTenantInvitations } from "@eskais/app-sdk/settings/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -37,16 +39,15 @@ function setup(options: { create?: boolean } = {}) {
   })
   const router = memoryRouter("/t/acme/orders")
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { id: "u1" }, tenant: "acme" })
-  return { tenant, router, client, session, change, made }
+  return { tenant, router, client, change, made }
 }
 
 describe("NavTenantSwitcher", () => {
   test("names the active tenant, lists the others and switches to the one chosen", async () => {
     const user = userEvent.setup({ delay: null })
-    const { tenant, router, client, session, change } = setup()
+    const { tenant, router, client, change } = setup()
     const { container } = render(
-      <DataLayer client={client} session={session} router={router}>
+      <DataLayer client={client} user={{ id: "u1" }} tenant="acme" router={router}>
         <NavTenantSwitcher tenant={tenant} />
       </DataLayer>,
     )
@@ -63,9 +64,9 @@ describe("NavTenantSwitcher", () => {
 
   test("a tenant canSwitch refuses stays unchosen", async () => {
     const user = userEvent.setup({ delay: null })
-    const { tenant, router, client, session, change } = setup()
+    const { tenant, router, client, change } = setup()
     render(
-      <DataLayer client={client} session={session} router={router}>
+      <DataLayer client={client} user={{ id: "u1" }} tenant="acme" router={router}>
         <NavTenantSwitcher tenant={tenant} placement={TenantSwitcherPlacement.sidebar} />
       </DataLayer>,
     )
@@ -80,7 +81,7 @@ describe("NavTenantSwitcher", () => {
     const plain = setup()
     const onCreate = vi.fn()
     const { unmount } = render(
-      <DataLayer client={plain.client} session={plain.session} router={plain.router}>
+      <DataLayer client={plain.client} user={{ id: "u1" }} tenant="acme" router={plain.router}>
         <NavTenantSwitcher tenant={plain.tenant} onCreate={onCreate} />
       </DataLayer>,
     )
@@ -91,7 +92,7 @@ describe("NavTenantSwitcher", () => {
 
     const creating = setup({ create: true })
     render(
-      <DataLayer client={creating.client} session={creating.session} router={creating.router}>
+      <DataLayer client={creating.client} user={{ id: "u1" }} tenant="acme" router={creating.router}>
         <NavTenantSwitcher tenant={creating.tenant} onCreate={onCreate} />
       </DataLayer>,
     )
@@ -101,9 +102,9 @@ describe("NavTenantSwitcher", () => {
   })
 
   test("agents switch by name, and a tenant the user can't reach fails with why", async () => {
-    const { tenant, router, client, session, change, made } = setup({ create: true })
+    const { tenant, router, client, change, made } = setup({ create: true })
     render(
-      <DataLayer client={client} session={session} router={router}>
+      <DataLayer client={client} user={{ id: "u1" }} tenant="acme" router={router}>
         <NavTenantSwitcher tenant={tenant} />
       </DataLayer>,
     )
@@ -189,7 +190,7 @@ describe("NavTenantSwitcher", () => {
     }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <DataLayer client={client} session={createSession({ user: { id: "u1" }, tenant: "acme" })}>
+      <DataLayer client={client} user={{ id: "u1" }} tenant="acme">
         <Invitations />
       </DataLayer>,
     )

@@ -3,6 +3,10 @@ import { expect, test } from "vitest"
 
 import { cn } from "@/lib/utils"
 
+const THEME = "theme"
+const LIGHT = "light"
+const DARK = "dark"
+
 const theme = readFileSync("registry/styles/theme.css", "utf8")
 const compact = readFileSync("registry/styles/theme-compact.css", "utf8")
 
@@ -32,7 +36,7 @@ test("the theme item brings the cn that knows its utilities", () => {
   const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
     items: { name: string; registryDependencies?: string[] }[]
   }
-  expect(registry.items.find((item) => item.name === "theme")?.registryDependencies).toContain("@eskais/utils")
+  expect(registry.items.find((item) => item.name === THEME)?.registryDependencies).toContain("@eskais/utils")
   expect(cn("text-meta", "text-muted-foreground")).toBe("text-meta text-muted-foreground")
   expect(cn("gap-items", "gap-4")).toBe("gap-4")
   expect(cn("rounded-surface", "rounded-none")).toBe("rounded-none")
@@ -97,7 +101,7 @@ test("the narrow and dark variants ship with the theme item", () => {
   const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
     items: { name: string; css?: Record<string, unknown> }[]
   }
-  const css = registry.items.find((item) => item.name === "theme")?.css ?? {}
+  const css = registry.items.find((item) => item.name === THEME)?.css ?? {}
   expect(Object.keys(css)).toContain("@custom-variant narrow (@media (width <= 47.5rem))")
   const optedOut = ':root:not(.light, [data-color-scheme="light"])'
   expect(css["@custom-variant dark"]).toEqual({
@@ -126,15 +130,33 @@ test("every rule in the theme items keeps its key through a formatter", () => {
   expect(unstable).toEqual([])
 })
 
+test("no item's css registers a property, which shadcn appends again on every add", () => {
+  const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
+    items: { name: string; css?: Record<string, unknown> }[]
+  }
+  const registered: string[] = []
+  const walk = (name: string, node: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (key.trimStart().startsWith("@property")) registered.push(`${name}: ${key}`)
+      if (typeof value === "object" && value !== null) walk(name, value as Record<string, unknown>)
+    }
+  }
+  for (const item of registry.items) if (item.css) walk(item.name, item.css)
+  const sources = readdirSync("registry/styles")
+    .filter((file) => file.endsWith(".css") && /@property\b/.test(readFileSync(`registry/styles/${file}`, "utf8")))
+    .map((file) => `registry/styles/${file}`)
+  expect([...registered, ...sources]).toEqual([])
+})
+
 test("the theme item gives shadcn nothing to mirror into @theme inline as a self-reference", () => {
   const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
     items: {
       name: string
-      cssVars?: Record<"theme" | "light" | "dark", Record<string, string>>
+      cssVars?: Record<typeof THEME | typeof LIGHT | typeof DARK, Record<string, string>>
       css?: Record<string, unknown>
     }[]
   }
-  const item = registry.items.find((entry) => entry.name === "theme")!
+  const item = registry.items.find((entry) => entry.name === THEME)!
   const { theme: inline, light, dark } = item.cssVars!
   for (const [name, value] of [...Object.entries(light), ...Object.entries(dark)]) {
     expect(value).toMatch(/^(hsl|rgb|#|oklch)/)
@@ -216,4 +238,21 @@ test("print declares the light value of every token .dark changes, so paper is l
     expect(print.get(name), name).toBe(light.get(name))
   }
   expect(theme).toMatch(/@media print \{\n {2}:root,\n {2}\.dark,\n {2}\[data-palette\] \{/)
+})
+
+test("no item's css puts declarations straight in an at-rule other than @utility, which shadcn's add can't write", () => {
+  const registry = JSON.parse(readFileSync("registry.json", "utf8")) as {
+    items: { name: string; css?: Record<string, unknown> }[]
+  }
+  const unwritable: string[] = []
+  const walk = (name: string, node: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value !== "object" || value === null) continue
+      const holdsDeclarations = Object.values(value).some((entry) => typeof entry === "string")
+      if (key.startsWith("@") && !key.startsWith("@utility ") && holdsDeclarations) unwritable.push(`${name}: ${key}`)
+      walk(name, value as Record<string, unknown>)
+    }
+  }
+  for (const item of registry.items) if (item.css) walk(item.name, item.css)
+  expect(unwritable).toEqual([])
 })

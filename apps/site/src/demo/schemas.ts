@@ -1,12 +1,19 @@
+import { defineValues } from "@eskais/app-sdk"
 import { z } from "zod"
 
-export const CustomerStatus = { active: "active", blocked: "blocked" } as const
-export const OrderStatus = {
-  pending: "pending",
-  paid: "paid",
-  shipped: "shipped",
-  cancelled: "cancelled",
-} as const
+import { Tone } from "@/lib/tone"
+
+export const customerStatus = defineValues({
+  active: { label: "Active", tone: Tone.success },
+  blocked: { label: "Blocked", tone: Tone.destructive },
+})
+
+export const orderStatus = defineValues({
+  pending: { label: "Pending", tone: Tone.warning },
+  paid: { label: "Paid", tone: Tone.info },
+  shipped: { label: "Shipped", tone: Tone.success },
+  cancelled: { label: "Cancelled", tone: Tone.neutral },
+})
 
 export const country = z.object({
   id: z.number(),
@@ -21,7 +28,7 @@ export const customer = z.object({
   email: z.email(),
   countryId: z.number(),
   taxId: z.string().max(20).optional(),
-  status: z.enum(CustomerStatus),
+  status: z.enum(customerStatus.values),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 })
@@ -32,7 +39,7 @@ export const order = z.object({
   number: z.string(),
   customerId: z.number(),
   total: z.number().min(0),
-  status: z.enum(OrderStatus),
+  status: z.enum(orderStatus.values),
   placedAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 })

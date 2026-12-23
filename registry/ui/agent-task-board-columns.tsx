@@ -11,7 +11,7 @@ import {
   type StatusColumn,
   type TaskMove,
 } from "@/lib/agent-task-board-model"
-import type { TaskStatus, TaskView } from "@/lib/agent-task-types"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 import type { Tone } from "@/lib/tone"
 import type { AgentTaskBoardLabels } from "@/components/ui/agent-task-labels"
 import { Board, BoardItem, BoardColumn, BoardColumnGroup, BoardList, useBoardLists } from "@/components/ui/board"
@@ -31,9 +31,10 @@ type AgentTaskBoardColumnsProps = {
   canMoveTask?: (task: TaskView, to: TaskStatus) => boolean
 }
 
-type Group = "ready" | "waiting"
+export const TodoGroup = { ready: "ready", waiting: "waiting" } as const
+export type TodoGroup = (typeof TodoGroup)[keyof typeof TodoGroup]
 
-const groupList = (group: Group) => `todo:${group}`
+const groupList = (group: TodoGroup) => `todo:${group}`
 const statusOf = (list: string) => {
   const status = list.split(":")[0]
   return isOneOf(TASK_STATUSES, status) ? status : undefined
@@ -62,7 +63,7 @@ function listsOf(columns: readonly StatusColumn[]): TransferLists {
   return lists
 }
 
-function GroupCards({ group, render }: { group: Group; render: (id: string) => ReactNode }) {
+function GroupCards({ group, render }: { group: TodoGroup; render: (id: string) => ReactNode }) {
   const ids = useBoardLists()?.[groupList(group)] ?? []
   return <BoardList value={groupList(group)}>{ids.map(render)}</BoardList>
 }
@@ -115,7 +116,7 @@ const StatusColumnView = memo(function StatusColumnView({
   let content: ReactNode | ((ids: string[]) => ReactNode)
   if (column.groups) {
     const { ready, waiting } = column.groups
-    const groups: { group: Group; title: string; tasks: TaskView[] }[] = [
+    const groups: { group: TodoGroup; title: string; tasks: TaskView[] }[] = [
       { group: "ready", title: labels.ready, tasks: ready },
       { group: "waiting", title: labels.waiting, tasks: waiting },
     ]
@@ -171,8 +172,11 @@ function AgentTaskBoardColumns({
     if (!task || !lists || !(list in lists)) return false
     const to = statusOf(list)
     if (!to) return false
-    if (to === "todo" && list !== to && list !== groupList(isReady(task) ? "ready" : "waiting")) return false
-    return task.status === to || (canMoveTask ? canMoveTask(task, to) : task.status !== "proposed" && to !== "proposed")
+    if (to === TaskStatus.todo && list !== to && list !== groupList(isReady(task) ? "ready" : "waiting")) return false
+    return (
+      task.status === to ||
+      (canMoveTask ? canMoveTask(task, to) : task.status !== TaskStatus.proposed && to !== TaskStatus.proposed)
+    )
   }
 
   const move = (

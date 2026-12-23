@@ -7,6 +7,7 @@ import {
   type InfiniteData,
   type NetworkMode,
   type QueryKey,
+  type MutationStatus,
 } from "@tanstack/react-query"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 
@@ -16,6 +17,7 @@ import {
   patchSource,
   pausedRead,
   queryKind,
+  ServerQueryKind,
   refreshKey,
   settleQueries,
   updateItems,
@@ -27,6 +29,13 @@ import { isPollFetch, type PollOptions } from "@/components/ui/server-data-poll"
 import { holdSource, type HoldPatchOptions, type SourceHold } from "@/components/ui/server-data-hold"
 import { networkModeOf, readOptionsOf, sameSourcePrevious, type ReadOptions } from "@/components/ui/server-data-options"
 import type { RefetchOptions, RefetchTrigger } from "@/components/ui/server-data-options"
+import {
+  infiniteQuery,
+  pageKey,
+  pageQuery,
+  type InfiniteRequest,
+  type PageParam,
+} from "@/components/ui/server-data-queries"
 import { useServerPoll } from "@/components/ui/use-server-poll"
 import {
   createPageController,
@@ -36,18 +45,18 @@ import {
 } from "@/lib/page-controller"
 import { assumeType } from "@/lib/narrow"
 import {
-  resolveNavigation,
-  totalOf,
   type Navigation,
   type NavigationMode,
   type PageRequest,
   type PageResult,
   type PageSource,
-  type SortSpec,
+  resolveNavigation,
   type TotalInfo,
+  totalOf,
 } from "@/lib/page-source"
+import { RequestStatus } from "@/lib/request-status"
 
-type ServerStatus = "pending" | "error" | "success"
+export type ServerStatus = RequestStatus
 
 type ServerPageOptions<T = unknown, TError = DefaultServerError> = ReadOptions &
   PollOptions<ServerPageState<T, TError>> & {
@@ -75,10 +84,6 @@ type ServerPageState<T, TError = DefaultServerError> = {
   retry: () => void
 }
 
-function pageKey<F>(source: PageSource<unknown, F>, request: PageRequest<F>): QueryKey {
-  return [...source.key, "page", request.filter, request.sort, request.position, request.size]
-}
-
 type ServerTotalState<TError = DefaultServerError> = {
   total: number | undefined
   status: ServerStatus
@@ -86,9 +91,7 @@ type ServerTotalState<TError = DefaultServerError> = {
   error: TError | null
 }
 
-const pageMeta = { serverData: "page" }
-const infiniteMeta = { serverData: "infinite" }
-const totalMeta = { serverData: "total" }
+const totalMeta = { serverData: ServerQueryKind.total }
 
 function totalKey<F>(source: PageSource<unknown, F>, filter: F): QueryKey {
   return [...source.key, "total", filter]
@@ -134,10 +137,8 @@ function useServerPage<T, F, TError = DefaultServerError>(
   const queryKey = pageKey(source, request)
   const query = useQuery<PageResult<T>, TError>(
     {
-      queryKey,
-      queryFn: (context) => pausedRead(client, context, () => source.fetchPage(request, { signal: context.signal })),
+      ...pageQuery(client, source, request),
       enabled,
-      meta: pageMeta,
       ...readOptionsOf(options),
       placeholderData: sameSourcePrevious(source.key),
     },
@@ -166,8 +167,6 @@ function useServerPage<T, F, TError = DefaultServerError>(
   return state
 }
 
-type InfiniteRequest<F> = { filter: F; sort: readonly SortSpec[]; size: number }
-
 type ServerInfiniteState<T, TError = DefaultServerError> = {
   /** Every loaded page's rows, in order. */
   items: T[]
@@ -184,8 +183,6 @@ type ServerInfiniteState<T, TError = DefaultServerError> = {
   retry: () => void
 }
 
-type PageParam = number | string | null
-
 /** Pages that add up, for load more and infinite scroll: page numbers or cursors, as the source pages. */
 function useServerInfinite<T, F, TError = DefaultServerError>(
   source: PageSource<T, F>,
@@ -194,33 +191,12 @@ function useServerInfinite<T, F, TError = DefaultServerError>(
 ): ServerInfiniteState<T, TError> {
   const client = useDataClient()
   const enabled = options.enabled !== false
-  const cursorMode = source.capabilities.position === "cursor"
-  const queryKey: QueryKey = [...source.key, "infinite", request.filter, request.sort, request.size]
+  const loading = infiniteQuery(client, source, request)
+  const { queryKey } = loading
   const query = useInfiniteQuery<PageResult<T>, TError, InfiniteData<PageResult<T>, PageParam>, QueryKey, PageParam>(
     {
-      queryKey,
-      queryFn: (context: { queryKey: QueryKey; signal: AbortSignal; pageParam: PageParam }) =>
-        pausedRead(client, context, () =>
-          source.fetchPage(
-            {
-              ...request,
-              position: cursorMode
-                ? { cursor: typeof context.pageParam === "number" ? null : context.pageParam, direction: "forward" }
-                : { page: typeof context.pageParam === "number" ? context.pageParam : 1 },
-            },
-            { signal: context.signal },
-          ),
-        ),
-      initialPageParam: cursorMode ? null : 1,
-      getNextPageParam: (last: PageResult<T>, all: PageResult<T>[]): PageParam | undefined => {
-        if (cursorMode) return last.nextCursor ?? undefined
-        const total = last.total ?? last.totalEstimate
-        const more =
-          last.hasMore ?? (total === undefined ? last.items.length >= request.size : all.length * request.size < total)
-        return more && last.items.length > 0 ? all.length + 1 : undefined
-      },
+      ...loading,
       enabled,
-      meta: infiniteMeta,
       ...readOptionsOf(options),
       placeholderData: sameSourcePrevious(source.key),
     },
@@ -359,7 +335,7 @@ type SourceMutationOptions<T, Variables, Result, Data = Result, TError = Default
 type SourceMutationState<Variables, Result, TError = DefaultServerError> = {
   mutate: (variables: Variables) => void
   mutateAsync: (variables: Variables) => Promise<Result>
-  status: "idle" | "pending" | "error" | "success"
+  status: MutationStatus
   isPending: boolean
   error: TError | null
   reset: () => void
@@ -401,7 +377,7 @@ function useSourceMutation<T, Variables = void, Result = unknown, Data = Result,
             const data = query.state.data
             const kind = queryKind(query, key)
             // Workaround: TanStack's cache types data as unknown; a resource under the source's key holds the mutation's `Data`.
-            if (kind === "resource")
+            if (kind === ServerQueryKind.resource)
               return settle?.(result, variables, assumeType<Data | undefined>(data), query.queryKey)
             return settleItems && mapItems<T>(kind, data, (items) => settleItems(items, result, variables))
           })
@@ -464,7 +440,6 @@ export type {
   ServerInfiniteState,
   ServerPageOptions,
   ServerPageState,
-  ServerStatus,
   ServerTotalState,
   SourceMutationOptions,
   SourceHold,

@@ -13,10 +13,11 @@ import { markdownParser } from "@/components/ui/markdown-syntax"
 import { renderFrontmatter } from "@/components/ui/markdown-view-links"
 import {
   children,
+  FrontmatterDisplay,
   renderBlock,
-  slice,
   type RenderContext as Context,
   type RenderOptions,
+  slice,
 } from "@/components/ui/markdown-view-render"
 import { commonPrefix, hash, normalizeLabel, unescape } from "@/components/ui/markdown-view-text"
 
@@ -226,7 +227,7 @@ function markdownBlocks(src: string, options: RenderOptions, previous?: Parsed) 
     })
     return block(source.text, () => renderBlock(cx, node), anchors.join(" "), source.digest)
   })
-  if (frontmatter && (cx.renderFrontmatter || (cx.frontmatter ?? "hide") !== "hide")) {
+  if (frontmatter && (cx.renderFrontmatter || (cx.frontmatter ?? "hide") !== FrontmatterDisplay.hide)) {
     const source = `${cx.frontmatter ?? "custom"}\n${src.slice(frontmatter.from, frontmatter.to)}`
     list.unshift(block(source, () => renderFrontmatter(cx, frontmatter)))
   }

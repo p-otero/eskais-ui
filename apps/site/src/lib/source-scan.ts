@@ -1,5 +1,6 @@
 const OPEN = "({[<"
 const CLOSE = ")}]>"
+const STAR = "*"
 
 function indexAfterClosingBracket(text: string, start: number) {
   let depth = 0
@@ -9,7 +10,7 @@ function indexAfterClosingBracket(text: string, start: number) {
       index = skipString(text, index)
       continue
     }
-    if (char === "/" && text[index + 1] === "*") {
+    if (char === "/" && text[index + 1] === STAR) {
       index = text.indexOf("*/", index + 2) + 1
       if (index === 0) return text.length
       continue
@@ -48,7 +49,7 @@ function splitTopLevel(text: string, separator: string) {
       index = skipString(text, index)
       continue
     }
-    if (char === "/" && text[index + 1] === "*") {
+    if (char === "/" && text[index + 1] === STAR) {
       const end = text.indexOf("*/", index + 2)
       index = end === -1 ? text.length : end + 1
       continue

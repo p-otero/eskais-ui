@@ -1,8 +1,8 @@
 import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
-import { cva } from "class-variance-authority"
+import { cva, type VariantProps } from "class-variance-authority"
 import type { ReactNode } from "react"
 
-import type { Tone } from "@/lib/tone"
+import { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
 type AlertTone = Tone
@@ -33,7 +33,7 @@ const alertVariants = cva(
 type AlertProps = PartProps<"div"> & {
   tone?: AlertTone
   /** `sm` for one line inside another surface, like a card or a form. */
-  size?: "default" | "sm"
+  size?: NonNullable<VariantProps<typeof alertVariants>["size"]>
   /** A trailing control, like a Button. It sits beside the text, and below it when the alert is narrower than 28rem. */
   action?: ReactNode
   /**
@@ -45,7 +45,7 @@ type AlertProps = PartProps<"div"> & {
 
 function liveRole(tone: AlertTone, live?: boolean) {
   if (!live) return undefined
-  return tone === "warning" || tone === "destructive" ? "alert" : "status"
+  return tone === Tone.warning || tone === Tone.destructive ? "alert" : "status"
 }
 
 function Alert({ className, tone, size, action, live, render, children, ...props }: AlertProps) {

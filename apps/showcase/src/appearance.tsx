@@ -11,6 +11,7 @@ import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack, Slide
 
 import { useGlassOpacity } from "./hooks/use-glass-opacity"
 import { createThemeEditorStore } from "./theme-editor-store"
+import { DARK_SCHEME, GLASS_THEME } from "./appearance-values"
 
 const themes = ["default", "compact", "glass", "liquid"] as const
 type Theme = (typeof themes)[number]
@@ -46,9 +47,9 @@ function GlassOpacity() {
   const { value } = usePreference(theme)
   const [opacity, setOpacity] = useState(60)
 
-  useGlassOpacity(value === "glass", opacity)
+  useGlassOpacity(value === GLASS_THEME, opacity)
 
-  if (value !== "glass") return null
+  if (value !== GLASS_THEME) return null
   return (
     <Field className="w-48">
       <Slider
@@ -75,7 +76,7 @@ function GlassOpacity() {
 }
 
 function DarkToggle() {
-  const dark = usePreference(appearance.colorScheme).resolved === "dark"
+  const dark = usePreference(appearance.colorScheme).resolved === DARK_SCHEME
   return (
     <Button variant="outline" aria-pressed={dark} onClick={() => appearance.colorScheme.set(dark ? "light" : "dark")}>
       Dark mode

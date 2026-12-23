@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label"
 import { Radio, RadioGroup, RadioIndicator } from "@/components/ui/radio-group"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -72,11 +74,9 @@ test("an agent finds the group with its options and picks one", async () => {
   const onValueChange = vi.fn()
   render(<PlanField onValueChange={onValueChange} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
-  const group = components.find((entry) => entry.component === "radio")
+  const group = components.find(isComponent("radio"))
   expect(group?.label).toBe("Plan")
   expect(group?.items?.map((item) => item.label)).toEqual(["Free", "Pro", "Team"])
 

@@ -1,13 +1,12 @@
 import {
   defineResource,
-  FieldKind,
   httpServiceError,
   memoryRouter,
   memoryService,
   ResourceFormMode,
   ServiceFailure,
-  type Recurrence,
 } from "@eskais/app-sdk"
+import { type Recurrence } from "@eskais/app-sdk/features"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -16,6 +15,7 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { data, date, recurrence } from "@/components/ui/fields"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { RecurrenceField } from "@/components/ui/resource-recurrence"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
@@ -24,7 +24,7 @@ afterEach(cleanup)
 
 const booking = z.object({
   id: z.number(),
-  date: z.string().meta({ title: "Fecha" }),
+  date: z.string(),
   repeat: z
     .object({
       frequency: z.enum(["daily", "weekly"]),
@@ -32,22 +32,21 @@ const booking = z.object({
       until: z.string().optional(),
       count: z.number().optional(),
     })
-    .optional()
-    .meta({ title: "Repetir" }),
+    .optional(),
 })
-type Booking = z.infer<typeof booking>
 
 function bookingsWith(create: (input: Record<string, unknown>) => Promise<unknown>) {
   const service = memoryService(booking, { rows: [] })
-  return defineResource<Booking>()({
-    key: "seriesBookings",
-    label: { one: "Reserva", other: "Reservas" },
-    schema: booking,
+  return defineResource("seriesBookings", {
+    one: "Reserva",
+    other: "Reservas",
     service: { ...service, create: vi.fn(create) as unknown as typeof service.create },
-    fields: [
-      { key: "date", as: FieldKind.date },
-      { key: "repeat", as: FieldKind.recurrence, series: { start: "date" } },
-    ],
+    title: (row) => row.date,
+    fields: {
+      id: data(z.number()),
+      date: date({ label: "Fecha", required: true }),
+      repeat: recurrence({ label: "Repetir", column: false, series: { start: "date" } }),
+    },
   })
 }
 
@@ -121,7 +120,7 @@ describe("ResourceForm with a recurrence field", () => {
       </Layer>,
     )
     expect(await screen.findByText(/^3 fechas, la última el /u)).toBeTruthy()
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Crear reserva" }))
     const title = await screen.findByText("Esta fecha ya está ocupada:")
     const alert = title.closest<HTMLElement>('[data-slot="series-conflict-alert"]')
     if (!alert) throw new Error("No alert.")
@@ -149,7 +148,7 @@ describe("ResourceForm with a recurrence field", () => {
         />
       </Layer>,
     )
-    fireEvent.click(await screen.findByRole("button", { name: "Guardar" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Crear reserva" }))
     await waitFor(() => {
       expect(onSaved).toHaveBeenCalledWith({ id: 9, date: "2026-12-01" })
     })

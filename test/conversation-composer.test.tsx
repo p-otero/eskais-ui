@@ -7,11 +7,12 @@ import { afterEach, expect, test, vi } from "vitest"
 
 import { ConversationActivity } from "@/components/ui/conversation-activity"
 import { ConversationComposer, type ConversationComposerStatus } from "@/components/ui/conversation-composer"
-import { Conversation, ConversationMessage } from "@/components/ui/conversation"
+import { Conversation, ConversationMessage, ConversationMessageStatus } from "@/components/ui/conversation"
 import { ConversationSeparator } from "@/components/ui/conversation-separator"
 import { readAnnouncements } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import type { SubmitShortcut } from "@/lib/composer"
 
 const agent = createAgent()
 
@@ -42,7 +43,7 @@ function Chat({
   onSend?: (text: string) => unknown
   onStop?: () => unknown
   initial?: ConversationComposerStatus
-  shortcut?: "auto" | "enter" | "mod+enter"
+  shortcut?: SubmitShortcut
 }) {
   const [status, setStatus] = useState<ConversationComposerStatus>(initial)
   return (
@@ -249,14 +250,16 @@ test("message status: interrupted keeps its text, retry stays busy until it sett
   let finish: () => void = noop
   const onRetry = vi.fn(() => new Promise<void>((done) => (finish = done)))
   function Message() {
-    const [status, setStatus] = useState<"interrupted" | "pending">("interrupted")
+    const [status, setStatus] = useState<
+      typeof ConversationMessageStatus.interrupted | typeof ConversationMessageStatus.pending
+    >(ConversationMessageStatus.interrupted)
     return (
       <Conversation label="Thread">
         <ConversationMessage
           from="assistant"
           author="Agent"
           status={status}
-          statusText={status === "interrupted" ? "Stopped" : undefined}
+          statusText={status === ConversationMessageStatus.interrupted ? "Stopped" : undefined}
           labels={{ retry: "Try again" }}
           onRetry={() => {
             setStatus("pending")

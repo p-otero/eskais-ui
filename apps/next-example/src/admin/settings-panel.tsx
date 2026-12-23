@@ -1,6 +1,6 @@
 "use client"
 
-import { localPreferences } from "@eskais/app-sdk"
+import { localPreferences } from "@eskais/app-sdk/settings"
 import { useDialogs, useRoutedNav } from "@eskais/app-sdk/react"
 import { useTranslations } from "next-intl"
 

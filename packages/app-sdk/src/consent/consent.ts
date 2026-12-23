@@ -1,8 +1,8 @@
-import type { DataLabels } from "../core/data-labels.ts"
+import type { ConsentLabels } from "../core/flow-labels.ts"
 import { isRecord, isString } from "../core/guards.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
-import { localeOr } from "../i18n/app-locale.ts"
+import { allowedDecision, type Decision, deniedDecision } from "../core/decision.ts"
+import { consentLabelsOf } from "../i18n/flow-messages.ts"
+import { localeOr } from "../i18n/current-locale.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import { issuePath, type StandardIssue, type StandardResult, type StandardSchema } from "../resource/schema.ts"
 
@@ -29,7 +29,7 @@ export type ConsentCheckOptions = {
   /** Default the app's language. */
   locale?: Locale | undefined
   /** Default the locale's. */
-  labels?: DataLabels | undefined
+  labels?: ConsentLabels | undefined
 }
 
 export type Consent = {
@@ -46,7 +46,7 @@ export type Consent = {
   accept(at?: Date): ConsentRecord
   isAccepted(value: unknown): value is ConsentRecord
   /** Refuses with the catalog's `consent.required` when required and `value` isn't this version's record. */
-  check(value: unknown, options?: ConsentCheckOptions): Allowed
+  check(value: unknown, options?: ConsentCheckOptions): Decision
   /** Accepts `null` when not required. Its issue's message is the code `consent.required`, with `{ document }`. */
   readonly schema: StandardSchema<unknown, ConsentRecord | null>
 }
@@ -76,9 +76,9 @@ export function defineConsent(options: ConsentOptions): Consent {
     }),
     isAccepted,
     check(value, { locale, labels } = {}) {
-      if (!required || isAccepted(value)) return true
-      const words = labels ?? dataLabelsOf(localeOr(locale))
-      return refuse(words.consent.required(title(locale)))
+      if (!required || isAccepted(value)) return allowedDecision()
+      const words = labels ?? consentLabelsOf(localeOr(locale))
+      return deniedDecision(words.required(title(locale)))
     },
     schema: {
       "~standard": {

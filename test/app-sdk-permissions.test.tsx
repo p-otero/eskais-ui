@@ -1,16 +1,21 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
   defineAction,
+  defineApp,
   defineLocale,
   defineNav,
-  definePermissions,
   defineResource,
   defineView,
+  Hidden,
   memoryRouter,
   msg,
   navItem,
+  ResourceAction,
+  SortDirection,
+  TextFormat,
+  type AnyApp,
+  type CanContext,
   type RouterAdapter,
-  type Session,
 } from "@eskais/app-sdk"
 import { DataLayer, useDialogs } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -20,6 +25,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test } from "vitest"
 
+import { text } from "@/components/ui/fields"
 import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { NavGuard, NavScreen } from "@/components/ui/nav-screen"
 import { ResourceForm } from "@/components/ui/resource-form"
@@ -28,7 +34,7 @@ import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
-import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice"
+import { backoffice, CustomerStatus, Permission as Office } from "./fixtures/backoffice"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -38,59 +44,71 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const Op = { view: "view", edit: "edit", approve: "approve", audit: "audit" } as const
 const Role = { manager: "manager", clerk: "clerk", viewer: "viewer" } as const
-type Claims = { roles: readonly string[] }
+type Role = (typeof Role)[keyof typeof Role]
+const Permission = {
+  write: Office.customersWrite,
+  audit: "customers.audit",
+  approve: "customers.approve",
+  settingsRead: Office.settingsRead,
+} as const
 
-const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    list: Op.view,
-    export: Op.view,
-    create: Op.edit,
-    update: Op.edit,
-    remove: Op.edit,
-    "settings.read": Op.audit,
-  },
-  roles: (claims: Claims) => claims.roles,
-  rules: {
-    roles: {
-      [Role.manager]: { view: true, edit: true, approve: true, audit: true },
-      [Role.clerk]: { view: true, edit: true },
-      [Role.viewer]: { view: true },
+const held = {
+  [Role.viewer]: [],
+  [Role.clerk]: [Permission.write],
+  [Role.manager]: [Permission.write, Permission.audit, Permission.approve, Permission.settingsRead],
+} as const satisfies Record<Role, readonly string[]>
+
+type Person = { name: string; permissions: readonly string[] }
+const person = (role: Role): Person => ({ name: "Ana", permissions: held[role] })
+
+function audited(office: ReturnType<typeof backoffice>, viewerReason?: string) {
+  const { service, fields } = office.customers
+  const writes = ({ has }: CanContext) => has(Permission.write)
+  const customers = defineResource("customers", {
+    one: "Cliente",
+    other: "Clientes",
+    service,
+    title: (row) => row.name,
+    fields: {
+      ...fields,
+      email: text({
+        label: "Email",
+        format: TextFormat.email,
+        required: true,
+        can: ({ has }) => has(Permission.audit) || Hidden,
+      }),
     },
-    resources: {
-      customers: {
-        approve: (_context, row?: Customer) =>
-          row === undefined || row.status === CustomerStatus.active || { allowed: false, reason: "Ya está bloqueado." },
-      },
-    },
-  },
-})
-
-const sessionOf = (...roles: string[]) => permissions.session({ user: { name: "Ana" }, claims: { roles } })
-
-function audited(office: ReturnType<typeof backoffice>) {
-  const customers = defineResource<Customer>()({
-    ...office.customers.options,
-    key: "customers",
-    columns: [{ key: "name", sortable: true }, { key: "email", requires: Op.audit }, { key: "status" }],
-    fields: [{ key: "name" }, { key: "email", requires: Op.audit }, { key: "countryId" }, { key: "status" }],
+    defaultSort: [{ field: "name", direction: SortDirection.asc }],
+    can: { create: writes, update: writes, remove: writes, export: writes, import: writes },
   })
-  const approveCustomer = defineAction<Customer>({
+  const approveCustomer = defineAction(customers, {
     id: "customers.approve",
     label: "Aprobar",
-    resource: customers,
-    requires: Op.approve,
+    can: ({ row, has }) =>
+      !has(Permission.approve)
+        ? viewerReason !== undefined && { allowed: false, reason: viewerReason }
+        : row?.status !== CustomerStatus.blocked || { allowed: false, reason: "Ya está bloqueado." },
     run: () => Promise.resolve(),
   })
-  return { customers, approveCustomer }
+  const app = defineApp({ resources: [customers], actions: [approveCustomer], permissions: Permission })
+  return { customers, approveCustomer, app }
 }
 
-function Layer({ children, router, session }: { children: ReactNode; router: RouterAdapter; session?: Session }) {
+function Layer({
+  children,
+  router,
+  app,
+  user,
+}: {
+  children: ReactNode
+  router: RouterAdapter
+  app?: AnyApp
+  user?: Person
+}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} app={app} user={user} locale={spanish}>
       {children}
       <NavDialogs />
     </DataLayer>
@@ -106,31 +124,34 @@ function refOf(component: string, label?: string) {
 }
 
 describe("permissions in the blocks", () => {
-  test("a viewer gets no New, no edit or delete, a disabled approval and no audited column or field", async () => {
+  test("a viewer's New, edit, delete and approval are off with why, and no audited column or field shows", async () => {
     const office = backoffice({ count: 5 })
-    const { customers, approveCustomer } = audited(office)
+    const { customers, approveCustomer, app } = audited(office)
     render(
-      <Layer router={memoryRouter("/customers")} session={sessionOf(Role.viewer)}>
-        <ResourcePage resource={customers} rowActions={[approveCustomer]} />
+      <Layer router={memoryRouter("/customers")} app={app} user={person(Role.viewer)}>
+        <ResourcePage
+          resource={customers}
+          rowActions={[approveCustomer, ResourceAction.update, ResourceAction.remove]}
+        />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Clientes" })
     await waitFor(() => expect(within(table).getAllByRole("row").length).toBeGreaterThan(1))
-    expect(screen.queryByRole("button", { name: "Nuevo cliente" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Nuevo cliente" }).getAttribute("aria-disabled")).toBe("true")
     expect(within(table).queryByRole("columnheader", { name: /Email/u })).toBeNull()
     const first = office.customerService.rows().toSorted((a, b) => a.name.localeCompare(b.name, "es"))[0]!
     fireEvent.click(screen.getByRole("button", { name: `Acciones de ${first.name}` }))
     const menu = await screen.findByRole("menu")
-    expect(within(menu).queryByRole("menuitem", { name: "Editar" })).toBeNull()
-    expect(within(menu).queryByRole("menuitem", { name: "Borrar" })).toBeNull()
+    expect(within(menu).getByRole("menuitem", { name: "Editar" }).getAttribute("aria-disabled")).toBe("true")
+    expect(within(menu).getByRole("menuitem", { name: "Eliminar" }).getAttribute("aria-disabled")).toBe("true")
     expect(within(menu).getByRole("menuitem", { name: "Aprobar" }).getAttribute("aria-disabled")).toBe("true")
   })
 
   test("a manager sees the audited column and field, and a clerk's form leaves the field out", async () => {
     const office = backoffice({ count: 3 })
-    const { customers } = audited(office)
+    const { customers, app } = audited(office)
     const { unmount } = render(
-      <Layer router={memoryRouter("/customers")} session={sessionOf(Role.manager)}>
+      <Layer router={memoryRouter("/customers")} app={app} user={person(Role.manager)}>
         <ResourceTable resource={customers} />
       </Layer>,
     )
@@ -138,7 +159,7 @@ describe("permissions in the blocks", () => {
     expect(within(table).getByRole("columnheader", { name: /Email/u })).toBeTruthy()
     unmount()
     render(
-      <Layer router={memoryRouter("/customers/new")} session={sessionOf(Role.clerk)}>
+      <Layer router={memoryRouter("/customers/new")} app={app} user={person(Role.clerk)}>
         <ResourceForm resource={customers} />
       </Layer>,
     )
@@ -147,12 +168,12 @@ describe("permissions in the blocks", () => {
     expect(within(form).queryByRole("textbox", { name: /Email/u })).toBeNull()
   })
 
-  test("agents are refused with why: an approval the role lacks, a row the rule refuses, a create for a viewer", async () => {
+  test("agents are refused with why: a permission the person lacks, a row `can` refuses, a create for a viewer", async () => {
     const office = backoffice({ count: 6 })
-    const { customers, approveCustomer } = audited(office)
+    const { customers, approveCustomer, app } = audited(office)
     const view = render(
-      <Layer router={memoryRouter("/customers")} session={sessionOf(Role.clerk)}>
-        <ResourceTable resource={customers} actions={[approveCustomer]} />
+      <Layer router={memoryRouter("/customers")} app={app} user={person(Role.clerk)}>
+        <ResourceTable resource={customers} rowActions={[approveCustomer]} bulkActions={[approveCustomer]} />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -164,15 +185,13 @@ describe("permissions in the blocks", () => {
       })
     const lacking = await run(active.id)
     expect(lacking.ok).toBe(false)
-    expect(lacking.error?.message).toBe(
-      "customers.approve no está disponible: No tienes permiso. [unavailable:customers.approve]",
-    )
-    expect(parseActionRefusal(lacking.error)).toMatchObject({ action: "customers.approve", kind: "unavailable" })
+    expect(lacking.error?.message).toContain("Se ha rechazado customers.approve: No tienes permiso.")
+    expect(parseActionRefusal(lacking.error)).toMatchObject({ action: "customers.approve", kind: "refused" })
     view.unmount()
 
     render(
-      <Layer router={memoryRouter("/customers")} session={sessionOf(Role.manager)}>
-        <ResourceTable resource={customers} actions={[approveCustomer]} />
+      <Layer router={memoryRouter("/customers")} app={app} user={person(Role.manager)}>
+        <ResourceTable resource={customers} rowActions={[approveCustomer]} bulkActions={[approveCustomer]} />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -183,7 +202,7 @@ describe("permissions in the blocks", () => {
     cleanup()
 
     render(
-      <Layer router={memoryRouter("/customers")} session={sessionOf(Role.viewer)}>
+      <Layer router={memoryRouter("/customers")} app={app} user={person(Role.viewer)}>
         <ResourceTable resource={customers} />
       </Layer>,
     )
@@ -195,22 +214,12 @@ describe("permissions in the blocks", () => {
     expect(create.error?.message).toContain("create no está disponible: No tienes permiso.")
   })
 
-  test("a role's otherwise reason fails an agent's step, worded in the layer's language", async () => {
+  test("a `can`'s reason fails an agent's step, worded in the layer's language", async () => {
     const office = backoffice({ count: 6 })
-    const viewerOnly = definePermissions({
-      ...permissions.options,
-      rules: {
-        roles: { ...permissions.options.rules?.roles, [Role.viewer]: { view: true } },
-        otherwise: { [Role.viewer]: () => ({ allowed: false, reason: "Tu rol solo puede consultar." }) },
-      },
-    })
-    const { customers, approveCustomer } = audited(office)
+    const { customers, approveCustomer, app } = audited(office, "Tu rol solo puede consultar.")
     render(
-      <Layer
-        router={memoryRouter("/customers")}
-        session={viewerOnly.session({ user: { name: "Ana" }, claims: { roles: [Role.viewer] } })}
-      >
-        <ResourceTable resource={customers} actions={[approveCustomer]} />
+      <Layer router={memoryRouter("/customers")} app={app} user={person(Role.viewer)}>
+        <ResourceTable resource={customers} rowActions={[approveCustomer]} bulkActions={[approveCustomer]} />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -219,28 +228,24 @@ describe("permissions in the blocks", () => {
       steps: [{ ref: refOf("resource-action", "customers.approve"), action: "run", args: [{ target: { id } }] }],
     })
     expect(result.ok).toBe(false)
-    expect(result.error?.message).toBe(
-      "customers.approve no está disponible: Tu rol solo puede consultar. [unavailable:customers.approve]",
-    )
-    expect(parseActionRefusal(result.error)).toEqual({
-      action: "customers.approve",
-      kind: "unavailable",
-      text: "customers.approve no está disponible: Tu rol solo puede consultar.",
-      reason: undefined,
-    })
+    expect(result.error?.message).toContain("Se ha rechazado customers.approve: Tu rol solo puede consultar.")
+    expect(parseActionRefusal(result.error)).toMatchObject({ action: "customers.approve", kind: "refused" })
   })
 })
 
 describe("route guards", () => {
   test("a screen the session may not open shows the forbidden page from the locale, and one it may shows", async () => {
     const office = backoffice({ count: 3 })
-    const { customers } = audited(office)
+    const { customers, app } = audited(office)
     const router = memoryRouter("/customers/new")
     const nav = defineNav({
-      items: [navItem(customers), { id: "settings", label: "Ajustes", to: "/settings", can: "settings.read" }],
+      items: [
+        navItem(customers),
+        { id: "settings", label: "Ajustes", to: "/settings", can: ({ has }) => has(Permission.settingsRead) },
+      ],
     })
     render(
-      <Layer router={router} session={sessionOf(Role.viewer)}>
+      <Layer router={router} app={app} user={person(Role.viewer)}>
         <NavScreen nav={nav} />
         <NavGuard nav={nav} pathname="/settings">
           <p>Ajustes de la cuenta</p>
@@ -259,12 +264,12 @@ describe("route guards", () => {
 describe("new rows", () => {
   test("a background reload holds new rows behind a banner, then shows them with the selection kept", async () => {
     const office = backoffice({ count: 4 })
-    const { customers } = audited(office)
+    const { customers, app } = audited(office)
     const router = memoryRouter("/customers")
     const view = defineView(customers)
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <DataLayer client={client} router={router} session={sessionOf(Role.manager)} locale={spanish}>
+      <DataLayer client={client} router={router} app={app} user={person(Role.manager)} locale={spanish}>
         <ResourceTable resource={customers} view={view} />
       </DataLayer>,
     )
@@ -295,7 +300,7 @@ describe("new rows", () => {
 
   test("a count of its own, in the app's words, shows the notice and an agent's press reads the list again", async () => {
     const office = backoffice({ count: 4 })
-    const { customers } = audited(office)
+    const { customers, app } = audited(office)
     const worded = defineLocale("es", {
       base: es,
       messages: { customers: { newCount: "{count, plural, one {# cliente nuevo} other {# clientes nuevos}}" } },
@@ -305,7 +310,8 @@ describe("new rows", () => {
       <DataLayer
         client={new QueryClient()}
         router={memoryRouter("/customers")}
-        session={sessionOf(Role.manager)}
+        app={app}
+        user={person(Role.manager)}
         locale={worded}
       >
         <ResourceTable

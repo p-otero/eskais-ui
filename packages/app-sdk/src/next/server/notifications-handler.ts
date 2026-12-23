@@ -2,7 +2,8 @@ import { CursorDirection, ErrorReason, ServiceErrorKind } from "../../core/const
 import type { CallContext } from "../../core/contracts.ts"
 import { ServiceFailure, serviceError } from "../../core/errors.ts"
 import { isRecord, isString } from "../../core/guards.ts"
-import { packageText } from "../../i18n/app-locale.ts"
+import { handlerEn } from "../../i18n/catalog-en-refusals.ts"
+import { ownText } from "../../i18n/current-locale.ts"
 import type { MessageValues } from "../../i18n/format.ts"
 import type { NotificationFilter, NotificationStore } from "../../notifications/notification-types.ts"
 import type { Session } from "../../session/session.ts"
@@ -26,7 +27,7 @@ export type NotificationsHandlerOptions<Kind extends string = string> = {
 
 export type NotificationsHandler = { GET: RouteHandler; POST: RouteHandler; DELETE: RouteHandler }
 
-const said = (key: string, values?: MessageValues) => packageText(`handler.${key}`, values)
+const said = (key: string, values?: MessageValues) => ownText({ handler: handlerEn }, `handler.${key}`, values)
 
 function fail(kind: ServiceErrorKind, message: string): never {
   throw new ServiceFailure(serviceError(kind, message))

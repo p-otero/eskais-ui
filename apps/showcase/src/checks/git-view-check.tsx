@@ -1,8 +1,9 @@
 import { GitDiff } from "@/components/ui/git-diff"
+import { GitFileStatus } from "@/lib/git-status"
 
-const file = (path: string, lines: number, kind: "added" | "modified") => {
+const file = (path: string, lines: number, kind: typeof GitFileStatus.added | typeof GitFileStatus.modified) => {
   const body = Array.from({ length: lines }, (_, index) => `export const value${String(index)} = ${String(index)}`)
-  if (kind === "added") {
+  if (kind === GitFileStatus.added) {
     return `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${String(lines)} @@\n${body.map((line) => `+${line}`).join("\n")}\n`
   }
   return `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1,3 +1,3 @@\n ${body[0] ?? ""}\n-${body[1] ?? ""}\n+${body[1] ?? ""} // changed\n ${body[2] ?? ""}\n`

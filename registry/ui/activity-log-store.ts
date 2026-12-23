@@ -1,11 +1,17 @@
 import type { createAgent } from "@ui-sdk/react/agent"
 import { createHistory, describeEntry, type HistoryEntry } from "@ui-sdk/react/history"
 import { observe } from "@ui-sdk/react/observe"
+import { ChangeSource } from "@/lib/change-reason"
 
 type Agent = ReturnType<typeof createAgent>
 
 /** Who made a change: an agent, a person (keyboard, pointer, touch), or the app's own code. */
-type ActivityActor = "agent" | "person" | "app"
+export const ActivityActor = {
+  agent: "agent",
+  person: "person",
+  app: "app",
+} as const
+export type ActivityActor = (typeof ActivityActor)[keyof typeof ActivityActor]
 
 type ActivityEntry = {
   id: string
@@ -72,9 +78,15 @@ type ActivityLog = {
   destroy: () => void
 }
 
+const RecordStep = { undo: "undo", redo: "redo" } as const
+type RecordStep = (typeof RecordStep)[keyof typeof RecordStep]
+
+export const ActivityItemKind = { control: "control", record: "record" } as const
+export type ActivityItemKind = (typeof ActivityItemKind)[keyof typeof ActivityItemKind]
+
 type Item =
-  | { kind: "control"; id: string; at: number }
-  | { kind: "record"; id: string; at: number; change: ActivityRecord; reverted: boolean }
+  | { kind: typeof ActivityItemKind.control; id: string; at: number }
+  | { kind: typeof ActivityItemKind.record; id: string; at: number; change: ActivityRecord; reverted: boolean }
 
 function runSequentially<T>(list: readonly T[], run: (item: T) => Promise<ActivityNotRestored[]>) {
   return list.reduce<Promise<ActivityNotRestored[]>>(
@@ -86,14 +98,14 @@ function runSequentially<T>(list: readonly T[], run: (item: T) => Promise<Activi
 const personSources = ["keyboard", "mouse", "touch", "pen", "virtual"]
 
 function actorOf(source: string | undefined): ActivityActor {
-  if (source === "agent") return "agent"
-  if (source === "programmatic" || source === undefined) return "app"
+  if (source === ActivityActor.agent) return "agent"
+  if (source === ChangeSource.programmatic || source === undefined) return "app"
   return "person"
 }
 
 function sourcesOf(actor: ActivityActor) {
-  if (actor === "agent") return ["agent"]
-  if (actor === "app") return ["programmatic"]
+  if (actor === ActivityActor.agent) return ["agent"]
+  if (actor === ActivityActor.app) return ["programmatic"]
   return personSources
 }
 
@@ -127,7 +139,7 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
     }) ?? describeEntry(entry)
 
   const toEntry = (item: Item, byId: Map<string, HistoryEntry>): ActivityEntry | undefined => {
-    if (item.kind === "record") {
+    if (item.kind === ActivityItemKind.record) {
       const { change } = item
       return {
         id: item.id,
@@ -175,7 +187,7 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
     const entries = history.entries()
     const ids = new Set(entries.map((entry) => entry.id))
     const known = new Set(items.map((item) => item.id))
-    const stillInHistory = (item: Item) => item.kind === "record" || ids.has(item.id)
+    const stillInHistory = (item: Item) => item.kind === ActivityItemKind.record || ids.has(item.id)
     position = items.slice(0, position).filter(stillInHistory).length
     items = items.filter(stillInHistory)
     for (const entry of entries)
@@ -183,7 +195,8 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
     emit()
   })
 
-  const historyCount = (upTo: number) => items.slice(0, upTo).filter((item) => item.kind === "control").length
+  const historyCount = (upTo: number) =>
+    items.slice(0, upTo).filter((item) => item.kind === ActivityItemKind.control).length
 
   const notRestored = (failed: { ref: string; key: string; value: unknown }[]) =>
     failed.map((step) => ({
@@ -191,7 +204,7 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
       value: step.value,
     }))
 
-  const runRecord = async (item: Extract<Item, { kind: "record" }>, direction: "undo" | "redo") => {
+  const runRecord = async (item: Extract<Item, { kind: typeof ActivityItemKind.record }>, direction: RecordStep) => {
     try {
       await item.change[direction]()
       return []
@@ -224,9 +237,9 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
       : items.slice(position, target).map((_, offset) => position + offset)
     const failed = await runSequentially(order, async (index) => {
       const item = items[index]
-      if (item?.kind !== "record" || item.reverted) return []
+      if (item?.kind !== ActivityItemKind.record || item.reverted) return []
       const controls = notRestored(await history.seek(historyCount(backward ? index + 1 : index)))
-      return [...controls, ...(await runRecord(item, backward ? "undo" : "redo"))]
+      return [...controls, ...(await runRecord(item, backward ? RecordStep.undo : RecordStep.redo))]
     })
     failed.push(...notRestored(await history.seek(historyCount(target))))
     position = target
@@ -260,10 +273,13 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
         )
         const records = items
           .slice(0, position)
-          .filter((item): item is Extract<Item, { kind: "record" }> => item.kind === "record")
+          .filter(
+            (item): item is Extract<Item, { kind: typeof ActivityItemKind.record }> =>
+              item.kind === ActivityItemKind.record,
+          )
           .filter((item) => !item.reverted && (item.change.actor ?? "person") === actor)
         const undone = await runSequentially(records.toReversed(), async (item) => {
-          const missed = await runRecord(item, "undo")
+          const missed = await runRecord(item, RecordStep.undo)
           if (missed.length === 0) item.reverted = true
           return missed
         })
@@ -285,12 +301,4 @@ function createActivityLog(agent: Agent, options: ActivityLogOptions = {}): Acti
 }
 
 export { actorOf, createActivityLog }
-export type {
-  ActivityActor,
-  ActivityEntry,
-  ActivityLog,
-  ActivityLogOptions,
-  ActivityLogSnapshot,
-  ActivityNotRestored,
-  ActivityRecord,
-}
+export type { ActivityEntry, ActivityLog, ActivityLogOptions, ActivityLogSnapshot, ActivityNotRestored, ActivityRecord }

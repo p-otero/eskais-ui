@@ -1,11 +1,6 @@
-import {
-  isEditConflict,
-  ServiceErrorKind,
-  toServiceError,
-  type EditConflict,
-  type ResolvedField,
-  type ServiceError,
-} from "@eskais/app-sdk"
+import { isEditConflict, ServiceErrorKind, type ResolvedField, type ServiceError } from "@eskais/app-sdk"
+import { toServiceError } from "@eskais/app-sdk/blocks"
+import { type EditConflict } from "@eskais/app-sdk"
 
 import { FormServerError } from "@/components/ui/form"
 

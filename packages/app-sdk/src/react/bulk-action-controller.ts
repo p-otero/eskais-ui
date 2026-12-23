@@ -1,8 +1,10 @@
-import type { QueryClient } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/query-core"
+import { isAllowed } from "../core/decision.ts"
 
 import type { Action, ActionTarget } from "../action/action.ts"
-import { failedTarget, type BulkResult } from "../action/bulk.ts"
-import type { ApprovalSource } from "../approval/approval.ts"
+import type { ActionResult } from "../action/action-result.ts"
+import { failedRows, type BulkResult } from "../action/bulk.ts"
+import { actionTargetOf, onOfTarget, type ActionOn } from "../action/action-on.ts"
 import type { Audit } from "../audit/audit.ts"
 import {
   defineController,
@@ -10,7 +12,7 @@ import {
   type ControllerContext,
   type ControllerScope,
 } from "../controller/controller.ts"
-import type { DataLabels } from "../core/data-labels.ts"
+import type { ActionLabels } from "../core/data-labels.ts"
 import type { Errors } from "../errors/define-errors.ts"
 import type { Locale } from "../i18n/locale.ts"
 import type { Session } from "../session/session.ts"
@@ -22,11 +24,14 @@ export type BulkActionSnapshot<T> = ActionSnapshot<BulkResult<T>> & {
   failed: BulkResult<T>["failed"]
 }
 
-export type BulkActionControllerActions<T> = {
-  /** Runs it on `target`; the rows that failed stay selected, the others leave the selection. */
-  run: (target: ActionTarget<T>, input?: unknown) => Promise<BulkResult<T> | undefined>
-  /** Runs it on the failed rows only, each with its own idempotency key. */
-  retryFailed: (input?: unknown) => Promise<BulkResult<T> | undefined>
+export type BulkActionControllerActions<T, E extends string | number = never> = {
+  /**
+   * Runs it on `on`, rows or `view.selection.on(rows)`; the rows that failed stay selected, the others leave the
+   * selection. Never rejects.
+   */
+  run: (on: ActionOn<T>, input?: unknown) => Promise<ActionResult<BulkResult<T>, E>>
+  /** Runs it on the failed rows only, each with its own idempotency key; with none, runs nothing. Never rejects. */
+  retryFailed: (input?: unknown) => Promise<ActionResult<BulkResult<T>, E>>
   /** Forgets the last result, error and retry idempotency key. */
   reset: () => void
 }
@@ -37,39 +42,43 @@ export type BulkActionControllerOptions = {
   session?: Session | undefined
   errors?: Errors | undefined
   locale?: Locale | undefined
-  labels?: DataLabels | undefined
-  approvals?: ApprovalSource | undefined
+  labels?: ActionLabels | undefined
   audit?: Audit | undefined
   autoStart?: boolean | undefined
   scope?: ControllerScope | undefined
 }
 
-export type BulkActionController<T> = Controller<BulkActionSnapshot<T>, BulkActionControllerActions<T>> &
-  BulkActionControllerActions<T> & {
+export type BulkActionController<T, E extends string | number = never> = Controller<
+  BulkActionSnapshot<T>,
+  BulkActionControllerActions<T, E>
+> &
+  BulkActionControllerActions<T, E> & {
     readonly actionId: string
   }
 
-export type BulkActionBindingInputs<T, I> = {
-  source: Action<T, I, BulkResult<T>>
+export type BulkActionBindingInputs<T, I, E extends string | number = never> = {
+  source: Action<T, I, BulkResult<T>, E>
   selection: BulkSelection | undefined
   session: Session | undefined
   errors: Errors
   locale: Locale
-  labels: DataLabels
-  approvals: ApprovalSource | undefined
+  labels: ActionLabels
   audit: Audit | undefined
 }
 
-export type BulkActionBinding<T, I> = {
-  controller: BulkActionController<T>
-  snapshotFor: (inputs: BulkActionBindingInputs<T, I>) => BulkActionSnapshot<T>
-  sync: (inputs: BulkActionBindingInputs<T, I>) => void
+export type BulkActionBinding<T, I, E extends string | number = never> = {
+  controller: BulkActionController<T, E>
+  snapshotFor: (inputs: BulkActionBindingInputs<T, I, E>) => BulkActionSnapshot<T>
+  sync: (inputs: BulkActionBindingInputs<T, I, E>) => void
   runWith: (
     target: ActionTarget<T>,
     input: unknown,
     selectionOverride?: BulkSelection | undefined,
-  ) => Promise<BulkResult<T> | undefined>
-  retryFailedWith: (input: unknown, selectionOverride?: BulkSelection | undefined) => Promise<BulkResult<T> | undefined>
+  ) => Promise<ActionResult<BulkResult<T>, E>>
+  retryFailedWith: (
+    input: unknown,
+    selectionOverride?: BulkSelection | undefined,
+  ) => Promise<ActionResult<BulkResult<T>, E>>
 }
 
 const emptyFailed: BulkResult<never>["failed"] = []
@@ -80,23 +89,23 @@ function toBulkSnapshot<T>(snap: ActionSnapshot<BulkResult<T>>): BulkActionSnaps
 
 function sameSnapshot<T>(a: BulkActionSnapshot<T>, b: BulkActionSnapshot<T>): boolean {
   const sameAllowed =
-    a.allowed === true || b.allowed === true ? a.allowed === b.allowed : a.allowed.reason === b.allowed.reason
+    isAllowed(a.decision) || isAllowed(b.decision) ? a.decision === b.decision : a.decision.reason === b.decision.reason
   return (
     a.status === b.status &&
     a.isPending === b.isPending &&
     sameAllowed &&
     Object.is(a.error, b.error) &&
     a.errorText === b.errorText &&
-    a.feedback === b.feedback &&
+    a.place === b.place &&
     Object.is(a.result, b.result) &&
     Object.is(a.failed, b.failed)
   )
 }
 
-export function createBulkActionBinding<T, I>(
-  initialSource: Action<T, I, BulkResult<T>>,
+export function createBulkActionBinding<T, I, E extends string | number = never>(
+  initialSource: Action<T, I, BulkResult<T>, E>,
   options: BulkActionControllerOptions,
-): BulkActionBinding<T, I> {
+): BulkActionBinding<T, I, E> {
   let source = initialSource
   const defaultSelection = options.selection
   const actionBinding = createActionBinding(initialSource, {
@@ -105,7 +114,6 @@ export function createBulkActionBinding<T, I>(
     errors: options.errors,
     locale: options.locale,
     labels: options.labels,
-    approvals: options.approvals,
     audit: options.audit,
     autoStart: false,
   })
@@ -113,28 +121,20 @@ export function createBulkActionBinding<T, I>(
   let ctrlCtx: ControllerContext | undefined
 
   function settleSelection(
-    result: BulkResult<T> | undefined,
+    result: ActionResult<BulkResult<T>, E>,
     selection: BulkSelection | undefined,
-  ): BulkResult<T> | undefined {
+  ): ActionResult<BulkResult<T>, E> {
     const resource = source.options.resource
-    if (result && selection && resource) {
-      selection.select(result.failed.map((entry) => resource.idKey(resource.idOf(entry.row))))
+    if (result.ok && selection && resource) {
+      selection.select(result.value.failed.map((entry) => resource.idKey(resource.idOf(entry.row))))
     }
     return result
   }
 
-  let runImpl:
-    | ((
-        target: ActionTarget<T>,
-        input?: unknown,
-        selection?: BulkSelection | undefined,
-      ) => Promise<BulkResult<T> | undefined>)
-    | undefined
-  let retryImpl:
-    | ((input?: unknown, selection?: BulkSelection | undefined) => Promise<BulkResult<T> | undefined>)
-    | undefined
+  let runImpl: BulkActionBinding<T, I, E>["runWith"] | undefined
+  let retryImpl: BulkActionBinding<T, I, E>["retryFailedWith"] | undefined
 
-  const base = defineController<BulkActionSnapshot<T>, BulkActionControllerActions<T>>(
+  const base = defineController<BulkActionSnapshot<T>, BulkActionControllerActions<T, E>>(
     (ctx) => {
       ctrlCtx = ctx
       const inner = ctx.own(actionBinding.controller)
@@ -143,21 +143,21 @@ export function createBulkActionBinding<T, I>(
         target: ActionTarget<T>,
         input?: unknown,
         selection: BulkSelection | undefined = defaultSelection,
-      ): Promise<BulkResult<T> | undefined> => {
-        const result = await ctx.track(inner.run(input, { target }))
+      ): Promise<ActionResult<BulkResult<T>, E>> => {
+        const result = await ctx.track(inner.run(input, { on: onOfTarget(target) }))
         return settleSelection(result, selection)
       }
 
       const retryFailedWith = async (
         input?: unknown,
         selection: BulkSelection | undefined = defaultSelection,
-      ): Promise<BulkResult<T> | undefined> => {
+      ): Promise<ActionResult<BulkResult<T>, E>> => {
         const last = inner.getState().result
-        if (!last || last.failed.length === 0) return last
+        if (!last || last.failed.length === 0) return { ok: true, value: last ?? { succeeded: [], failed: [] } }
         const key = last.idempotencyKey
         const result = await ctx.track(
           inner.run(input, {
-            target: failedTarget(last),
+            on: failedRows(last),
             ...(key === undefined ? {} : { idempotencyKey: key }),
           }),
         )
@@ -167,7 +167,7 @@ export function createBulkActionBinding<T, I>(
       runImpl = runWith
       retryImpl = retryFailedWith
 
-      const run = (target: ActionTarget<T>, input?: unknown) => runWith(target, input)
+      const run = (on: ActionOn<T>, input?: unknown) => runWith(actionTargetOf(on), input)
       const retryFailed = (input?: unknown) => retryFailedWith(input)
       const reset = () => inner.reset()
 
@@ -177,10 +177,10 @@ export function createBulkActionBinding<T, I>(
         actions: { run, retryFailed, reset },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope, name: "bulkAction" },
   )
 
-  function toActionInputs(inputs: BulkActionBindingInputs<T, I>): ActionBindingInputs<T, I, BulkResult<T>> {
+  function toActionInputs(inputs: BulkActionBindingInputs<T, I, E>): ActionBindingInputs<T, I, BulkResult<T>, E> {
     return {
       source: inputs.source,
       target: undefined,
@@ -188,23 +188,22 @@ export function createBulkActionBinding<T, I>(
       errors: inputs.errors,
       locale: inputs.locale,
       labels: inputs.labels,
-      approvals: inputs.approvals,
       audit: inputs.audit,
     }
   }
 
-  function sync(inputs: BulkActionBindingInputs<T, I>): void {
+  function sync(inputs: BulkActionBindingInputs<T, I, E>): void {
     source = inputs.source
     actionBinding.sync(toActionInputs(inputs))
     ctrlCtx?.notify()
   }
 
-  function snapshotFor(inputs: BulkActionBindingInputs<T, I>): BulkActionSnapshot<T> {
+  function snapshotFor(inputs: BulkActionBindingInputs<T, I, E>): BulkActionSnapshot<T> {
     const snap = actionBinding.snapshotFor(toActionInputs(inputs))
     return { ...snap, failed: snap.result?.failed ?? emptyFailed }
   }
 
-  const controller: BulkActionController<T> = {
+  const controller: BulkActionController<T, E> = {
     ...base,
     run: base.actions.run,
     retryFailed: base.actions.retryFailed,
@@ -229,9 +228,9 @@ export function createBulkActionBinding<T, I>(
  * and supports `settled()` and `reset()`, with no React dependency. `useBulkAction` is a thin React binding over the
  * same controller.
  */
-export function createBulkAction<T, I>(
-  action: Action<T, I, BulkResult<T>>,
+export function createBulkAction<T, I, E extends string | number = never>(
+  action: Action<T, I, BulkResult<T>, E>,
   options: BulkActionControllerOptions,
-): BulkActionController<T> {
+): BulkActionController<T, E> {
   return createBulkActionBinding(action, options).controller
 }

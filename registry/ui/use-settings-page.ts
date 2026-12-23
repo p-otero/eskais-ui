@@ -84,7 +84,12 @@ function useObservedSection(ids: string, onChange: (id: string) => void) {
         const top = topOf(id)
         landed.current = top === undefined ? null : { id, top }
       }
-      const timer = setTimeout(release, jumpLockMs)
+      const releaseWhenStill = (from: number | undefined) => {
+        const top = topOf(id)
+        if (top === from) release()
+        else timer = setTimeout(releaseWhenStill, jumpLockMs, top)
+      }
+      let timer = setTimeout(releaseWhenStill, jumpLockMs, topOf(id))
       for (const type of ends) addEventListener(type, release, { capture: true, passive: true })
       stopPin.current = stop
     },

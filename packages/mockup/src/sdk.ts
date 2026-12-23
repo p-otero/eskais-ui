@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-import { extractType, readExports } from "./inspect"
+import { ExportKind, extractType, readExports } from "./inspect"
 import { displayPath, EnvironmentError, packageDirectoryOf, type MockupProject } from "./project"
 
 export type SdkSubpath = {
@@ -49,7 +49,7 @@ function typeEntry(entry: unknown): string | null {
 
 function propsOf(source: string, parts: string[]): { name: string; text: string }[] {
   const types = readExports(source)
-    .filter((entry) => entry.kind === "type" && entry.name.endsWith("Props"))
+    .filter((entry) => entry.kind === ExportKind.type && entry.name.endsWith("Props"))
     .map((entry) => entry.name)
   const preferred = types.toSorted((left, right) => {
     const leftMain = parts.some((part) => `${part}Props` === left) ? 0 : 1
@@ -77,7 +77,7 @@ function readPackage(project: MockupProject, name: string): SdkPackage | null {
     if (!existsSync(types)) continue
     const source = readFileSync(types, "utf8")
     const parts = readExports(source)
-      .filter((exported) => exported.kind === "value" && /^[A-Z]/.test(exported.name))
+      .filter((exported) => exported.kind === ExportKind.value && /^[A-Z]/.test(exported.name))
       .map((exported) => exported.name)
     subpaths.push({
       name: key.slice(2),

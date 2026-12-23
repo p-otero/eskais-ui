@@ -19,7 +19,7 @@ function useLiveSkyWeather(stage: RefObject<HTMLElement | null>, settings: FeedS
     const element = stage.current
     let inView = typeof IntersectionObserver !== "function"
     const update = () => {
-      feed.setVisible(inView && document.visibilityState !== "hidden")
+      feed.setVisible(inView && !document.hidden)
     }
     const observer =
       element && typeof IntersectionObserver === "function"

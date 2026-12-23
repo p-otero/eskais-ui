@@ -1,33 +1,21 @@
 "use client"
 
-import {
-  ActorKind,
-  actorsName,
-  amountFieldsOf,
-  AuditOutcome,
-  auditRedacted,
-  isOneOf,
-  ResourceAction,
-  shownValues,
-  valuesOf,
-  type AmountField,
-  type AnyResource,
-  type Audit,
-  type AuditEntry,
-  type DataLabels,
-} from "@eskais/app-sdk"
-import { useAuditLog, useDataLayer, useFormat } from "@eskais/app-sdk/react"
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { ActorKind, type GovernanceLabels } from "@eskais/app-sdk"
+import { actorsName, isOneOf, valuesOf } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, governanceLabelsOf } from "@eskais/app-sdk"
+import { AuditOutcome, auditRedacted, type Audit, type AuditEntry } from "@eskais/app-sdk/history"
+import { useAuditLog } from "@eskais/app-sdk/history/react"
+import { useDataLayer, useFormat, useLabels } from "@eskais/app-sdk/react"
 import { useDeferredValue, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
-import { cachedRecord } from "@/components/ui/resource-change-rows"
 import { SearchField } from "@/components/ui/search-field"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select } from "@/components/ui/select"
 import { StatusPill } from "@/components/ui/status-pill"
+import { useResourceAuditInputs } from "@/components/ui/use-resource-audit-inputs"
 import { isRecord, stringOf } from "@/lib/narrow"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
@@ -46,8 +34,7 @@ const toneOf = {
   [AuditOutcome.done]: "success",
   [AuditOutcome.refused]: "warning",
   [AuditOutcome.failed]: "destructive",
-  [AuditOutcome.awaitingApproval]: "info",
-  [AuditOutcome.approved]: "success",
+  [AuditOutcome.pending]: "info",
   [AuditOutcome.rejected]: "neutral",
 } as const satisfies Record<AuditOutcome, Tone>
 
@@ -56,7 +43,7 @@ const Anyone = { any: "any", ...ActorKind } as const
 type Anyone = (typeof Anyone)[keyof typeof Anyone]
 const anyones = valuesOf(Anyone)
 
-function inputOf(input: unknown, text: DataLabels["governance"]): string | undefined {
+function inputOf(input: unknown, text: GovernanceLabels): string | undefined {
   if (input === undefined || input === null) return undefined
   if (!isRecord(input)) return input === auditRedacted ? text.redacted : stringOf(input)
   const pairs = Object.entries(input).map(([key, value]) => {
@@ -66,30 +53,17 @@ function inputOf(input: unknown, text: DataLabels["governance"]): string | undef
   return pairs.length === 0 ? undefined : pairs.join(" · ")
 }
 
-const asksRecord = (field: AmountField): boolean =>
-  typeof field.currency === "function" || (field.fields?.some(asksRecord) ?? false)
-
-function shownInput(client: QueryClient, entry: AuditEntry, resources: readonly AnyResource[] | undefined): unknown {
-  const { input, ids = [] } = entry
-  const resource = resources?.find((candidate) => candidate.key === entry.resource)
-  if (!resource || !isRecord(input)) return input
-  const [id] = ids
-  const record = ids.length === 1 && id !== undefined ? cachedRecord(client, resource, id) : undefined
-  const isWhole = record !== undefined || entry.operation === ResourceAction.create
-  const fields = amountFieldsOf(resource).filter((field) => isWhole || !asksRecord(field))
-  return shownValues(fields, input, record)
-}
-
 /**
  * The audit log: who (a person, or an agent for one) did what and when, and how it ended, newest first. Filter by
  * outcome and by people or agents, search it, and read older entries with "Load more". Secret values show as hidden, and
  * amounts in minor units as people read them where the audit's `resources` has their resource.
  */
 function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLogProps) {
-  const { labels, errors, locale, audit: layerAudit } = useDataLayer()
-  const client = useQueryClient()
+  const { errors, locale, audit: layerAudit } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const governanceLabels = useLabels(governanceLabelsOf)
   const fmt = useFormat()
-  const text = labels.governance
+  const text = governanceLabels
   const [outcome, setOutcome] = useState<AuditOutcome | null>(null)
   const [actor, setActor] = useState<Anyone>(Anyone.any)
   const [search, setSearch] = useState("")
@@ -102,8 +76,10 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
     ...(size === undefined ? {} : { size }),
   })
 
+  const inputs = useResourceAuditInputs(log.entries, (audit ?? layerAudit)?.options.resources)
+
   const row = (entry: AuditEntry) => {
-    const input = inputOf(shownInput(client, entry, (audit ?? layerAudit)?.options.resources), text)
+    const input = inputOf(inputs.inputOf(entry), text)
     return (
       <li
         key={entry.id}
@@ -143,7 +119,7 @@ function ResourceAuditLog({ audit, resource, size, className }: ResourceAuditLog
           </EmptyHeader>
         </Empty>
       )
-    if (log.isLoading) return <LoadingState label={labels.loading} variant="skeleton" />
+    if (log.isLoading || inputs.isLoading) return <LoadingState label={labels.loading} variant="skeleton" />
     if (log.error)
       return (
         <p className="text-body-sm text-destructive">

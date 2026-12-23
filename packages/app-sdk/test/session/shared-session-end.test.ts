@@ -1,15 +1,9 @@
+import { runGoverned } from "../../src/action/governed.ts"
 import { afterEach, expect, test, vi } from "vitest"
 
-import {
-  announceSessionEnd,
-  backendSession,
-  createBackendClient,
-  expireSession,
-  onSessionEnd,
-  SessionEndReason,
-  shareSessionEnd,
-  ActionTargetKind,
-} from "../../src/index.ts"
+import { announceSessionEnd, shareSessionEnd } from "../../src/session/session-end.ts"
+import { backendSession, createBackendClient } from "../../src/entry/auth.ts"
+import { expireSession, onSessionEnd, SessionEndReason, TargetKind } from "../../src/index.ts"
 import { benchBackend } from "../backend/session-backend.ts"
 import { tabHub } from "./tab-hub.ts"
 
@@ -79,7 +73,7 @@ test("a backend session tells the other tabs after the sign-out, and follows the
   stops.push(here.attach(), there.attach())
 
   window.history.replaceState(null, "", "/projects/1")
-  await here.signOut.execute({ kind: ActionTargetKind.none })
+  await runGoverned(here.signOut, { kind: TargetKind.none })
   expect(server.sessions.size).toBe(0)
   await vi.waitFor(() => expect(onExpired).toHaveBeenCalledWith("/sign-in"))
 

@@ -23,11 +23,20 @@ import {
 } from "@/components/ui/sun-arc-photo"
 import { sunArc } from "@/components/ui/sun-arc-primitive"
 import { domeLocator, domeScale, sceneAt, skyline, stars, sunPath, timeToX } from "@/components/ui/sun-arc-scene"
-import { calendarIn, minutesPerDay, solarDay, sunAltitude, type SolarDay } from "@/components/ui/sun-arc-solar"
+import {
+  calendarIn,
+  minutesPerDay,
+  solarDay,
+  type SolarDay,
+  SolarDayKind,
+  sunAltitude,
+} from "@/components/ui/sun-arc-solar"
 import { useSunArcPhoto } from "@/components/ui/use-sun-arc-photo"
 import { useSunArcScene } from "@/components/ui/use-sun-arc-scene"
 import { useLocale } from "@/lib/locale"
 import { cn, cssVars } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
+import { SkyPhotoStatus } from "@/components/ui/use-sky-photo"
 
 const { Root: SunArcRoot } = createParts(sunArc, { root: "div" })
 
@@ -210,7 +219,7 @@ function SunArc({
   const onChange = (next: number, details: SliderValueChangeDetails) => {
     onValueChange?.(next, details)
     if (details.canceled) return
-    setInstant(details.reason !== "imperative")
+    setInstant(details.reason !== ChangeReason.imperative)
     setOwnValue(next)
   }
 
@@ -248,11 +257,11 @@ function SunArc({
         ref={stage}
         data-slot="sun-arc-stage"
         data-disabled={disabled ? "" : undefined}
-        data-polar={solar.kind === "day" ? undefined : solar.kind}
+        data-polar={solar.kind === SolarDayKind.day ? undefined : solar.kind}
         data-photo={scene.active ? "" : undefined}
         data-marking={scene.marking ? "" : undefined}
         data-sun-out={firstPaint.out}
-        aria-busy={scene.sky?.status === "reading" ? true : undefined}
+        aria-busy={scene.sky?.status === SkyPhotoStatus.reading ? true : undefined}
         style={cssVars({ ...firstPaint.vars, "--sun-arc-aspect": scene.aspect.toFixed(4) })}
         {...scene.handlers}
       >

@@ -1,8 +1,9 @@
 import { safeNextPath } from "../backend/next-path.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { refuse, toAllowed, type Allowed, type Refusal } from "../core/refusal.ts"
+import { allowedDecision, type Decision, type Denial, deniedDecision, toDecision } from "../core/decision.ts"
 import { hasControlCharacter, isString } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { tenantEn } from "../i18n/catalog-en-parts.ts"
 import { refusalIn, type Locale, type TextRefusal } from "../i18n/locale.ts"
 import {
   isTenantMessages,
@@ -14,6 +15,8 @@ import {
 import { tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import { actAs, type ActAsOptions, type AgentIdentity } from "../session/actor.ts"
+
+const english = { tenant: tenantEn }
 
 /**
  * Where the active tenant lives: `path`, a segment (`/t/acme/orders`); `subdomain`, the host's first label
@@ -75,7 +78,7 @@ export type TenantRecord = {
 
 export type TenantInput = { name: string; slug?: string | undefined }
 
-export type TenantAnswer = boolean | Refusal | TextRefusal
+export type TenantAnswer = boolean | Denial | TextRefusal | Decision
 
 /** A pending invitation to the active tenant, as `InvitationPanel` lists it. */
 export type TenantInvitation = {
@@ -176,15 +179,14 @@ export type Tenant<T extends TenantRecord = TenantRecord, Values = undefined> = 
   checkSwitch(
     id: unknown,
     context: { session: Session | undefined; tenants: readonly T[] | undefined; locale?: Locale | undefined },
-  ): Allowed
-  checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Allowed
+  ): Decision
+  checkCreate(context: { session: Session | undefined; locale?: Locale | undefined }): Decision
   /** The overrides of `options.messages`; `undefined` without them. */
   readonly messages: TenantMessages | undefined
   /** `base` with tenant `id`'s overrides; `base` itself without `options.messages`. */
   locale(id: string, base: Locale): Promise<TenantLocale | Locale>
 }
 
-const defaultSend: TenantSend = { transport: TenantTransport.header, name: "X-Tenant-Id" }
 /** A tenant id that can stand in a URL segment or a host label. */
 export function isTenantId(value: unknown): value is string {
   if (!isString(value) || value === "" || value === "." || value === "..") return false
@@ -224,10 +226,10 @@ function splitPath(path: string) {
 }
 
 const word = (key: string, values: Record<string, string> | undefined, locale: Locale | undefined) =>
-  packageText(`tenant.${key}`, values, locale)
+  ownText(english, `tenant.${key}`, values, locale)
 
-const answer = (given: TenantAnswer | undefined, locale: Locale | undefined, fallback: string): Allowed =>
-  toAllowed(refusalIn(given, locale), fallback)
+const answer = (given: TenantAnswer | undefined, locale: Locale | undefined, fallback: string): Decision =>
+  toDecision(refusalIn(given, locale), fallback)
 
 /**
  * A tenant model: where the active tenant lives (a path segment, a subdomain or the session alone), how services
@@ -238,7 +240,7 @@ export function defineTenant<T extends TenantRecord = TenantRecord, Values = und
   options: TenantOptions<T, Values>,
 ): Tenant<T, Values> {
   const location = options.location
-  const send = options.send ?? defaultSend
+  const send: TenantSend = options.send ?? { transport: TenantTransport.header, name: "X-Tenant-Id" }
   const home = options.home ?? "/"
   const prefix = location.kind === TenantLocation.path ? (location.prefix ?? "t").replace(/^\/+|\/+$/gu, "") : ""
   const prefixSegments = prefix === "" ? [] : prefix.split("/")
@@ -338,14 +340,14 @@ export function defineTenant<T extends TenantRecord = TenantRecord, Values = und
     },
     isMember,
     checkSwitch(id, { session, tenants, locale }) {
-      if (tenants === undefined) return refuse(word("loading", undefined, locale))
+      if (tenants === undefined) return deniedDecision(word("loading", undefined, locale))
       const found = tenants.find((tenant) => tenant.id === id || tenant.name === id)
-      if (found === undefined) return refuse(word("unknown", { name: String(id) }, locale))
-      if (found.id === tenantOf(session)) return true
+      if (found === undefined) return deniedDecision(word("unknown", { name: String(id) }, locale))
+      if (found.id === tenantOf(session)) return allowedDecision()
       return answer(options.canSwitch?.(found, session), locale, word("cantSwitch", { name: found.name }, locale))
     },
     checkCreate({ session, locale }) {
-      if (!options.create) return refuse(word("noCreate", undefined, locale))
+      if (!options.create) return deniedDecision(word("noCreate", undefined, locale))
       return answer(options.canCreate?.(session), locale, word("cantCreate", undefined, locale))
     },
   }

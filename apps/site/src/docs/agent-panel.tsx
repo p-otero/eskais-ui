@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { CodeBlock } from "@/components/ui/code-block"
 
 import { agent } from "../agent"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 type Entry = ReturnType<typeof agent.snapshot>[number]
 
@@ -13,7 +14,9 @@ function previewSnapshot(preview: HTMLElement) {
   preview.setAttribute("data-agent-hidden", "")
   const outside = new Set(agent.snapshot().map((entry) => entry.ref))
   preview.removeAttribute("data-agent-hidden")
-  return agent.snapshot().filter((entry) => !entry.offPage && !outside.has(entry.ref) && entry.component !== "more")
+  return agent
+    .snapshot()
+    .filter((entry) => !entry.offPage && !outside.has(entry.ref) && entry.component !== SnapshotTail.more)
 }
 
 function describe(entries: Entry[]) {

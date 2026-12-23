@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/token-input-labels"
 import type { Tone } from "@/lib/tone"
 import { cn, cnState } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 type TokenInputLabels = {
   /** Names a token's remove button for pointer users (it is hidden from assistive technology: Backspace removes). */
@@ -154,7 +155,10 @@ function LabelTokenInput({
   const [initialCodec] = useState(() => labelCodec(tokenType))
 
   const change = (next: TokenInputValue, details: TokenInputValueChangeDetails) => {
-    const commitAll = details.reason === "paste" || details.reason === "drop" || details.reason === "imperative"
+    const commitAll =
+      details.reason === ChangeReason.paste ||
+      details.reason === ChangeReason.drop ||
+      details.reason === ChangeReason.imperative
     const settled = settleLabels(next, rules, commitAll)
     const labels = tokenLabels(settled)
     if (!sameLabels(labels, tokenLabels(segments))) onValueChange?.(labels, details)

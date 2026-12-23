@@ -10,9 +10,10 @@ import { Switch } from "@/components/ui/switch"
 import { isOneOf } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
-import { appearance, palettes, type Palette } from "../appearance"
+import { appearance, DARK_SCHEME, palettes, type Palette } from "../appearance"
 
-const styles = ["default", "glass"] as const
+const GLASS = "glass"
+const styles = ["default", GLASS] as const
 const densities = ["default", "compact"] as const
 const radii = ["none", "sm", "md", "lg", "full"] as const
 
@@ -54,7 +55,7 @@ function PreviewProvider({ children }: { children: ReactNode }) {
 
 function PreviewScope({ backdrop = false, className, ...props }: ComponentProps<"div"> & { backdrop?: boolean }) {
   const { choice } = use(PreviewContext)
-  const glass = choice.style === "glass"
+  const glass = choice.style === GLASS
   return (
     <div
       data-slot="preview-scope"
@@ -81,9 +82,10 @@ function PreviewSwitcher({ className }: { className?: string }) {
   const pagePalette = usePreference(appearance.palette).value
   const pageDensity = usePreference(appearance.density).value
   const pageRadius = usePreference(appearance.radius).value
-  const dark = usePreference(appearance.colorScheme).resolved === "dark"
+  const scheme = usePreference(appearance.colorScheme)
+  const dark = scheme.resolved === DARK_SCHEME
   const radius = choice.radius ?? (isOneOf(radii, pageRadius) ? pageRadius : "lg")
-  const changed = choice !== initial
+  const changed = choice !== initial || scheme.value !== appearance.colorScheme.defaultValue
   return (
     <fieldset data-slot="preview-switcher" data-density="compact" className={cn("min-w-0", className)}>
       <legend className="sr-only">Preview appearance</legend>
@@ -158,7 +160,16 @@ function PreviewSwitcher({ className }: { className?: string }) {
             <Switch checked={dark} onCheckedChange={(next) => appearance.colorScheme.set(next ? "dark" : "light")} />
             <FieldLabel className={labelClassName}>Dark</FieldLabel>
           </Field>
-          <Button variant="ghost" size="sm" disabled={!changed} onClick={reset} className="ms-auto shrink-0">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!changed}
+            onClick={() => {
+              reset()
+              appearance.colorScheme.set(appearance.colorScheme.defaultValue)
+            }}
+            className="ms-auto shrink-0"
+          >
             <RotateCcwIcon />
             Reset
           </Button>

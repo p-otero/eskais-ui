@@ -4,6 +4,7 @@ import { PromptComposer, type PromptCommand, type PromptMention } from "@/compon
 import { toast } from "@/components/ui/toast"
 
 import { Section } from "../section"
+import { ChatStatus } from "@/lib/composer"
 
 const teammates: PromptMention[] = [
   { value: "ines", label: "Inès Moreau", description: "Research", kind: "person" },
@@ -31,7 +32,7 @@ const models = [
 ]
 
 function PromptComposerSection() {
-  const [status, setStatus] = useState<"ready" | "streaming">("ready")
+  const [status, setStatus] = useState<typeof ChatStatus.ready | typeof ChatStatus.streaming>(ChatStatus.ready)
   return (
     <Section
       title="Prompt composer"

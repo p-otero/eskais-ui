@@ -13,7 +13,8 @@ import {
 } from "@/components/ui/pairing-code-format"
 import { cn, hasContent } from "@/lib/utils"
 
-type PairingCodeSize = "default" | "lg"
+export const PairingCodeSize = { default: "default", lg: "lg" } as const
+export type PairingCodeSize = (typeof PairingCodeSize)[keyof typeof PairingCodeSize]
 
 type DataAttributes = { [key: `data-${string}`]: string | number | boolean | undefined }
 
@@ -119,7 +120,11 @@ function PairingCodeInput({
           spellCheck={false}
           inputMode={inputMode}
           translate="no"
-          className={size === "lg" ? "h-control-lg font-mono text-title tracking-wider" : "font-mono tracking-wider"}
+          className={
+            size === PairingCodeSize.lg
+              ? "h-control-lg font-mono text-title tracking-wider"
+              : "font-mono tracking-wider"
+          }
           onValueChange={(text, details) => {
             const field = details.event?.target instanceof HTMLInputElement ? details.event.target : null
             const edit = editPairingCode(
@@ -157,4 +162,4 @@ function PairingCodeInput({
 }
 
 export { PairingCodeInput }
-export type { PairingCodeInputProps, PairingCodeSize }
+export type { PairingCodeInputProps }

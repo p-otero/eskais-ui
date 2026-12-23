@@ -6,18 +6,17 @@ import {
   defineLocale,
   ErrorFormat,
   ErrorReason,
-  HttpErrorCode,
   HttpMethod,
   ifMatchVersion,
   restErrors,
   restService,
   ServiceErrorKind,
-  springErrors,
-  springService,
-  TargetKind,
-  VersionConflict,
-  VersionRead,
 } from "../../src/index.ts"
+import { springErrors, springService } from "../../src/entry/spring.ts"
+import { HttpErrorCode } from "../../src/errors/formats.ts"
+import { TargetKind } from "../../src/index.ts"
+import { VersionConflict } from "../../src/concurrency/transport.ts"
+import { VersionRead } from "../../src/core/constants.ts"
 import { isString } from "../../src/core/guards.ts"
 import { failure, signal } from "../fixtures.ts"
 
@@ -128,7 +127,7 @@ describe("ErrorFormat.rest", () => {
     expect(errors.fieldTexts(error, spanish, (path) => titles[path])).toEqual({
       title: "El título es obligatorio.",
     })
-    expect(errors.text(errors.classify(error), spanish)).toBe("Revisa los campos marcados.")
+    expect(errors.text(errors.classify(error), spanish)).toBe("Validation failed.")
     expect(errors.fieldTexts(error)).toEqual({ title: "Title is required." })
   })
 

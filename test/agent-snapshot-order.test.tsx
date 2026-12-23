@@ -7,11 +7,12 @@ import { List, ListItem } from "@/components/ui/list-item"
 import { Switch } from "@/components/ui/switch"
 
 import { GENERATED_AT, generateTasks } from "./fixtures/agent-tasks"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 // Spec: UI SDK's snapshot (0.1.0-beta.25) lists the first 100 components in page order, then a "more" entry, so a
 // component's agent groups come before content that can fill those 100 on its own.
 const agent = createAgent()
-const pastTheCutoff = () => agent.snapshot().some((entry) => entry.component === "more")
+const pastTheCutoff = () => agent.snapshot().some((entry) => entry.component === SnapshotTail.more)
 const snapshotLabels = () => agent.snapshot().map((entry) => entry.label)
 
 test("a long list's row actions come before its rows in a snapshot past 100 entries", () => {

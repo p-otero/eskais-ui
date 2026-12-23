@@ -1,3 +1,4 @@
+import { warnDroppedAuthorization } from "../core/development.ts"
 import { assumeType } from "../core/assume.ts"
 import {
   CursorDirection,
@@ -15,7 +16,7 @@ import {
   type CountContext,
   type Page,
   type Query,
-  type ResourceService,
+  type WritableService,
   type Target,
   type Version,
 } from "../core/contracts.ts"
@@ -27,12 +28,10 @@ import { valueAt } from "./memory-query.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
 import { fillPath, hasPlaceholders, pathSegment, requestTemplate, type FilledPath } from "./path-template.ts"
 import { BodyEncoding, filePaths, fileRefusal, multipartOf } from "./body-encoding.ts"
-import { countOf, defaultRead, etagKey, json, throwIfAwaiting } from "./rest-read.ts"
+import { countOf, defaultRead, etagKey, json, promisedRows, throwIfAwaiting } from "./rest-read.ts"
 import type { AnyTenant } from "../tenant/tenant.ts"
-import { fileOf } from "../files/download.ts"
 import { HttpMethod } from "./http-method.ts"
 import { tenantRoute } from "./tenant-transport.ts"
-import { exportMediaType, exportParams } from "../export/export-body.ts"
 import { aggregateParam, readAggregateResult, type AggregateQuery } from "../metric/aggregate.ts"
 
 export { HttpMethod }
@@ -44,7 +43,7 @@ export { HttpMethod }
  */
 export type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = {
   list?: string | ((filter: F) => string)
-  /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }` or `{ totalElements }`. */
+  /** `GET` with the filter's parameters, answering a number, or `{ count }`, `{ total }`, `{ totalElements }` or `{ meta: { total } }`. */
   count?: string | ((filter: F) => string)
   create?: string | ((input: Create) => string)
   /**
@@ -63,9 +62,9 @@ export type OperationPaths<Id, F = Record<string, unknown>, Create = unknown> = 
 export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
   fetch?: typeof fetch
   /**
-   * Each replaces the built-in header of the same name, whatever its case: `session.token()` is sent as
-   * `Authorization: Bearer …` unless set here, a body as `Content-Type: application/json`, and a write's
-   * `idempotencyKey` as `Idempotency-Key`. `fetch` gets them as a `Headers`.
+   * Each replaces the built-in header of the same name, whatever its case: a body's `Content-Type: application/json`
+   * and a write's `Idempotency-Key`. Never `Authorization`: that is the app's token's (`defineApp({ token })`) alone.
+   * `fetch` gets them as a `Headers`.
    */
   headers?: (context: CallContext) => Record<string, string> | Promise<Record<string, string>>
   position?: PagePositionKind
@@ -92,6 +91,10 @@ export type RestServiceOptions<T, F, Id = unknown, Create = Partial<T>> = {
    * search names in `params`; `filterParams` runs before it.
    */
   query?: QueryCodec<F>
+  /**
+   * The answer as a page, for one of another shape. Without it: an array, or the rows in `items`, `data` or `content`
+   * and how many there are in `total`, `totalElements` or `meta.total`.
+   */
   read?: (raw: unknown, response: Response) => Page<T>
   /** Default `PATCH`. */
   updateMethod?: typeof HttpMethod.patch | typeof HttpMethod.put
@@ -158,7 +161,7 @@ function without(value: unknown, used: ReadonlySet<string>) {
 export function restService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
   options: RestServiceOptions<T, F, Id, Create> = {},
-): ResourceService<T, Id, F, Create, Update> {
+): WritableService<T, Id, F, Create, Update> {
   const tenant = tenantRoute(options.tenant, base, options.paths ?? {})
   const home = tenant.base
   const send = options.fetch ?? ((input, init) => fetch(input, init))
@@ -175,6 +178,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   const pageBase = options.pageBase ?? 1
   const etags = new WeakMap<object, string>()
   const lastEtags = new Map<string, string>()
+  let idOf = (row: T): unknown => valueAt(row, "id")
   const parseError = errorParserOf(options.errorFormat)
   const paths = tenant.paths
   const url = (path = "", params?: URLSearchParams, root = home) => {
@@ -226,12 +230,15 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     record = false,
   ) {
     const payload = body === undefined ? undefined : encode(body, record)
-    // Spec: header names are case-insensitive, so the app's `Authorization` or `Content-Type` replaces the built-in one.
+    // Spec: header names are case-insensitive, so the app's `Content-Type` replaces the built-in one.
     const headers = new Headers({ accept: "application/json" })
     for (const [name, value] of Object.entries({ ...(await options.headers?.(context)), ...extra }))
       headers.set(name, value)
+    // Security: the token has one place, so a service's own `Authorization` never goes, with a token or without one.
+    if (headers.has("authorization")) warnDroppedAuthorization(`restService("${base}")`)
+    headers.delete("authorization")
     const token = await context.session?.token?.()
-    if (token !== undefined && !headers.has("authorization")) headers.set("authorization", `Bearer ${token}`)
+    if (token !== undefined) headers.set("authorization", `Bearer ${token}`)
     // Spec: fetch writes a form's own `Content-Type`, with its boundary.
     if (payload instanceof FormData) headers.delete("content-type")
     else if (payload !== undefined && !headers.has("content-type")) headers.set("content-type", "application/json")
@@ -268,15 +275,15 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
   }
 
   async function readRow(response: Response): Promise<T> {
-    const row = await json(response)
+    // Workaround: the server answers with the row as JSON; nothing here can check it against `T`.
+    const row = assumeType<T>(await json(response))
     const etag = response.headers.get("etag")
     if (etag !== null && isRecord(row)) {
       etags.set(row, etag)
-      const key = etagKey(row)
+      const key = etagKey(idOf(row))
       if (key !== undefined) lastEtags.set(key, etag)
     }
-    // Workaround: the server answers with the row as JSON; nothing here can check it against `T`.
-    return assumeType<T>(row)
+    return row
   }
 
   const codec = options.query
@@ -343,14 +350,17 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
     if (!options.version) return undefined
     if (options.version.read === VersionRead.etag) {
       if (!isRecord(row)) return undefined
-      const key = etagKey(row)
+      const key = etagKey(idOf(row))
       return etags.get(row) ?? (key === undefined ? undefined : lastEtags.get(key))
     }
     const value = valueAt(row, options.version.field ?? "version")
     return isString(value) || isNumber(value) ? value : undefined
   }
 
-  const service: ResourceService<T, Id, F, Create, Update> = {
+  const service: WritableService<T, Id, F, Create, Update> = {
+    serves(record) {
+      idOf = record.idOf
+    },
     capabilities: {
       position: options.position ?? PagePositionKind.page,
       total: options.total ?? TotalKind.exact,
@@ -380,8 +390,7 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
             for (const id of ids) params.append(name, String(id))
             const raw = await json(await call(HttpMethod.get, url("", params, paths.getMany), context))
             const page = options.read ? undefined : defaultRead<T>(raw)
-            // Workaround: the server answers with the rows as JSON; nothing here can check them against `T`.
-            return page ? page.items : assumeType<T[]>(Array.isArray(raw) ? raw : [])
+            return page ? page.items : promisedRows<T>(Array.isArray(raw) ? raw : [])
           },
         }),
     async create(input, context) {
@@ -444,11 +453,11 @@ export function restService<T, Id = string, F = Record<string, unknown>, Create 
       filterParams(params, query.filter, root.used)
       if (query.search !== undefined && query.search !== "") params.set(searchName, query.search)
       sortParams(params, query.sort)
-      params.set(exportParams.format, format)
-      if (context.columns) params.set(exportParams.columns, context.columns.join(","))
-      const accept = exportMediaType[format]
-      const response = await call(HttpMethod.get, url("", params, root.path), context, undefined, { accept })
-      return { file: await fileOf(response, accept) }
+      // Perf: only an export reads files, so its code loads with the first one.
+      const { restExport } = await import("./rest-export.ts")
+      return restExport({ params, format, columns: context.columns }, (accept) =>
+        call(HttpMethod.get, url("", params, root.path), context, undefined, { accept }),
+      )
     },
     ...(options.aggregate === true
       ? {

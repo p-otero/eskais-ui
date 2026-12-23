@@ -1,17 +1,14 @@
 import esCatalog from "@eskais/app-sdk/locales/es.json"
 import {
   ConflictMode,
-  createSession,
-  defineSettings,
-  restErrors,
-  ServiceFailure,
-  type PreferencesStore,
   defineLocale,
   defineResource,
   memoryRouter,
   memoryService,
-  type Session,
+  restErrors,
+  ServiceFailure,
 } from "@eskais/app-sdk"
+import { defineSettings, type PreferencesStore } from "@eskais/app-sdk/settings"
 import { DataLayer, useEditConflict } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -20,6 +17,7 @@ import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { data, number, text } from "@/components/ui/fields"
 import { NavSettings } from "@/components/ui/nav-settings"
 import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
 import { RefusedEdit, ResourceForm } from "@/components/ui/resource-form"
@@ -31,12 +29,10 @@ afterEach(cleanup)
 
 const product = z.object({
   id: z.number(),
-  name: z.string().min(1).meta({ title: "Nombre" }),
-  price: z.number().min(0).meta({ title: "Precio" }),
-  active: z.boolean().meta({ title: "Activo" }),
+  name: z.string().min(1),
+  price: z.number().min(0),
+  active: z.boolean(),
 })
-type Product = z.infer<typeof product>
-
 const es = defineLocale("es", {
   base: esCatalog,
   messages: {
@@ -51,27 +47,32 @@ const es = defineLocale("es", {
   },
 })
 
-function shop(mode?: ConflictMode) {
+function shop(mode?: ConflictMode, readOnly = false) {
   const service = memoryService(product, {
     rows: [{ id: 1, name: "Silla", price: 89, active: true }],
     versioned: true,
   })
-  const products = defineResource<Product>()({
-    key: "products",
-    schema: product,
+  const products = defineResource("products", {
+    one: "producto",
+    other: "productos",
     service,
     title: (row) => row.name,
-    fields: [{ key: "name" }, { key: "price" }],
-    columns: [{ key: "name" }, { key: "price" }],
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre", required: true }),
+      price: number({ label: "Precio", required: true, min: 0 }),
+      active: data(z.boolean()),
+    },
+    can: { update: () => !readOnly || { allowed: false, reason: "Solo lectura." } },
     concurrency: { version: (row) => service.versionOf?.(row), ...(mode ? { mode, saveAnyway: true } : {}) },
   })
   return { service, products }
 }
 
-function Layer({ children, session }: { children: ReactNode; session?: Session }) {
+function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/products/1/edit")} locale={es} {...(session ? { session } : {})}>
+    <DataLayer client={client} router={memoryRouter("/products/1/edit")} locale={es}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -185,13 +186,9 @@ describe("ResourceForm's words and read-only view", () => {
   })
 
   test("a session that can't edit sees the record's values, formatted, without a form", async () => {
-    const { products } = shop()
-    const viewer = createSession({
-      user: { id: "eva" },
-      can: (action) => (action === "update" ? { allowed: false, reason: "Solo lectura." } : true),
-    })
+    const { products } = shop(undefined, true)
     const { container } = render(
-      <Layer session={viewer}>
+      <Layer>
         <ResourceForm resource={products} id={1} draft={false} />
       </Layer>,
     )
@@ -203,7 +200,7 @@ describe("ResourceForm's words and read-only view", () => {
     expect(await axeViolations(container)).toEqual([])
     cleanup()
     render(
-      <Layer session={viewer}>
+      <Layer>
         <ResourceForm resource={products} id={1} draft={false} refused={RefusedEdit.form} />
       </Layer>,
     )
@@ -214,7 +211,7 @@ describe("ResourceForm's words and read-only view", () => {
 
 describe("NavSettings with versioned settings", () => {
   test("a save over newer settings shows the alert; Save anyway sends them over the new version", async () => {
-    const hours = z.object({ opening: z.string().meta({ title: "Apertura" }) })
+    const hours = z.object({ opening: z.string() })
     let record = { opening: "09:00", version: 1 }
     const sent: unknown[] = []
     const storage: PreferencesStore = {
@@ -232,7 +229,9 @@ describe("NavSettings with versioned settings", () => {
     }
     const settings = defineSettings({
       id: "hours",
-      schema: hours,
+      fields: {
+        opening: text({ label: "Apertura" }),
+      },
       defaults: { opening: "08:00" },
       storage,
       version: "version",

@@ -5,7 +5,7 @@ import type { DetailPresentation } from "@/components/ui/agent-task-board-props"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
-import type { TaskFilters } from "@/lib/agent-task-board-model"
+import { type TaskFilters, BoardMode } from "@/lib/agent-task-board-model"
 import type { TaskLink, TaskStatus, TaskView } from "@/lib/agent-task-types"
 
 import { GENERATED_AT, generateTasks, sampleStages, sampleTasks } from "../../../../test/fixtures/agent-tasks"
@@ -14,16 +14,19 @@ import { TaskDialogSection } from "./task-dialog"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const PROJECTS = ["docs", "app"] as const
+const ALL_PROJECTS = "all"
+const ProjectPicker = { board: "board", host: "host" } as const
+type ProjectPicker = (typeof ProjectPicker)[keyof typeof ProjectPicker]
 const withProjects = (list: TaskView[]) =>
   list.map((task, index) => ({ ...task, project: task.project ?? PROJECTS[index % PROJECTS.length] }))
 const BOARD_FILTERS = ["query", "project", "profile", "model", "stage"] as const
 const HOST_FILTERS = ["query", "profile", "model", "stage"] as const
 
 function AgentTaskBoardSection() {
-  const [mode, setMode] = useState<"snapshot" | "live">("live")
+  const [mode, setMode] = useState<BoardMode>("live")
   const [detail, setDetail] = useState<DetailPresentation>("dialog")
   const [tasks, setTasks] = useState<TaskView[]>(() => withProjects(sampleTasks))
-  const [projectPicker, setProjectPicker] = useState<"board" | "host">("board")
+  const [projectPicker, setProjectPicker] = useState<ProjectPicker>(ProjectPicker.board)
   const [filters, setFilters] = useState<TaskFilters>({})
   const [data, setData] = useState<"sample" | "large">("sample")
   const [log, setLog] = useState("Approve fails the first time on purpose.")
@@ -136,9 +139,9 @@ function AgentTaskBoardSection() {
               <Field>
                 <FieldLabel>Host project</FieldLabel>
                 <SegmentedControl
-                  value={filters.project ?? "all"}
+                  value={filters.project ?? ALL_PROJECTS}
                   onValueChange={(next) =>
-                    next && setFilters((current) => ({ ...current, project: next === "all" ? undefined : next }))
+                    next && setFilters((current) => ({ ...current, project: next === ALL_PROJECTS ? undefined : next }))
                   }
                 >
                   <SegmentedControlIndicator />
@@ -155,7 +158,7 @@ function AgentTaskBoardSection() {
               {log}
             </p>
           </div>
-          {mode === "live" ? (
+          {mode === BoardMode.live ? (
             <AgentTaskBoard {...shared} mode="live" />
           ) : (
             <AgentTaskBoard {...shared} mode="snapshot" generatedAt={GENERATED_AT} />

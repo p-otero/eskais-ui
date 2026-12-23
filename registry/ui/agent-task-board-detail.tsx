@@ -1,12 +1,14 @@
 "use client"
 
+import { DetailPresentation } from "@/components/ui/agent-task-board-props"
 import { memo, type ReactNode, type Ref } from "react"
 
 import type { TaskLink, TaskView, ThreadRef } from "@/lib/agent-task-types"
-import type { DetailPresentation } from "@/components/ui/agent-task-board-props"
+
 import type { TaskDisplayOptions } from "@/components/ui/task-card"
 import { TaskDetailDialog } from "@/components/ui/task-detail-dialog"
 import { TaskDetailPanel, type CloseReason } from "@/components/ui/task-detail-panel"
+import { ChangeReason } from "@/lib/change-reason"
 
 // Perf: a step that changes the board but not the selected task leaves its details as they were.
 const BoardTaskDetailPanel = memo(TaskDetailPanel)
@@ -19,7 +21,7 @@ type AgentTaskBoardDetailProps = {
   bodyRef: Ref<HTMLDivElement>
   selected: TaskView | undefined
   display: TaskDisplayOptions
-  onClose: (reason: CloseReason | "imperative") => void
+  onClose: (reason: CloseReason | typeof ChangeReason.imperative) => void
   returnFocus: () => HTMLElement | null
   renderThreadLink?: (thread: ThreadRef) => ReactNode
   onOpenThread?: (thread: ThreadRef) => void
@@ -45,7 +47,7 @@ function AgentTaskBoardDetail({
 }: AgentTaskBoardDetailProps) {
   const threads = { renderThreadLink, onOpenThread, renderLink, renderAttachments, renderLocation }
   const boardIsBehindModal = selected !== undefined
-  if (presentation !== "side") {
+  if (presentation !== DetailPresentation.side) {
     return (
       <>
         <div data-agent-hidden={boardIsBehindModal ? "" : undefined} className="flex flex-col gap-section">

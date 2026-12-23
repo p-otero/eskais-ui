@@ -1,9 +1,8 @@
 import {
   defineResource,
-  LinesLayout,
-  type ResolvedField,
-  embeds,
+  FormStage,
   httpServiceError,
+  LinesLayout,
   memoryRouter,
   memoryService,
   quantityTimes,
@@ -19,6 +18,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { data, lines as linesField, number as numberField, relation, text } from "@/components/ui/fields"
 import { Form } from "@/components/ui/form"
 import { NativeSelect } from "@/components/ui/native-select"
 import { ResourceForm } from "@/components/ui/resource-form"
@@ -47,31 +47,35 @@ function refOf(component: string) {
   return entry
 }
 
-const product = z.object({ id: z.number(), name: z.string().meta({ title: "Nombre" }) })
+const product = z.object({ id: z.number(), name: z.string() })
 const line = z.object({
-  productId: z.number().meta({ title: "Producto" }),
-  quantity: z.number().int().min(1).meta({ title: "Cantidad" }),
-  unitCost: z.number().min(0).meta({ title: "Coste" }),
+  productId: z.number(),
+  quantity: z.number().int().min(1),
+  unitCost: z.number().min(0),
 })
 const purchaseOrder = z.object({
   id: z.number(),
-  supplier: z.string().min(1).meta({ title: "Proveedor" }),
-  lines: z.array(line).meta({ title: "Líneas" }),
+  supplier: z.string().min(1),
+  lines: z.array(line),
 })
 type PurchaseOrder = z.infer<typeof purchaseOrder>
 type PurchaseOrderInput = Omit<PurchaseOrder, "id">
 
 function shop() {
-  const products = defineResource<z.infer<typeof product>>()({
-    key: "line-products",
-    label: { one: "Producto", other: "Productos" },
-    schema: product,
+  const products = defineResource("line-products", {
+    one: "Producto",
+    other: "Productos",
     service: memoryService(product, {
       rows: [
         { id: 1, name: "Tuerca" },
         { id: 2, name: "Caja" },
       ],
     }),
+    title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre" }),
+    },
   })
   const memory = memoryService(purchaseOrder, { rows: [] })
   const bodies: PurchaseOrderInput[] = []
@@ -86,20 +90,27 @@ function shop() {
       return memory.create(input, context)
     },
   }
-  const orders = defineResource<PurchaseOrder>()({
-    key: "line-orders",
-    label: { one: "Pedido", other: "Pedidos" },
-    schema: purchaseOrder,
+  const orders = defineResource("line-orders", {
+    one: "Pedido",
+    other: "Pedidos",
     service,
-    relations: { lines: embeds(z.array(line)) },
-    fields: [
-      { key: "supplier" },
-      {
-        key: "lines",
-        fields: [{ key: "productId", resource: () => products }],
-        total: { amount: quantityTimes("unitCost"), currency: "EUR" },
-      },
-    ],
+    title: (row) => row.supplier,
+    fields: {
+      id: data(z.number()),
+      supplier: text({ label: "Proveedor", required: true }),
+      lines: linesField(
+        {
+          productId: relation(() => products, { label: "Producto", required: true, show: "name" }),
+          quantity: numberField({ label: "Cantidad", required: true, integer: true, min: 1 }),
+          unitCost: numberField({ label: "Coste", required: true, min: 0 }),
+        },
+        {
+          label: "Líneas",
+          column: false,
+          total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+        },
+      ),
+    },
   })
   return { orders, bodies, memory }
 }
@@ -163,7 +174,7 @@ describe("ResourceLines", () => {
       </Layer>,
     )
     const form = await screen.findByRole("form", { name: "Nuevo pedido" })
-    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await user.click(within(form).getByRole("button", { name: "Crear pedido" }))
     const lines = within(form).getByRole("group", { name: "Líneas" })
     expect(await within(lines).findByText("No hay tantas.")).toBeTruthy()
     expect(
@@ -175,7 +186,7 @@ describe("ResourceLines", () => {
     const quantity = within(lines).getByRole("textbox", { name: /^Cantidad 2\b/u })
     await user.clear(quantity)
     await user.type(quantity, "30")
-    await user.click(within(form).getByRole("button", { name: "Guardar" }))
+    await user.click(within(form).getByRole("button", { name: "Crear pedido" }))
     await waitFor(() => expect(memory.rows()).toHaveLength(1))
     expect(memory.rows()[0]?.lines.map((entry) => entry.quantity)).toEqual([2, 30])
   })
@@ -228,23 +239,36 @@ function EnglishLayer({ children }: { children: ReactNode }) {
 }
 
 const orderLine = z.object({
-  productId: z.number().meta({ title: "Product" }),
-  quantity: z.number().int().min(1).meta({ title: "Quantity" }),
-  unitCost: z.number().min(0).meta({ title: "Unit cost" }),
+  productId: z.number(),
+  quantity: z.number().int().min(1),
+  unitCost: z.number().min(0),
 })
-const newOrder = z.object({ id: z.number(), lines: z.array(orderLine).meta({ title: "Lines" }) })
+const newOrder = z.object({ id: z.number(), lines: z.array(orderLine) })
 
 describe("ResourceLines as one group per line", () => {
   test("each line is a group named Line n with plain field labels; Add focuses the new line, Remove gives it back to Add", async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-    const orders = defineResource<z.infer<typeof newOrder>>()({
-      key: "grouped-orders",
-      schema: newOrder,
+    const orders = defineResource("grouped-orders", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(newOrder, { rows: [] }),
-      relations: { lines: embeds(z.array(orderLine)) },
-      fields: [
-        { key: "lines", layout: LinesLayout.groups, total: { amount: quantityTimes("unitCost"), currency: "USD" } },
-      ],
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+        lines: linesField(
+          {
+            productId: numberField({ label: "Product", required: true }),
+            quantity: numberField({ label: "Quantity", required: true, integer: true, min: 1 }),
+            unitCost: numberField({ label: "Unit cost", required: true, min: 0 }),
+          },
+          {
+            label: "Lines",
+            column: false,
+            total: { amount: quantityTimes("unitCost"), currency: "USD" },
+            layout: LinesLayout.groups,
+          },
+        ),
+      },
     })
     render(
       <EnglishLayer>
@@ -270,28 +294,20 @@ describe("ResourceLines as one group per line", () => {
 
   test("a form's own words and a cell's own control: a native select that reads Name (SKU)", async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-    const columns: ResolvedField<Record<string, unknown>>[] = [
-      {
-        key: "productId",
-        label: "Product",
-        kind: "resource",
-        required: true,
-        multiple: false,
-        readOnly: () => false,
-        hidden: () => false,
-        colSpan: 1,
+    const orders = defineResource("worded-orders", {
+      one: "Order",
+      other: "Orders",
+      service: memoryService(newOrder, { rows: [] }),
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+        lines: linesField({
+          productId: numberField({ label: "Product", required: true }),
+          quantity: numberField({ label: "Quantity", required: true }),
+        }),
       },
-      {
-        key: "quantity",
-        label: "Quantity",
-        kind: "number",
-        required: true,
-        multiple: false,
-        readOnly: () => false,
-        hidden: () => false,
-        colSpan: 1,
-      },
-    ]
+    })
+    const columns = orders.formFields(FormStage.create)[0]?.fields ?? []
     const choices = [
       { value: "1", label: "Wing nut M6 (WN-M6)" },
       { value: "2", label: "Washer M6 (WS-M6)" },

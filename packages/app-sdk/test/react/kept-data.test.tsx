@@ -3,14 +3,15 @@ import { renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
-import { createSession, defineResource, memoryService, type Session } from "../../src/index.ts"
+import { data, defineApp, defineResource, memoryService, textField } from "../../src/index.ts"
 import { DataLayer, useResourceList } from "../../src/react/index.ts"
 import { keptData } from "../../src/react/kept-data.ts"
-import { backoffice, country, type Country } from "../fixtures.ts"
+import { backoffice, country } from "../fixtures.ts"
+import { z } from "zod"
 
 const keyed = (...queryKey: unknown[]) => ({ queryKey })
-const ana = createSession({ user: { id: 1, name: "Ana" } })
-const leo = createSession({ user: { id: 2, name: "Leo" } })
+const ana = { id: 1, name: "Ana" }
+const leo = { id: 2, name: "Leo" }
 
 describe("the rows a list keeps while the next ones load", () => {
   test("stay for another page of the same list and session only", () => {
@@ -25,14 +26,20 @@ describe("the rows a list keeps while the next ones load", () => {
   test("leave when the user changes or the hook reads another resource", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const here = backoffice().countries
-    const elsewhere = defineResource<Country>()({
-      key: "elsewhere",
-      schema: country,
+    const elsewhere = defineResource("elsewhere", {
+      one: "Country",
+      other: "Countries",
       service: memoryService(country, { count: 3 }),
+      title: (row) => row.code,
+      fields: {
+        id: data(z.number()),
+        code: textField({ required: true, schema: z.string().length(2) }),
+        name: textField(),
+      },
     })
-    let session: Session = ana
+    let user = ana
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         {children}
       </DataLayer>
     )
@@ -44,7 +51,7 @@ describe("the rows a list keeps while the next ones load", () => {
       expect(list.result.current.length).toBeGreaterThan(0)
     })
 
-    session = leo
+    user = leo
     list.rerender({ moved: false })
     expect(list.result.current).toEqual([])
     await waitFor(() => {

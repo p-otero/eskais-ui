@@ -13,13 +13,15 @@ import {
   type AttachmentThumbProps,
 } from "@/components/ui/attachment-thumb"
 import {
-  attachments as attachmentsPrimitive,
   type Attachment,
+  AttachmentKind,
   type AttachmentOpenReason,
+  attachments as attachmentsPrimitive,
 } from "@/components/ui/attachments-primitive"
 import { Lightbox, type LightboxItem, type LightboxLabels } from "@/components/ui/lightbox"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
+import { Size } from "@/lib/size"
 
 type AttachmentLabels = {
   /** The accessible name of an image's button. */
@@ -70,7 +72,7 @@ function AttachmentStrip({
   const images = useMemo<LightboxItem[]>(
     () =>
       attachments
-        .filter((attachment) => attachment.kind === "image")
+        .filter((attachment) => attachment.kind === AttachmentKind.image)
         .map(({ id, src, srcDark, alt, name, href }) => ({ id, src, srcDark, alt, name, href })),
     [attachments],
   )
@@ -79,7 +81,7 @@ function AttachmentStrip({
     attachments,
     onOpen,
     open: (attachment, event) => {
-      if (attachment.kind === "image") {
+      if (attachment.kind === AttachmentKind.image) {
         setViewer({ open: true, index: images.findIndex((image) => image.id === attachment.id), id: attachment.id })
       } else if (!event && attachment.href) {
         globalThis.open(attachment.href, "_blank", "noopener,noreferrer")
@@ -131,7 +133,7 @@ function AttachmentStrip({
                 }}
                 className={cn(
                   "touch-target flex shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed bg-muted/(--glass-opacity) px-inset-item text-body-sm font-medium text-muted-foreground tabular-nums transition-colors hover:bg-accent hover:text-accent-foreground",
-                  size === "sm" ? "h-12 min-w-12" : "h-20 min-w-20",
+                  size === Size.sm ? "h-12 min-w-12" : "h-20 min-w-20",
                   focusRing,
                 )}
               >

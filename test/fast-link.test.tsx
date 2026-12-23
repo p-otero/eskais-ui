@@ -12,6 +12,7 @@ import {
   NavigationMenuLink,
   NavigationMenuList,
 } from "@/components/ui/navigation-menu"
+import { PointerType } from "@/lib/change-reason"
 
 const agent = createAgent()
 
@@ -322,7 +323,10 @@ describe("hash routes", () => {
         <Link href="#/inbox">Inbox</Link>
       </div>,
     )
-    pressOnly(screen.getByRole("link", { name: "Inbox" }), name === "touch" ? "touch" : "mouse")
+    pressOnly(
+      screen.getByRole("link", { name: "Inbox" }),
+      name === PointerType.touch ? PointerType.touch : PointerType.mouse,
+    )
     expect(location.hash).toBe("")
   })
 

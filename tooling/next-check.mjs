@@ -7,6 +7,8 @@ import { resolve } from "node:path"
 
 import { chromium } from "playwright"
 
+import { instrumented } from "./showcase-browser.mjs"
+
 const app = resolve(import.meta.dirname, "..", "apps", "next-example")
 const skipBuild = process.argv.includes("--no-build")
 const failures = []
@@ -54,7 +56,7 @@ const origin = `http://localhost:${String(port)}`
 const server = next(["start", "--port", String(port)], { stdio: ["ignore", "pipe", "inherit"] })
 await new Promise((ready) => server.stdout.on("data", (chunk) => String(chunk).includes("Ready") && ready()))
 
-const browser = await chromium.launch({ channel: "chrome" })
+const browser = instrumented(await chromium.launch({ channel: "chrome" }))
 const errors = []
 
 // Spec: the 404 pages, and the breadcrumb on the missing record's 404 asking for its title. A sign-in with an unknown
@@ -89,24 +91,44 @@ const signIn = (context) => context.addCookies([{ name: "backoffice-session", va
 // Spec: signed out and without a language cookie the app follows `Accept-Language`; these pages are read in Spanish.
 const spanish = "es-ES"
 
+// Spec: runs in the page before its scripts. The server's HTML has the list's tools; hydration keeps them, with none
+// missing for a frame and no stand-in place for one, until each module is here.
+const watchTools = () => {
+  const seen = { fewest: Infinity, most: 0, places: 0 }
+  window.nextCheckTools = seen
+  new MutationObserver(() => {
+    const toolbar = document.querySelector("[data-slot=server-data-table-toolbar]")
+    if (document.readyState === "loading" || toolbar === null) return
+    const buttons = toolbar.querySelectorAll("button").length
+    seen.fewest = Math.min(seen.fewest, buttons)
+    seen.most = Math.max(seen.most, buttons)
+    seen.places += toolbar.querySelectorAll("[data-slot$=-place]").length
+  }).observe(document, { subtree: true, childList: true, attributes: true })
+}
+
 const marker = (page) => page.evaluate(() => window.nextCheckMarker === true)
 
-const harnessKey = "__ESKAIS_TEST_HARNESS__"
+// Spec: `AppTestHarness` puts its handle here once the page has hydrated.
+const harnessKey = "__eskaisTestHarness"
 
 async function settled(page) {
+  await page.waitForFunction((key) => window[key] !== undefined, harnessKey)
   await page.evaluate(async (key) => {
-    await window[key]?.settled()
+    await window[key].settled()
     await document.fonts?.ready
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
   }, harnessKey)
 }
 
-// Spec: the shell keeps the live order stream (`/api/live/orders`) open; the check reads the pages without it, as a
-// browser whose stream hasn't connected yet.
+// Spec: the shell keeps the live order stream (`/api/live/orders`) open; the check reads the pages with one that opens
+// and says nothing. One that never opens keeps `settled` waiting for it.
 const withoutLiveStream = (context) =>
   context.addInitScript(() => {
-    window.EventSource = class {
-      addEventListener() {}
+    window.EventSource = class extends EventTarget {
+      constructor() {
+        super()
+        setTimeout(() => this.dispatchEvent(new Event("open")))
+      }
       close() {}
     }
   })
@@ -127,22 +149,28 @@ try {
   await fetch(`${origin}/api/backend-calls`, { method: "DELETE" })
   await html.goto(`${origin}/orders`)
   const orderTable = html.getByRole("table", { name: "Pedidos" })
-  const customerLinks = await orderTable.getByRole("link", { name: /^Cliente: /u }).count()
+  const customerLinks = await orderTable.locator('a[href^="/customers/"]').count()
   const countries = await orderTable.getByText(/^(España|Francia|Portugal|Alemania|Italia)$/u).count()
   check(
-    "relation columns render on the server: the customer's link and country",
+    "the order's related columns render on the server: the customer's link and country",
     customerLinks > 5 && countries > 5,
     `${String(customerLinks)} links, ${String(countries)} countries`,
   )
   const listCalls = await backendCalls()
   check(
     "the server reads each relation once for the page, never once per row",
-    listCalls["orders.list"] === 1 &&
-      listCalls["customers.getMany"] === 1 &&
-      listCalls["countries.getMany"] === 1 &&
-      (listCalls["customers.get"] ?? 0) === 0 &&
-      (listCalls["countries.get"] ?? 0) === 0,
+    listCalls["orders.list"] === 1 && listCalls["customers.getMany"] === 1 && (listCalls["customers.get"] ?? 0) === 0,
     JSON.stringify(listCalls),
+  )
+  await fetch(`${origin}/api/backend-calls`, { method: "DELETE" })
+  await html.goto(`${origin}/customers`)
+  const customerCalls = await backendCalls()
+  check(
+    "the customers' countries are read once for the page too",
+    customerCalls["customers.list"] === 1 &&
+      customerCalls["countries.getMany"] === 1 &&
+      (customerCalls["countries.get"] ?? 0) === 0,
+    JSON.stringify(customerCalls),
   )
   await fetch(`${origin}/api/backend-calls`, { method: "DELETE" })
   await html.goto(`${origin}/customers/3/orders`)
@@ -230,6 +258,27 @@ try {
       try {
         await withoutLiveStream(context)
         await signIn(context)
+        await context.addInitScript(watchTools)
+        const page = await context.newPage()
+        watch(page)
+        await page.goto(`${origin}/customers?status=blocked`)
+        await settled(page)
+        const { fewest, most, places } = await page.evaluate(() => window.nextCheckTools)
+        check(
+          "hydration keeps the tools the server drew, with none gone for a moment",
+          most > 0 && fewest === most && places === 0,
+          `${String(fewest)} to ${String(most)} buttons, ${String(places)} stand-in places`,
+        )
+      } finally {
+        await context.close()
+      }
+    })(),
+
+    (async () => {
+      const context = await browser.newContext({ locale: spanish, viewport: { width: 1280, height: 900 } })
+      try {
+        await withoutLiveStream(context)
+        await signIn(context)
         const page = await context.newPage()
         watch(page)
         const calls = apiCalls(page)
@@ -259,6 +308,7 @@ try {
         await page.waitForURL(`${origin}/orders`)
         await page.getByRole("table", { name: "Pedidos" }).getByRole("row").nth(5).waitFor()
         check("a sidebar link goes to a real path, without reloading", await marker(page), new URL(page.url()).pathname)
+        await page.waitForFunction(() => document.title === "Pedidos · Backoffice").catch(() => undefined)
         check("the orders title", (await page.title()) === "Pedidos · Backoffice", await page.title())
 
         await page.goBack()
@@ -272,11 +322,7 @@ try {
 
         calls.length = 0
         await page.goto(`${origin}/orders`)
-        await page
-          .getByRole("table", { name: "Pedidos" })
-          .getByRole("link", { name: /^Cliente: /u })
-          .first()
-          .waitFor()
+        await page.getByRole("table", { name: "Pedidos" }).locator('a[href^="/customers/"]').first().waitFor()
         await settled(page)
         const relationReads = calls.filter((call) => /GET \/api\/(customers|countries)/u.test(call))
         check("the hydrated orders read no related record again", relationReads.length === 0, relationReads.join(", "))
@@ -301,9 +347,12 @@ try {
           records.length === 0,
           records.join(", "),
         )
+        const repeated = [...new Set(calls.filter((call, index) => calls.indexOf(call) !== index))]
+        check("and what its HTML hasn't, once", repeated.length === 0, repeated.join(", "))
 
         await page.goto(`${origin}/countries`)
         await page.getByRole("table", { name: "Países" }).waitFor()
+        await settled(page)
         await page.getByRole("combobox", { name: "Idioma" }).click()
         await page.getByRole("option", { name: "English" }).click()
         await page.getByRole("table", { name: "Countries" }).waitFor()
@@ -324,6 +373,7 @@ try {
         const before = await form.getByRole("textbox", { name: "Nombre" }).inputValue()
         await page.reload()
         await form.waitFor()
+        await settled(page)
         check(
           "a reload on a deep link shows the same record",
           (await form.getByRole("textbox", { name: "Nombre" }).inputValue()) === before,
@@ -332,7 +382,7 @@ try {
         const renamed = `${before} (Next)`
         await form.getByRole("textbox", { name: "Nombre" }).fill(renamed)
         const saved = page.waitForResponse((response) => response.url().endsWith("/api/customers/5"))
-        await form.getByRole("button", { name: "Guardar" }).click()
+        await form.getByRole("button", { name: "Guardar cambios" }).click()
         const response = await saved
         check("the save goes through the route handler", response.request().method() === "PATCH" && response.ok())
         await page.waitForURL(`${origin}/customers/5`)
@@ -368,8 +418,8 @@ try {
         await viewerPage.goto(`${origin}/customers`)
         await viewerPage.getByRole("table", { name: "Clientes" }).waitFor()
         check(
-          "a viewer gets no New button, from the same permissions as the server",
-          (await viewerPage.getByRole("button", { name: "Nuevo cliente" }).count()) === 0,
+          "a viewer's New button is off, from the same permissions as the server",
+          (await viewerPage.getByRole("button", { name: "Nuevo cliente" }).getAttribute("aria-disabled")) === "true",
         )
         await viewerPage.goto(`${origin}/settings`)
         await viewerPage.getByRole("heading", { level: 2, name: "No tienes acceso a esta página" }).waitFor()
@@ -418,7 +468,7 @@ try {
           door.url(),
         )
         const signOut = door.getByRole("button", { name: "Cerrar sesión" })
-        await signOut.waitFor()
+        await settled(door)
         await signOut.click()
         await door.waitForURL((url) => url.pathname === "/sign-in")
         await door.goto(`${origin}/orders`)

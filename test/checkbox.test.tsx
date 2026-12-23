@@ -7,6 +7,8 @@ import { Checkbox, CheckboxGroup, CheckboxIndicator, type CheckedState } from "@
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -117,13 +119,11 @@ test("an agent can find the checkbox and check it", async () => {
   render(<ArchivedCheckbox onCheckedChange={onCheckedChange} />)
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
-  const checkbox = components.find((entry) => entry.component === "checkbox")
+  const checkbox = components.find(isComponent("checkbox"))
   expect(checkbox?.label).toBe("Show archived tasks")
   expect(checkbox?.actions).toContain("setChecked")
 

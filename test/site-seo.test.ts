@@ -10,7 +10,7 @@ import { items, componentItems } from "../apps/site/src/registry"
 import { findRoute, indexableRoutes, notFound, routes } from "../apps/site/src/routes"
 import { applyHead } from "../apps/site/src/seo/apply-head"
 import { robotsTxt, sitemapXml, webManifest } from "../apps/site/src/seo/files"
-import { ogImage, pageHead } from "../apps/site/src/seo/head"
+import { ogImage, pageHead, socialImage } from "../apps/site/src/seo/head"
 import { headHtml } from "../apps/site/src/seo/html"
 import { jsonLd, serializeJsonLd } from "../apps/site/src/seo/json-ld"
 import { uiSdkVersion } from "../apps/site/src/release"
@@ -31,6 +31,9 @@ const pngSize = (name: string) => {
   const file = readFileSync(publicFile(name))
   return `${String(file.readUInt32BE(16))}x${String(file.readUInt32BE(20))}`
 }
+
+const image = (path: string) => socialImage(findRoute(path))
+const type = (path: string) => pageHead(path).tags.find(({ attributes }) => attributes.property === "og:type")
 
 const read = (selector: string, attribute: string) =>
   [...document.head.querySelectorAll(selector)].map((element) => element.getAttribute(attribute))
@@ -83,6 +86,12 @@ describe("sitemap, robots and manifest", () => {
     expect(sitemapXml()).not.toContain("lastmod")
   })
 
+  it("say when a page last changed, where git knows it", () => {
+    expect(sitemapXml({ "/docs/theming": "2026-12-01T10:00:00Z" })).toContain(
+      "<url><loc>https://ui.eskais.com/docs/theming/</loc><lastmod>2026-12-01T10:00:00Z</lastmod></url>",
+    )
+  })
+
   it("point crawlers at the sitemap and close nothing to them", () => {
     expect(robotsTxt()).toContain("Sitemap: https://ui.eskais.com/sitemap.xml")
     expect(robotsTxt()).not.toContain("Disallow")
@@ -106,6 +115,31 @@ describe("social cards", () => {
   it("use an image of the size they say", () => {
     expect(pngSize("og.png")).toBe(`${ogImage.width}x${ogImage.height}`)
     expect(readFileSync(publicFile("og.png")).byteLength).toBeLessThan(300_000)
+  })
+
+  it("are the page's own on a guide, a component and the catalogue, and the site's elsewhere", () => {
+    expect(image("/docs/components/button")).toMatchObject({
+      url: "https://ui.eskais.com/og/docs/components/button.png",
+      alt: "Eskais UI: Button, React component",
+    })
+    expect(image("/docs/app-sdk-data").url).toBe("https://ui.eskais.com/og/docs/app-sdk-data.png")
+    expect(image("/docs/components").url).toBe("https://ui.eskais.com/og/docs/components.png")
+    expect(image("/docs").url).toBe("https://ui.eskais.com/og/docs/installation.png")
+    expect(image("/")).toBe(ogImage)
+    expect(image("/404")).toBe(ogImage)
+  })
+
+  it("call reading pages articles and the rest the website, without naming an X account", () => {
+    expect(type("/")?.attributes.content).toBe("website")
+    expect(type("/docs/components")?.attributes.content).toBe("website")
+    expect(type("/docs/theming")?.attributes.content).toBe("article")
+    expect(type("/docs/components/button")?.attributes.content).toBe("article")
+    expect(type("/404")?.attributes.content).toBe("website")
+    for (const route of routes) {
+      const names = pageHead(route.path).tags.map(({ attributes }) => attributes.name)
+      expect(names).not.toContain("twitter:site")
+      expect(names).not.toContain("twitter:creator")
+    }
   })
 
   it("carry the page's own title, description and address", () => {

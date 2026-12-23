@@ -6,6 +6,7 @@ import { expect, test, vi } from "vitest"
 import { ImageCropper, ImageCropperFlip, ImageCropperRotate } from "@/components/ui/image-cropper"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -98,9 +99,7 @@ test("an agent finds the cropper by its label", async () => {
   render(<ImageCropper aria-label="Cover photo" src={src} alt="Mountains" />)
   load()
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Cover photo")
   expect(entry?.actions.length).toBeGreaterThan(0)

@@ -14,7 +14,9 @@ import { ThemedImage } from "@/components/ui/themed-image"
 
 import tsxDark from "../guides/mockups/tsx-dark-480.webp"
 import tsxLight from "../guides/mockups/tsx-light-480.webp"
-import { followTo, linkTo } from "../router"
+import { uiSdkVersion, version } from "../release"
+import { followTo } from "../router"
+import { repositoryUrl } from "../site"
 import { PreviewScope } from "./preview-scope"
 import { copySetupPrompt, installHash, openInstall } from "./quick-start"
 import { sectionNumber } from "./landing-section"
@@ -108,24 +110,21 @@ function MockupPreview() {
   )
 }
 
-const contents: { anchor: string; path: string; title: string; text: string; preview: ReactNode }[] = [
+const contents: { anchor: string; title: string; text: string; preview: ReactNode }[] = [
   {
     anchor: "#components",
-    path: "/docs/components",
     title: "Components",
     text: "Each control is a UI SDK part an agent can name. These three restyle by token.",
     preview: <ControlsPreview />,
   },
   {
     anchor: "#app-sdk",
-    path: "/docs/app-sdk",
     title: "App SDK",
     text: "Turn a resource into a table, a form and a detail page that read and write your data.",
     preview: <TablePreview />,
   },
   {
     anchor: "#mockups",
-    path: "/docs/mockups",
     title: "Mockups",
     text: "Sketch a screen with your own components and review it before it's built.",
     preview: <MockupPreview />,
@@ -150,16 +149,17 @@ function SiteHero() {
             >
               Vercel UI SDK
             </Link>
-            , added with shadcn and yours to change. Agents use them by name; anything destructive waits for a person.
+            , added with shadcn and yours to change. Agents use them by name; an action you mark destructive waits for a
+            person.
           </p>
           <div className="flex flex-wrap gap-items narrow:flex-col">
-            <Button size="lg" onClick={copySetupPrompt} className="narrow:w-full">
+            <ButtonLink size="lg" className="narrow:w-full" {...followTo("/docs/components")}>
+              Browse components
+            </ButtonLink>
+            <Button size="lg" variant="outline" onClick={copySetupPrompt} className="narrow:w-full">
               <CopyIcon />
               Copy setup prompt
             </Button>
-            <ButtonLink size="lg" variant="outline" className="narrow:w-full" {...followTo("/docs/components")}>
-              Browse components
-            </ButtonLink>
           </div>
           <Link
             href={installHash}
@@ -170,31 +170,27 @@ function SiteHero() {
             Install by hand
             <ArrowRightIcon className="size-3.5 rtl:-scale-x-100" />
           </Link>
+          <p data-slot="landing-status" className="text-caption text-muted-foreground">
+            v{version}, before 1.0: a minor release can rename things, listed in the{" "}
+            <Link href={`${repositoryUrl}/blob/main/CHANGELOG.md`} external>
+              changelog
+            </Link>
+            . Built on UI SDK {uiSdkVersion}, a beta.
+          </p>
         </div>
         <ol className="col-span-7 flex flex-col max-lg:col-span-1">
           {contents.map((entry, index) => (
             <li
-              key={entry.path}
+              key={entry.anchor}
               className="grid min-h-20 grid-cols-12 items-start gap-x-group gap-y-items border-b py-group first:pt-0 narrow:grid-cols-1"
             >
               <span className="col-span-1 flex h-8 items-center font-mono text-caption text-muted-foreground tabular-nums narrow:h-auto">
                 {sectionNumber(index + 1)}
               </span>
               <div className="col-span-5 flex flex-col gap-inline narrow:col-span-1">
-                <div className="flex flex-wrap items-baseline gap-x-group">
-                  <Link href={entry.anchor} variant="plain" className="w-fit text-2xl tracking-tight hover:underline">
-                    {entry.title}
-                  </Link>
-                  <Link
-                    {...linkTo(entry.path)}
-                    variant="plain"
-                    className="inline-flex items-center gap-inline text-body-sm text-muted-foreground underline decoration-border hover:text-foreground hover:decoration-foreground"
-                    aria-label={`${entry.title} docs`}
-                  >
-                    Docs
-                    <ArrowRightIcon className="size-3.5 rtl:-scale-x-100" />
-                  </Link>
-                </div>
+                <Link href={entry.anchor} variant="plain" className="w-fit text-2xl tracking-tight hover:underline">
+                  {entry.title}
+                </Link>
                 <p className="text-body-sm text-muted-foreground">{entry.text}</p>
               </div>
               <div className="col-span-6 flex min-w-0 justify-end self-center narrow:col-span-1 narrow:justify-start">

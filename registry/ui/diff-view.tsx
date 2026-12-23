@@ -7,10 +7,12 @@ import { useSyncExternalStore, type CSSProperties, type ReactNode } from "react"
 import { DiffFileHeader, DiffNoticeRow } from "@/components/ui/diff-file-header"
 import { diffLabels, type DiffLabels } from "@/components/ui/diff-labels"
 import type { DiffSnapshot } from "@/components/ui/diff-view-document"
+import { DiffLayout, DiffRowKind, type DiffHeight } from "@/components/ui/diff-view-model"
 import { diffView, type DiffViewOptions } from "@/components/ui/diff-view-primitive"
 import { DiffViewRow, loneSide, type DiffViewApi } from "@/components/ui/diff-view-rows"
 import { ScrollArea, ScrollAreaCorner, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
+import { HeightMode } from "@/lib/height-mode"
 
 type DiffViewProps = DiffViewOptions & {
   /** Overridable accessible names and the few visible words; pass a stable object (a constant). */
@@ -29,8 +31,6 @@ type DiffViewProps = DiffViewOptions & {
   height?: DiffHeight
 }
 
-type DiffHeight = "auto" | "fill"
-
 type FileGroupProps = {
   api: DiffViewApi
   snapshot: DiffSnapshot
@@ -42,7 +42,7 @@ type FileGroupProps = {
 
 function firstLineRow(doc: DiffSnapshot["doc"], start: number, end: number) {
   let row = start
-  while (row < end && (doc.rows[row]!.kind === "file" || doc.rows[row]!.kind === "notice")) row++
+  while (row < end && (doc.rows[row]!.kind === DiffRowKind.file || doc.rows[row]!.kind === DiffRowKind.notice)) row++
   return row
 }
 
@@ -52,7 +52,7 @@ function FileGroup({ api, snapshot, fileIndex, items, labels, findable }: FileGr
   const start = doc.fileStart[fileIndex]!
   const end = doc.fileStart[fileIndex + 1] ?? doc.rows.length
   const firstGridRow = firstLineRow(doc, start, end)
-  const split = layout === "split"
+  const split = layout === DiffLayout.split
   return usePart(
     diffView,
     "file",
@@ -63,7 +63,7 @@ function FileGroup({ api, snapshot, fileIndex, items, labels, findable }: FileGr
         const rows: ReactNode[] = []
         for (const item of items) {
           const row = doc.rows[item.index]!
-          if (row.kind === "file") {
+          if (row.kind === DiffRowKind.file) {
             headers.push(
               <DiffFileHeader
                 key={row.key}
@@ -76,7 +76,7 @@ function FileGroup({ api, snapshot, fileIndex, items, labels, findable }: FileGr
                 labels={labels}
               />,
             )
-          } else if (row.kind === "notice") {
+          } else if (row.kind === DiffRowKind.notice) {
             headers.push(
               <DiffNoticeRow key={row.key} start={item.start} size={item.size} notice={row.notice} labels={labels} />,
             )
@@ -157,7 +157,7 @@ function canvasStyle(snapshot: DiffSnapshot): CSSProperties {
   const { doc, size, wrap, layout } = snapshot
   const number = `calc(${String(String(doc.maxLine).length)}ch + 2 * var(--gap-inline))`
   const code = `calc(var(--diff-number) + 2ch + ${String(doc.longest)}ch + 2 * var(--gap-inline))`
-  const width = layout === "split" ? `calc(2 * (${code}))` : `calc(var(--diff-number) + ${code})`
+  const width = layout === DiffLayout.split ? `calc(2 * (${code}))` : `calc(var(--diff-number) + ${code})`
   return { height: size, "--diff-number": number, minWidth: wrap ? undefined : width } as CSSProperties
 }
 
@@ -189,7 +189,7 @@ function Viewport({
         // oxlint-disable-next-line shadcn/no-arbitrary-values -- a tab is four columns, as the unwrapped width counts it
         "relative h-auto min-h-0 flex-1 font-mono text-body-sm [tab-size:4]",
         // Perf: size containment keeps a filled pane's layout to itself; a content-sized one has to measure its rows.
-        height === "fill" ? "contain-strict" : "contain-content",
+        height === HeightMode.fill ? "contain-strict" : "contain-content",
         snapshot.wrap ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre",
       ),
       children: isEmpty ? (
@@ -214,7 +214,7 @@ function Viewport({
     },
   )
   return (
-    <ScrollArea className={cn("flex min-h-0 flex-col", height === "fill" && "flex-1")}>
+    <ScrollArea className={cn("flex min-h-0 flex-col", height === HeightMode.fill && "flex-1")}>
       {viewport}
       <ScrollAreaScrollbar data-agent-hidden="" />
       <ScrollAreaScrollbar orientation="horizontal" data-agent-hidden="" />
@@ -244,7 +244,7 @@ function DiffView({
       className: cn(
         "flex min-h-0 flex-col overflow-hidden rounded-surface border border-border bg-background text-foreground",
         // oxlint-disable-next-line shadcn/no-arbitrary-values -- an optional cap a page sets; without it the diff grows
-        height === "auto" && "max-h-[var(--diff-max-height,none)]",
+        height === HeightMode.auto && "max-h-[var(--diff-max-height,none)]",
         className,
       ),
       children: (

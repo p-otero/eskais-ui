@@ -4,10 +4,19 @@ import { zipNames } from "@/lib/sheet-zip"
 /** What a viewer can show: a URL, the file itself, or its bytes. */
 type DocumentSource = string | URL | Blob | ArrayBuffer | Uint8Array<ArrayBuffer>
 
-type DocumentFormat = "pdf" | "docx" | "xlsx" | "xls" | "csv"
+/** A format the viewer reads. */
+export const DocumentFormat = {
+  pdf: "pdf",
+  docx: "docx",
+  xlsx: "xlsx",
+  xls: "xls",
+  csv: "csv",
+} as const
+export type DocumentFormat = (typeof DocumentFormat)[keyof typeof DocumentFormat]
 
 /** A format the viewer shows, or `unsupported` for anything else: legacy Word and PowerPoint files, archives… */
-type DocumentKind = DocumentFormat | "unsupported"
+export const DocumentKind = { ...DocumentFormat, unsupported: "unsupported" } as const
+export type DocumentKind = (typeof DocumentKind)[keyof typeof DocumentKind]
 
 const documentFormats: readonly DocumentFormat[] = ["pdf", "docx", "xlsx", "xls", "csv"]
 
@@ -105,7 +114,7 @@ function sniffKind(bytes: Uint8Array, hint: DocumentKind | undefined): DocumentK
       return "unsupported"
     }
   }
-  return hint === "csv" && looksLikeText(bytes) ? "csv" : "unsupported"
+  return hint === DocumentKind.csv && looksLikeText(bytes) ? "csv" : "unsupported"
 }
 
 function nameFromUrl(url: string) {
@@ -179,9 +188,9 @@ async function loadDocument(source: DocumentSource, options: LoadOptions): Promi
   const name = options.name ?? read.name ?? sourceName(source)
   const type = options.type ?? read.type ?? ""
   const kind = options.format ?? sniffKind(read.bytes, kindFromName(name, type))
-  const mediaType = kind === "unsupported" ? type || "application/octet-stream" : mediaTypes[kind]
+  const mediaType = kind === DocumentKind.unsupported ? type || "application/octet-stream" : mediaTypes[kind]
   return { bytes: read.bytes, kind, name, type: mediaType }
 }
 
 export { DocumentLoadError, documentFormats, kindFromName, loadDocument, nameFromDisposition, sniffKind, sourceName }
-export type { DocumentFetch, DocumentFormat, DocumentKind, DocumentSource, LoadedDocument }
+export type { DocumentFetch, DocumentSource, LoadedDocument }

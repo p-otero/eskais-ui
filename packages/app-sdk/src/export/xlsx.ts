@@ -1,4 +1,4 @@
-import { isRefusal, type Refusal } from "../core/refusal.ts"
+import type { DeniedDecision } from "../core/decision.ts"
 import { xlsxMediaType } from "../files/media-type.ts"
 import type { Resource } from "../resource/resource.ts"
 import { readExportRows, type CsvColumn, type CsvExportOptions, type ExportQuery } from "./csv.ts"
@@ -36,8 +36,8 @@ export async function exportXlsx<T, Id, F>(
   query: ExportQuery<F>,
   options: XlsxExportOptions<T>,
   tooLarge: (count: number, limit: number) => string,
-): Promise<Blob | Refusal> {
+): Promise<Blob | DeniedDecision> {
   const rows = await readExportRows(resource, query, options, tooLarge)
-  if (isRefusal(rows)) return rows
+  if (!Array.isArray(rows)) return rows
   return toXlsx(rows, options.columns, options.sheet === undefined ? {} : { sheet: options.sheet })
 }

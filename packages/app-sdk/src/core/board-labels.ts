@@ -18,6 +18,8 @@ export type DashboardLabels = {
   metrics: (dashboard: string) => string
   /** Under a value with a target: "Target $5,000". */
   target: (target: string) => string
+  /** Under a value with a limit, with its share: "Limit 50 (84%)". */
+  limit: (limit: string, usage: string) => string
   /** What the change compares with. */
   comparison: string
 }
@@ -42,6 +44,7 @@ export const dashboardLabelsEn: DashboardLabels = {
   figures: (dashboard) => `${dashboard} figures`,
   metrics: (dashboard) => `${dashboard} metrics`,
   target: (target) => `Target ${target}`,
+  limit: (limit, usage) => `Limit ${limit} (${usage})`,
   comparison: "vs the period before",
 }
 
@@ -49,5 +52,6 @@ export const dashboardLabelsEs: DashboardLabels = {
   figures: (dashboard) => `Cifras de ${dashboard}`,
   metrics: (dashboard) => `Métricas de ${dashboard}`,
   target: (target) => `Objetivo: ${target}`,
+  limit: (limit, usage) => `Límite: ${limit} (${usage})`,
   comparison: "frente al periodo anterior",
 }

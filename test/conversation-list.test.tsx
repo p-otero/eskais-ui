@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
@@ -99,6 +99,7 @@ test("rename in place from the row's menu: Enter saves, Escape cancels, focus re
   await waitFor(() => expect(document.activeElement).toBe(field))
   await user.keyboard("{Escape}")
   expect(screen.getByRole("button", { name: "Pricing copy" })).toBeTruthy()
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Actions for Pricing copy" }))
   await user.click(screen.getByRole("button", { name: "Actions for Pricing copy" }))
   await user.click(await screen.findByRole("menuitem", { name: "Rename" }))
   const again = await screen.findByRole("textbox", { name: "Rename Pricing copy" })
@@ -108,6 +109,20 @@ test("rename in place from the row's menu: Enter saves, Escape cancels, focus re
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Actions for Pricing page copy" })),
   )
+})
+
+test("a rename saved by leaving the field keeps focus where the person went", async () => {
+  const user = userEvent.setup({ delay: null })
+  render(<Threads />)
+  await user.click(screen.getByRole("button", { name: "Actions for Pricing copy" }))
+  await user.click(await screen.findByRole("menuitem", { name: "Rename" }))
+  const field = await screen.findByRole("textbox", { name: "Rename Pricing copy" })
+  await waitFor(() => expect(document.activeElement).toBe(field))
+  await user.type(field, " 2")
+  await user.click(screen.getByRole("button", { name: "Release checklist" }))
+  await waitFor(() => expect(screen.getByRole("button", { name: "Pricing copy 2" })).toBeTruthy())
+  await act(() => new Promise((resolve) => requestAnimationFrame(resolve)))
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Release checklist" }))
 })
 
 test("a failed rename keeps the field with the error", async () => {

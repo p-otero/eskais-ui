@@ -1,14 +1,15 @@
 import { useState } from "react"
 
 import { ImageScan, type ImageScanStatus } from "@/components/ui/image-scan"
-import { VoiceInput, type VoiceInputState, type VoiceInputStateDetails } from "@/components/ui/voice-input"
+import { VoiceInput, VoiceInputState, type VoiceInputStateDetails } from "@/components/ui/voice-input"
 
 // oxlint-disable-next-line import/no-unassigned-import -- registers the showcase's WebMCP tools on this page, which loads without the rest of the showcase
 import "../agent"
 import { stillLife } from "../sections/image-scan-fixtures"
+import { ChangeSource } from "@/lib/change-reason"
 
 const peopleOnly = (details: { source: string; cancel: () => void }) => {
-  if (details.source === "agent") details.cancel()
+  if (details.source === ChangeSource.agent) details.cancel()
 }
 
 function Dictation({ label, agents }: { label: string; agents: boolean }) {
@@ -21,7 +22,10 @@ function Dictation({ label, agents }: { label: string; agents: boolean }) {
       labels={{ group: label }}
       onStateChange={(next: VoiceInputState, details: VoiceInputStateDetails) => {
         if (!agents) peopleOnly(details)
-        if (!details.canceled) setState(next === "requesting" ? "listening" : next === "processing" ? "idle" : next)
+        if (!details.canceled)
+          setState(
+            next === VoiceInputState.requesting ? "listening" : next === VoiceInputState.processing ? "idle" : next,
+          )
       }}
     />
   )

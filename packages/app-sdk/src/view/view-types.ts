@@ -1,11 +1,11 @@
-import type { ActionTarget } from "../action/action.ts"
+import type { SelectedQuery } from "../action/action-on.ts"
 import type { QueryCodec } from "../codec/query-codec.ts"
-import type { SelectionKind, SelectionMode } from "../core/constants.ts"
+import type { ListHistory, SelectionKind, SelectionMode } from "../core/constants.ts"
 import type { AttachContext, CheckContext, Query, RunOptions, SortSpec, Target } from "../core/contracts.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { SavedView, ViewStore } from "./saved-views.ts"
 import type { ViewAudienceEntry, ViewSharing } from "./view-sharing.ts"
-import type { Allowed } from "../core/refusal.ts"
+import type { Decision } from "../core/decision.ts"
 import type { Resource } from "../resource/resource.ts"
 import type { RouterAdapter } from "../navigation/router.ts"
 import type { Text } from "../i18n/locale.ts"
@@ -31,6 +31,8 @@ export type ViewOptions<F> = {
   /** Through the `RouterAdapter`. Default true. */
   url?: boolean
   urlPrefix?: string
+  /** Over the resource's `history`: `ListHistory.push` (default) lets Back undo a page, a filter or a sort. */
+  history?: ListHistory
   /**
    * How search, sort, page, size and filters read in the URL (`defineQueryCodec`): names, values, sort syntax and the
    * first page's number. Default `QueryPreset.app`. A server render must use the same one.
@@ -90,31 +92,33 @@ export type View<T, F, Id = unknown> = {
   /** The same object until something changes. */
   getSnapshot(): ViewSnapshot<F>
   getState(): ViewState<F>
+  /** The state it starts in: its filters' defaults, the resource's sort, `size`, page 1 and the first scope. */
+  initialState(): ViewState<F>
   subscribe(listener: () => void): () => void
   /** A new filter, search, sort, size or scope goes back to page 1 and clears a query selection. */
   setState(patch: Partial<ViewState<F>>): void
   /** Sets one filter when `checkFilter` allows its key; otherwise keeps the state and returns the refusal. */
-  setFilter(key: string, value: unknown): Allowed
+  setFilter(key: string, value: unknown): Decision
   clearFilters(): void
   setSearch(text: string): void
   setSort(sort: readonly SortSpec[]): void
   /** Goes to the page when `checkPage` allows it; otherwise keeps the state and returns the refusal. */
-  setPage(page: number): Allowed
+  setPage(page: number): Decision
   setSize(size: number): void
   /** Switches to a scope when `checkScope` allows it (`undefined` leaves every scope); otherwise returns the refusal. */
-  setScope(id: string | undefined): Allowed
+  setScope(id: string | undefined): Decision
   setColumns(columns: readonly string[] | undefined): void
   filter(): Partial<F>
   query(): Query<Partial<F>>
-  checkFilter(key: string): Allowed
+  checkFilter(key: string): Decision
   /**
    * The address of the list in `state`, over the initial state rather than the current one: the path and the query the
    * view writes to the URL, with the same codec and prefix, so opening it shows that filter, sort and page. An unknown
    * filter or scope, or a page below 1, throws the tagged refusal.
    */
   url(state?: Partial<ViewState<F>>, options?: ViewUrlOptions): string
-  checkPage(page: number, pageCount?: number): Allowed
-  checkScope(id: string | undefined): Allowed
+  checkPage(page: number, pageCount?: number): Decision
+  checkScope(id: string | undefined): Decision
   readonly selection: {
     get(): Selection
     select(ids: readonly string[]): void
@@ -124,7 +128,11 @@ export type View<T, F, Id = unknown> = {
     count(total?: number): number | undefined
     has(id: string): boolean
     target(): Target<string, Partial<F>>
-    actionTarget(rows: readonly T[]): ActionTarget<T>
+    /**
+     * What an action acts on: the selected rows among `rows`, or, with every match selected, the list's query and its
+     * count out of `total`.
+     */
+    on(rows: readonly T[], total?: number): readonly T[] | SelectedQuery
   }
   readonly views: {
     list(): readonly SavedView<F>[]
@@ -132,7 +140,7 @@ export type View<T, F, Id = unknown> = {
     load(options?: RunOptions): Promise<readonly SavedView<F>[]>
     /** Applies the new view. */
     save(label: string, options?: SaveViewOptions): Promise<SavedView<F>>
-    apply(id: string): Allowed
+    apply(id: string): Decision
     current(): string | undefined
     /** Another filter, search, sort, scope or columns than the applied view's. */
     modified(): boolean
@@ -142,7 +150,7 @@ export type View<T, F, Id = unknown> = {
      */
     unsaved(): boolean
     /** Refuses a preset or an unknown id. */
-    checkSaved(id: string): Allowed
+    checkSaved(id: string): Decision
     /** An unknown id rejects with the tagged refusal, as `rename`, `setDefault` and `remove` do. */
     update(id: string, options?: RunOptions): Promise<SavedView<F>>
     rename(id: string, label: string, options?: RunOptions): Promise<SavedView<F>>
@@ -154,10 +162,10 @@ export type View<T, F, Id = unknown> = {
     /** The groups the session may share with, for a share menu. */
     audiences(context?: CheckContext): readonly ViewAudienceEntry[]
     /** Refuses an unknown id, a view kept only in this browser, and what the `sharing` rules refuse. */
-    checkShare(id: string, audience: readonly ViewAudienceEntry[], context?: CheckContext): Allowed
+    checkShare(id: string, audience: readonly ViewAudienceEntry[], context?: CheckContext): Decision
     /** Its owner, or a session the `sharing` rules' `canManage` allows; refuses an unknown id. */
-    checkEdit(id: string, context?: CheckContext): Allowed
-    checkRemove(id: string, context?: CheckContext): Allowed
+    checkEdit(id: string, context?: CheckContext): Decision
+    checkRemove(id: string, context?: CheckContext): Decision
     /** Replaces the view's audience; an empty one keeps it to its owner. A refusal rejects with the tagged error. */
     share(id: string, audience: readonly ViewAudienceEntry[], options?: RunOptions): Promise<SavedView<F>>
   }

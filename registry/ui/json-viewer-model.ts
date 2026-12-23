@@ -13,16 +13,27 @@ const JsonKind = {
 } as const
 type JsonKind = (typeof JsonKind)[keyof typeof JsonKind]
 
+/** The tree, or the JSON as text in an editor. */
+const JsonViewerMode = { tree: "tree", text: "text" } as const
+type JsonViewerMode = (typeof JsonViewerMode)[keyof typeof JsonViewerMode]
+
+/** A property name, or an array index. */
+type JsonKey = string | number
+
 type JsonNode = {
   /** `$.users[0].name`, the path an agent and Copy path use. */
   path: string
   /** The property name or index, as the row shows it; `$` for the root. */
   key: string
+  /** The property name or the index itself; `$` for the root. */
+  name: JsonKey
   kind: JsonKind
   value: unknown
   parent: string | null
   /** An object's keys or an array's items. */
   size: number
+  /** The tree's item for the row; the root of an object or array has none. */
+  item: TreeItemData | undefined
 }
 
 type JsonIndex = {
@@ -56,29 +67,103 @@ function entriesOf(value: unknown): [string | number, unknown][] {
 
 const opens = (kind: JsonKind) => kind === JsonKind.object || kind === JsonKind.array
 
-/** The tree of a JSON value: the root's entries at the top level, or the value alone when it holds none. */
-function indexJson(value: unknown): JsonIndex {
+/**
+ * The tree of a JSON value: the root's entries at the top level, or the value alone when it holds none. Given the
+ * index of the value before an edit, it keeps the nodes and items of every entry the edit didn't reach, so their rows
+ * don't render again.
+ */
+function indexJson(value: unknown, previous?: JsonIndex): JsonIndex {
   const nodes = new Map<string, JsonNode>()
   const order: string[] = []
-  const visit = (key: string, path: string, entry: unknown, parent: string | null): TreeItemData => {
+  const reuse = (node: JsonNode) => {
+    nodes.set(node.path, node)
+    order.push(node.path)
+    for (const child of node.item?.children ?? []) {
+      const kept = previous?.nodes.get(child.value)
+      if (kept) reuse(kept)
+    }
+  }
+  const visit = (name: JsonKey, path: string, entry: unknown, parent: string | null): TreeItemData => {
+    const before = previous?.nodes.get(path)
+    if (before?.item && before.value === entry && before.parent === parent) {
+      reuse(before)
+      return before.item
+    }
     const kind = kindOf(entry)
     const children = opens(kind) ? entriesOf(entry) : []
-    nodes.set(path, { path, key, kind, value: entry, parent, size: children.length })
-    order.push(path)
+    const key = String(name)
     const item: TreeItemData = { value: path, label: key }
+    const node: JsonNode = {
+      path,
+      key,
+      name,
+      kind,
+      value: entry,
+      parent,
+      size: children.length,
+      item,
+    }
+    nodes.set(path, node)
+    order.push(path)
     if (opens(kind))
-      item.children = children.map(([childKey, child]) =>
-        visit(String(childKey), childPath(path, childKey), child, path),
-      )
+      item.children = children.map(([childKey, child]) => visit(childKey, childPath(path, childKey), child, path))
     return item
   }
   const rootKind = kindOf(value)
   if (!opens(rootKind)) return { items: [visit(ROOT, ROOT, value, null)], nodes, order }
   const entries = entriesOf(value)
-  nodes.set(ROOT, { path: ROOT, key: ROOT, kind: rootKind, value, parent: null, size: entries.length })
-  const items = entries.map(([key, child]) => visit(String(key), childPath(ROOT, key), child, ROOT))
+  nodes.set(ROOT, {
+    path: ROOT,
+    key: ROOT,
+    name: ROOT,
+    kind: rootKind,
+    value,
+    parent: null,
+    size: entries.length,
+    item: undefined,
+  })
+  const items = entries.map(([key, child]) => visit(key, childPath(ROOT, key), child, ROOT))
   return { items, nodes, order }
 }
+
+const indexes = new WeakMap<object, JsonIndex>()
+
+/** The index of a value, kept for as long as the value is, and built from `previous` the first time. */
+function indexOf(value: unknown, previous?: JsonIndex): JsonIndex {
+  if (typeof value !== "object" || value === null) return indexJson(value, previous)
+  const known = indexes.get(value)
+  if (known) return known
+  const index = indexJson(value, previous)
+  indexes.set(value, index)
+  return index
+}
+
+const segment = /^(?:\.([A-Za-z_$][\w$]*)|\[(\d+)\]|\[("(?:[^"\\]|\\.)*")\])/
+
+/** The keys a path names from the root, or `undefined` when it isn't one: `$.a[0]["b c"]` is `["a", 0, "b c"]`. */
+function parsePath(path: string): JsonKey[] | undefined {
+  let rest = path.trim()
+  if (rest.startsWith(ROOT)) rest = rest.slice(ROOT.length)
+  else if (rest !== "" && !rest.startsWith(".") && !rest.startsWith("[")) rest = `.${rest}`
+  const keys: JsonKey[] = []
+  while (rest !== "") {
+    const found = segment.exec(rest)
+    if (!found) return undefined
+    const [whole, name, at, quoted] = found
+    if (name !== undefined) keys.push(name)
+    else if (at !== undefined) keys.push(Number(at))
+    else if (quoted !== undefined) {
+      const parsed: unknown = JSON.parse(quoted)
+      if (typeof parsed !== "string") return undefined
+      keys.push(parsed)
+    }
+    rest = rest.slice(whole.length)
+  }
+  return keys
+}
+
+/** The path of the keys from the root, as the tree names it. */
+const pathOf = (keys: readonly JsonKey[]) => keys.reduce<string>((path, key) => childPath(path, key), ROOT)
 
 const PREVIEW_LENGTH = 120
 
@@ -154,5 +239,23 @@ function resolvePath(index: JsonIndex, path: string): string | undefined {
   return candidates.find((candidate) => index.nodes.has(candidate))
 }
 
-export { JsonKind, ancestorsOf, branchesTo, copyText, findJson, indexJson, opens, previewOf, resolvePath }
-export type { JsonIndex, JsonNode }
+export {
+  JsonKind,
+  JsonViewerMode,
+  ROOT,
+  ancestorsOf,
+  branchesTo,
+  childPath,
+  copyText,
+  entriesOf,
+  findJson,
+  indexJson,
+  indexOf,
+  kindOf,
+  opens,
+  parsePath,
+  pathOf,
+  previewOf,
+  resolvePath,
+}
+export type { JsonIndex, JsonKey, JsonNode }

@@ -6,6 +6,7 @@ import { createTerminalController, Terminal } from "@/components/ui/terminal"
 import { createTerminalTransport, type TerminalOutput } from "@/lib/terminal-transport"
 
 const ESC = "\u001b"
+const CLEAR = "clear"
 const prompt = `${ESC}[32mdemo${ESC}[0m:${ESC}[34m~${ESC}[0m$ `
 const files = ["README.md", "package.json", "src/", "tests/"]
 
@@ -27,7 +28,7 @@ function answer(command: string) {
   if (name === "echo") return `${args.join(" ")}\r\n`
   if (name === "colours" || name === "colors") return colours()
   if (name === "whoami") return "someone trying Eskais UI\r\n"
-  if (name === "clear") return `${ESC}[2J${ESC}[H`
+  if (name === CLEAR) return `${ESC}[2J${ESC}[H`
   return `${ESC}[31m${name}: command not found${ESC}[0m\r\n`
 }
 
@@ -73,18 +74,21 @@ export default function TerminalDemo() {
   const [shell] = useState(createEchoShell)
   const [controller] = useState(createTerminalController)
   return (
-    <div className="flex w-full max-w-3xl flex-col gap-items">
-      <div className="flex items-center justify-end gap-inline">
-        <Button variant="ghost" size="sm" onClick={() => controller.findNext("command")}>
-          <SearchIcon />
-          Find “command”
-        </Button>
-        <Button variant="ghost" size="sm" onClick={() => controller.clear()}>
-          <EraserIcon />
-          Clear screen
-        </Button>
+    <div className="flex w-full max-w-3xl flex-col">
+      <div className="flex flex-wrap items-center justify-between gap-items rounded-t-surface border border-b-0 bg-muted px-inset-item py-inline">
+        <span className="font-mono text-caption text-muted-foreground">Demo shell</span>
+        <div className="flex flex-wrap items-center gap-inline">
+          <Button variant="ghost" size="sm" onClick={() => controller.findNext("command")}>
+            <SearchIcon />
+            Find “command”
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => controller.clear()}>
+            <EraserIcon />
+            Clear screen
+          </Button>
+        </div>
       </div>
-      <Terminal label="Demo shell" controller={controller} transport={shell} className="h-72" />
+      <Terminal label="Demo shell" controller={controller} transport={shell} className="h-72 rounded-t-none" />
     </div>
   )
 }

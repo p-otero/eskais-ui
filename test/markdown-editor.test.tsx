@@ -8,6 +8,7 @@ import { beforeAll, expect, test, vi } from "vitest"
 
 import { MarkdownEditor, type MarkdownEditorProps } from "@/components/ui/markdown-editor"
 import { minimalChange } from "@/components/ui/markdown-editor-commands"
+import { isOnPage } from "./agent-snapshot"
 
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
@@ -123,9 +124,7 @@ test("an agent reads and edits the document, and replacing all of it needs a per
   await settle()
 
   const refused = createAgent()
-  const entries = refused
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = refused.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const editor = entries.find((entry) => entry.component === "markdown-editor")
   expect(editor?.label).toBe("Release notes")

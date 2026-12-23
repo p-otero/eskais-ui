@@ -1,8 +1,10 @@
 "use client"
 
-import { QueryClientContext, type QueryClient } from "@tanstack/react-query"
+import { QueryClientContext } from "@tanstack/react-query"
+import { type QueryClient } from "@tanstack/query-core"
 import { use, useEffect, useEffectEvent, useMemo, useRef, useState } from "react"
 
+import { pendingIn, settleScope, SettledTimeoutError, type PendingWork } from "../../controller/settle.ts"
 import {
   TEST_HARNESS_KEY,
   TEST_HARNESS_READY_EVENT,
@@ -13,18 +15,27 @@ import { ValueType } from "../../core/constants.ts"
 import { isFunction, isNumber } from "../../core/guards.ts"
 import { splitPath, type RouterAdapter } from "../../navigation/router.ts"
 import { useOptionalDataLayer } from "../data-layer.tsx"
+import { mountedLayers, type HarnessLayer } from "../harness-layers.ts"
 
 export { TEST_HARNESS_KEY, type TestResetOptions, type TestSettledOptions }
 
 export type AppTestHarnessHandle = {
   /** Atomically resets cache, dialogs, live controllers, storage, optional route and React state. */
   reset: (options?: TestResetOptions) => Promise<void>
-  /** Resolves once controllers, TanStack queries/mutations and finite UI SDK transitions have settled. */
+  /**
+   * Resolves once controllers, TanStack queries and mutations, `onSettled` and finite UI SDK transitions have settled,
+   * and a whole pass saw no new activity: work one controller or query starts in another is waited for too. Rejects
+   * with a `SettledTimeoutError` naming what is still pending after `timeoutMs`.
+   */
   settled: (options?: TestSettledOptions) => Promise<void>
   /** Current remount epoch (`0` initially, increments on every remounting `reset()`). */
   epoch: () => number
-  /** Number of live controllers currently registered in the enclosing `DataLayer`'s scope. */
+  /** Number of live controllers in the `DataLayer`s it observes. */
   activeControllers: () => number
+  /** What the observed controllers, queries, mutations and transitions still wait for. */
+  pending: () => readonly PendingWork[]
+  /** How many `DataLayer`s it observes: every one mounted in the page. */
+  layers: () => number
 }
 
 export type UseTestHarnessOptions = {
@@ -39,6 +50,7 @@ export type UseTestHarnessOptions = {
 const defaultTimeoutMs = 10_000
 const maxTransitionMs = 1_000
 const transitionSelector = "[data-starting-style], [data-ending-style]"
+const changes: ReadonlySet<string> = new Set(["added", "removed", "updated"])
 
 function clearStorageSafe() {
   if (typeof globalThis.localStorage !== ValueType.undefined) {
@@ -57,8 +69,38 @@ function clearStorageSafe() {
   }
 }
 
-function waitQueryClientIdle(client: QueryClient, deadline: number): Promise<void> {
-  if (client.isFetching() === 0 && client.isMutating() === 0) return Promise.resolve()
+const owed = (controller: string, work = "its promise"): PendingWork => ({ controller, resource: undefined, work })
+
+const isIdle = (client: QueryClient) => client.isFetching() === 0 && client.isMutating() === 0
+
+function queriesPending(clients: readonly QueryClient[]): PendingWork[] {
+  return clients.flatMap((client) => [
+    ...client
+      .getQueryCache()
+      .findAll({ fetchStatus: "fetching" })
+      .map((query) => ({ controller: "query", resource: undefined, work: query.queryHash })),
+    ...client
+      .getMutationCache()
+      .findAll({ status: "pending" })
+      .map((mutation) => ({
+        controller: "mutation",
+        resource: undefined,
+        work: mutation.options.mutationKey === undefined ? "mutation" : JSON.stringify(mutation.options.mutationKey),
+      })),
+  ])
+}
+
+function transitionsPending(): PendingWork[] {
+  if (typeof document === ValueType.undefined) return []
+  const marked = document.querySelectorAll(transitionSelector).length
+  const running = finiteRunningAnimations().length
+  return marked + running === 0
+    ? []
+    : [{ controller: "ui", resource: undefined, work: `${String(marked + running)} transition(s) running` }]
+}
+
+function waitQueryClientIdle(client: QueryClient, deadline: number, timeout: () => Error): Promise<void> {
+  if (isIdle(client)) return Promise.resolve()
   return new Promise((resolve, reject) => {
     const remaining = Math.max(0, deadline - Date.now())
     const stopAll = () => {
@@ -67,19 +109,14 @@ function waitQueryClientIdle(client: QueryClient, deadline: number): Promise<voi
       stopMutations()
     }
     const check = () => {
-      if (client.isFetching() === 0 && client.isMutating() === 0) {
+      if (isIdle(client)) {
         stopAll()
         resolve()
       }
     }
     const timer = setTimeout(() => {
       stopAll()
-      reject(
-        new DOMException(
-          `AppTestHarness.settled() timed out with ${String(client.isFetching())} queries and ${String(client.isMutating())} mutations still active.`,
-          "TimeoutError",
-        ),
-      )
+      reject(timeout())
     }, remaining)
     const stopQueries = client.getQueryCache().subscribe(check)
     const stopMutations = client.getMutationCache().subscribe(check)
@@ -100,7 +137,7 @@ function finiteRunningAnimations(): Animation[] {
   })
 }
 
-function waitUiTransitionsIdle(deadline: number): Promise<void> {
+function waitUiTransitionsIdle(deadline: number, timeout: () => Error): Promise<void> {
   if (typeof document === ValueType.undefined) return Promise.resolve()
   const running = finiteRunningAnimations()
   const hasTransitionAttr = document.querySelector(transitionSelector) !== null
@@ -111,7 +148,7 @@ function waitUiTransitionsIdle(deadline: number): Promise<void> {
     const remaining = Math.max(0, deadline - Date.now())
     let observer: MutationObserver | undefined
 
-    const finish = (error?: DOMException) => {
+    const finish = (error?: Error) => {
       if (done) return
       done = true
       clearTimeout(timer)
@@ -121,9 +158,7 @@ function waitUiTransitionsIdle(deadline: number): Promise<void> {
     }
 
     const timer = setTimeout(() => {
-      finish(
-        new DOMException("AppTestHarness.settled() timed out waiting for UI transitions to finish.", "TimeoutError"),
-      )
+      finish(timeout())
     }, remaining)
 
     const watched = new WeakSet<Animation>()
@@ -199,11 +234,11 @@ function waitRouterLocation(router: RouterAdapter, target: string, deadline: num
   })
 }
 
-function withDeadline<R>(work: Promise<R>, deadline: number, label: string): Promise<R> {
+function withDeadline<R>(work: Promise<R>, deadline: number, timeout: () => Error): Promise<R> {
   const remaining = Math.max(0, deadline - Date.now())
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new DOMException(`AppTestHarness.settled() timed out waiting for ${label}.`, "TimeoutError"))
+      reject(timeout())
     }, remaining)
     work.then(
       (value) => {
@@ -242,45 +277,78 @@ export function useTestHarness({
   }, [epoch])
 
   const handle = useMemo<AppTestHarnessHandle>(() => {
-    async function settled(options: TestSettledOptions = {}): Promise<void> {
-      const deadline = Date.now() + (options.timeoutMs ?? defaultTimeoutMs)
-      const waitCycle = async (passesLeft: number): Promise<void> => {
-        if (layer !== undefined) {
-          await withDeadline(layer.scope.settled(), deadline, "controllers")
-        }
-        if (client !== undefined) {
-          await waitQueryClientIdle(client, deadline)
-        }
-        if (onSettled !== undefined) {
-          await withDeadline(Promise.resolve(onSettled()), deadline, "onSettled")
-        }
-        await waitUiTransitionsIdle(deadline)
-        const busyAgain =
-          (client !== undefined && (client.isFetching() > 0 || client.isMutating() > 0)) ||
-          (typeof document !== ValueType.undefined && document.querySelector(transitionSelector) !== null)
-        if (busyAgain && passesLeft > 0) {
-          await waitCycle(passesLeft - 1)
-        }
+    const observed = (): HarnessLayer[] => Array.from(mountedLayers)
+    const clients = () => {
+      const all = new Set<QueryClient>(client === undefined ? [] : [client])
+      for (const each of observed()) all.add(each.client)
+      return Array.from(all)
+    }
+    const pending = (): PendingWork[] => [
+      ...observed().flatMap((each) => pendingIn(each.scope)),
+      ...queriesPending(clients()),
+      ...transitionsPending(),
+    ]
+
+    function settled(options: TestSettledOptions = {}): Promise<void> {
+      const timeoutMs = options.timeoutMs ?? defaultTimeoutMs
+      const deadline = Date.now() + timeoutMs
+      const timeout = (otherwise: readonly PendingWork[] = []) => {
+        const work = pending()
+        return new SettledTimeoutError(timeoutMs, work.length === 0 ? otherwise : work)
       }
-      await waitCycle(3)
+      // Spec: one pass waits for everything once; a pass that saw a query or mutation change or left work pending
+      // runs again, so work started while another part was waited for is waited for too.
+      const pass = async (): Promise<void> => {
+        const watched = clients()
+        const changed = new Set<string>()
+        const stops = watched.flatMap((each) => [
+          each.getQueryCache().subscribe(({ type, query }) => {
+            if (changes.has(type)) changed.add(query.queryHash)
+          }),
+          each.getMutationCache().subscribe(({ type }) => {
+            if (changes.has(type)) changed.add("a mutation")
+          }),
+        ])
+        try {
+          await Promise.all(
+            observed().map((each) =>
+              settleScope(each.scope, { timeoutMs: Math.max(0, deadline - Date.now()) }).catch((error: unknown) => {
+                throw error instanceof SettledTimeoutError ? timeout() : error
+              }),
+            ),
+          )
+          await Promise.all(watched.map((each) => waitQueryClientIdle(each, deadline, timeout)))
+          if (onSettled !== undefined)
+            await withDeadline(Promise.resolve(onSettled()), deadline, () => timeout([owed("onSettled")]))
+          await waitUiTransitionsIdle(deadline, timeout)
+        } finally {
+          for (const stop of stops) stop()
+        }
+        if (changed.size === 0 && pending().length === 0) return
+        if (Date.now() >= deadline) throw timeout(Array.from(changed, (key) => owed("cache", `${key} keeps changing`)))
+        await pass()
+      }
+      return pass()
     }
 
     async function reset(options: TestResetOptions = {}): Promise<void> {
       const deadline = Date.now() + (options.timeoutMs ?? defaultTimeoutMs)
-      if (client !== undefined && options.cache !== false) {
-        await client.cancelQueries()
+      const layersNow = observed()
+      const clientsNow = clients()
+      if (options.cache !== false) {
+        await Promise.all(clientsNow.map((each) => each.cancelQueries()))
       }
-      layer?.dialogs.clear()
+      for (const each of layersNow) each.dialogs.clear()
       if (onReset !== undefined) {
         await onReset()
       }
       if (options.storage !== false) {
         clearStorageSafe()
       }
-      layer?.scope.reset()
+      for (const each of layersNow) each.scope.reset()
       if (options.remount !== false) {
-        if (client !== undefined && options.cache !== false) {
-          client.clear()
+        if (options.cache !== false) {
+          for (const each of clientsNow) each.clear()
         }
         await new Promise<void>((resolve) => {
           commitWaitersRef.current.add(resolve)
@@ -295,10 +363,12 @@ export function useTestHarness({
           router.navigate(options.route, { replace: true })
           await waitRouterLocation(router, options.route, deadline)
         }
-        if (client !== undefined && options.cache !== false) {
-          client.getMutationCache().clear()
-          client.removeQueries({ type: "inactive" })
-          await client.invalidateQueries({ refetchType: "active" })
+        if (options.cache !== false) {
+          for (const each of clientsNow) {
+            each.getMutationCache().clear()
+            each.removeQueries({ type: "inactive" })
+          }
+          await Promise.all(clientsNow.map((each) => each.invalidateQueries({ refetchType: "active" })))
         }
       }
       if (options.settle !== false) {
@@ -310,9 +380,11 @@ export function useTestHarness({
       reset,
       settled,
       epoch: () => epochRef.current,
-      activeControllers: () => layer?.scope.size() ?? 0,
+      activeControllers: () => observed().reduce((sum, each) => sum + each.scope.size(), 0),
+      pending,
+      layers: () => observed().length,
     }
-  }, [layer, client, router, onReset, onSettled])
+  }, [client, router, onReset, onSettled])
 
   const reportHandle = useEffectEvent((next: AppTestHarnessHandle | undefined) => {
     onHandle?.(next)

@@ -7,17 +7,16 @@ import es from "../../locales/es.json"
 import fr from "../../locales/fr.json"
 import pt from "../../locales/pt.json"
 import {
+  data,
   defineAction,
   defineLocale,
   defineResource,
-  FieldKind,
-  historyEntries,
-  historyWords,
   memoryService,
-  restHistory,
-  RevisionKind,
-  type Revision,
+  textField,
+  TextFormat,
 } from "../../src/index.ts"
+import { historyEntries } from "../../src/history/history.ts"
+import { historyWords, restHistory, RevisionKind, type Revision } from "../../src/entry/history.ts"
 
 const catalogs = { de, en, es, fr, pt }
 
@@ -32,11 +31,17 @@ const approve = defineAction<Order>({
   label: "Aprobar",
   run: () => Promise.resolve(undefined),
 })
-const reviewed = defineResource<Order>()({
-  key: "historyOrders",
-  schema: order,
+const reviewed = defineResource("historyOrders", {
+  one: "Order",
+  other: "Orders",
   service: memoryService(order, { rows: [] }),
-  fields: [{ key: "number" }, { key: "status" }, { key: "secret", as: FieldKind.password }],
+  title: (row) => row.number,
+  fields: {
+    id: data(z.number()),
+    number: textField(),
+    status: textField(),
+    secret: textField({ format: TextFormat.password }),
+  },
   actions: () => [approve],
 })
 

@@ -9,6 +9,7 @@ import { LiquidLens } from "@/components/ui/liquid-lens"
 import { MobileNav, type MobileNavItem, type MobileNavProps } from "@/components/ui/mobile-nav"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -96,9 +97,7 @@ test("renderLink uses the router's link", () => {
 test("an agent finds every control by name and opens More", async () => {
   render(<MobileNav label="Primary" items={items} overflow={[{ label: "Settings", href: "#s", icon: <Icon /> }]} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -218,9 +217,7 @@ test("floating: an agent presses the action by name and opens More", async () =>
     }),
   )
   await settle()
-  for (const entry of agent
-    .snapshot()
-    .filter((candidate) => !candidate.offPage && candidate.component !== "more" && candidate.component !== "closed")) {
+  for (const entry of agent.snapshot().filter(isOnPage)) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
   const result = await act(() =>

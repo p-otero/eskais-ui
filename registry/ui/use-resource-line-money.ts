@@ -1,14 +1,7 @@
 "use client"
 
-import {
-  currencyOf,
-  linesTotalText,
-  resolveMoney,
-  storedAmount,
-  type Amount,
-  type Formatter,
-  type LinesTotal,
-} from "@eskais/app-sdk"
+import { currencyOf, type Amount, type Formatter, type LinesTotal } from "@eskais/app-sdk"
+import { linesTotalText, resolveMoney, storedAmount, valuesOver } from "@eskais/app-sdk/blocks"
 import { useWatch } from "react-hook-form"
 
 import { useFormInstance } from "@/components/ui/form"
@@ -19,11 +12,6 @@ const totalKey = "#total"
 
 // Spec: the last code is an empty line's, for a total of no lines: a line that isn't there is at -1.
 type Codes = readonly (string | undefined)[]
-
-const over = (values: unknown, record: unknown): Line => ({
-  ...(isRecord(record) ? record : {}),
-  ...(isRecord(values) ? values : {}),
-})
 
 function linesAt(values: unknown, name: string): unknown[] {
   const list = name.split(".").reduce<unknown>((at, key) => (isRecord(at) ? at[key] : undefined), values)
@@ -51,13 +39,13 @@ function moneyOfTotal(columns: readonly Column[], total: LinesTotal | undefined)
 function useLineMoney({ name, columns, total, record, fmt }: LineMoneyOptions) {
   const form = useFormInstance()
   const declared = total?.currency
-  const ownTotal = typeof declared === "function" ? resolveMoney([{ currency: declared }], undefined) : undefined
+  const ownTotal = typeof declared === "function" ? resolveMoney([{ currency: declared }]) : undefined
   const asking = new Map<string, Amount>([
     ...columns.flatMap((column) => (typeof column.currency === "function" ? [[column.key, column] as const] : [])),
     ...(ownTotal ? [[totalKey, ownTotal] as const] : []),
   ])
   const codesOf = (all: unknown, amount: Amount): Codes => {
-    const base = over(all, record)
+    const base = valuesOver(all, record)
     return [...linesAt(all, name), {}].map((line) => currencyOf(amount, line, base))
   }
   const codes: Readonly<Record<string, Codes>> = useWatch({
@@ -71,7 +59,7 @@ function useLineMoney({ name, columns, total, record, fmt }: LineMoneyOptions) {
     currencyAt,
     /** An agent's line, its amounts as the form stores them. */
     stored(line: Line): Line {
-      const base = over(form.getValues(), record)
+      const base = valuesOver(form.getValues(), record)
       return Object.fromEntries(
         Object.entries(line).map(([key, value]) => {
           const column = columns.find((entry) => entry.key === key)
@@ -90,7 +78,7 @@ function useLineMoney({ name, columns, total, record, fmt }: LineMoneyOptions) {
           ? (line: Line) => codes[totalKey]?.at(at(line))
           : undefined
       const money = { ...(currency ? { currency } : {}), ...(price ? { minorUnits: true } : {}) }
-      return linesTotalText(rows, { ...total, ...money }, { fields: columns, fmt })
+      return linesTotalText(rows, { ...total, ...money }, { fields: columns, typed: true, fmt })
     },
   }
 }

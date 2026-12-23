@@ -7,6 +7,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { data, text, number } from "@/components/ui/fields"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
@@ -15,9 +16,9 @@ afterEach(cleanup)
 
 const product = z.object({
   id: z.number(),
-  name: z.string().min(1).meta({ title: "Nombre" }),
-  price: z.number().min(0).meta({ title: "Precio" }),
-  stock: z.number().min(0).meta({ title: "Existencias" }),
+  name: z.string().min(1),
+  price: z.number().min(0),
+  stock: z.number().min(0),
 })
 type Product = z.infer<typeof product>
 
@@ -31,12 +32,17 @@ function shop({ replaces = false } = {}) {
     capabilities: { ...memory.capabilities, ...(replaces ? { replaces: true } : {}) },
   }
   const update = vi.spyOn(service, "update")
-  const products = defineResource<Product>()({
-    key: "products",
-    schema: product,
+  const products = defineResource("products", {
+    one: "Producto",
+    other: "Productos",
     service,
     title: (row) => row.name,
-    fields: [{ key: "name" }, { key: "price" }, { key: "stock" }],
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre", required: true }),
+      price: number({ label: "Precio", required: true, min: 0 }),
+      stock: number({ label: "Existencias", required: true, min: 0 }),
+    },
     concurrency: { version: (row) => memory.versionOf?.(row) },
   })
   return { memory, update, products }
@@ -57,7 +63,7 @@ const signal = () => new AbortController().signal
 async function rename(to: string) {
   const name = await screen.findByRole("textbox", { name: "Nombre" })
   fireEvent.input(name, { target: { value: to } })
-  fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
 }
 
 describe("ResourceForm edit", () => {

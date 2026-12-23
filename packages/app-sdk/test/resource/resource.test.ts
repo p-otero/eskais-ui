@@ -1,27 +1,34 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { actAs } from "../../src/session/actor.ts"
 import {
+  AgentAccess,
+  Column,
   ColumnKind,
   createSession,
+  data,
+  datetimeField,
   defineResource,
   FieldKind,
   FilterKind,
   FormStage,
+  HttpMethod,
   memoryService,
   ResourceAction,
-  ResourceScreen,
-  HttpMethod,
   restService,
   ServiceErrorKind,
   SortDirection,
-  VersionRead,
-  VersionSend,
+  textField,
 } from "../../src/index.ts"
+import { ScreenKind } from "../../src/index.ts"
+import { VersionRead, VersionSend } from "../../src/core/constants.ts"
+import { customerFields } from "../customer-fields.ts"
 import { backoffice, customer, CustomerStatus, signal, type Customer } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 describe("defineResource", () => {
-  test("deduces columns, fields and filters from the Zod schema", () => {
+  test("its fields are its columns, its form and its filters, each in its order", () => {
     const { customers } = backoffice()
     expect(customers.columns().map((column) => [column.key, column.kind, column.label])).toEqual([
       ["name", ColumnKind.text, "Nombre"],
@@ -29,30 +36,32 @@ describe("defineResource", () => {
       ["status", ColumnKind.status, "Status"],
     ])
     expect(customers.columns()[0]?.sortField).toBe("name")
-    const fields = customers.fields(FormStage.create)
+    const fields = customers.formFields(FormStage.create)
     expect(fields.map((field) => [field.key, field.kind, field.required])).toEqual([
       ["name", FieldKind.text, true],
       ["email", FieldKind.email, true],
-      ["countryId", FieldKind.number, true],
+      ["countryId", FieldKind.resource, true],
       ["status", FieldKind.radio, true],
       ["notes", FieldKind.textarea, false],
     ])
     expect(customers.filters()).toMatchObject([
+      { key: "countryId", kind: FilterKind.resource },
       {
         key: "status",
         kind: FilterKind.select,
         options: [{ value: CustomerStatus.active }, { value: CustomerStatus.blocked }],
       },
-      { key: "countryId", kind: FilterKind.resource },
     ])
   })
 
-  test("without columns, every scalar property but a numeric id is a column, audit ones hidden", () => {
-    const plain = defineResource<Customer>()({
-      key: "plain",
-      label: { one: "Cliente", other: "Clientes" },
+  test("an optional column starts hidden, and a read-only field is in no form", () => {
+    const plain = defineResource<Customer>()("plain", {
+      one: "Cliente",
+      other: "Clientes",
       schema: customer,
       service: memoryService(customer, { count: 1 }),
+      title: (row) => row.name,
+      fields: { ...customerFields, createdAt: datetimeField({ readOnly: true, column: Column.optional }) },
       audit: { createdAt: "createdAt" },
     })
     const columns = plain.columns()
@@ -69,7 +78,7 @@ describe("defineResource", () => {
       hidden: true,
       kind: ColumnKind.datetime,
     })
-    expect(plain.fields(FormStage.edit).map((field) => field.key)).not.toContain("createdAt")
+    expect(plain.formFields(FormStage.edit).map((field) => field.key)).not.toContain("createdAt")
   })
 
   test("names rows and resources, and builds and reads its paths", () => {
@@ -80,23 +89,29 @@ describe("defineResource", () => {
     expect(customers.paths.create()).toBe("/customers/new")
     expect(customers.paths.detail(7)).toBe("/customers/7")
     expect(customers.paths.edit(7)).toBe("/customers/7/edit")
-    expect(customers.match("/customers")).toEqual({ screen: ResourceScreen.list })
-    expect(customers.match("/customers/new")).toEqual({ screen: ResourceScreen.create })
-    expect(customers.match("/customers/7")).toEqual({ screen: ResourceScreen.detail, id: "7" })
-    expect(customers.match("/customers/7/edit")).toEqual({ screen: ResourceScreen.edit, id: "7" })
+    expect(customers.match("/customers")).toEqual({ screen: ScreenKind.list })
+    expect(customers.match("/customers/new")).toEqual({ screen: ScreenKind.create })
+    expect(customers.match("/customers/7")).toEqual({ screen: ScreenKind.detail, id: "7" })
+    expect(customers.match("/customers/7/edit")).toEqual({ screen: ScreenKind.edit, id: "7" })
     expect(customers.match("/orders/7")).toBeUndefined()
     expect(customers.parseId("7")).toBe(7)
   })
 
   test("an id is decoded once, by match: parseId keeps a % as it is", () => {
-    const tagged = defineResource<{ id: string; name: string }>()({
-      key: "tags",
+    const tagged = defineResource<{ id: string; name: string }>()("tags", {
+      one: "Tag",
+      other: "Tags",
       service: memoryService<{ id: string; name: string }, string>(
         customer.pick({ name: true }).extend({ id: z.string() }),
         {
           rows: [],
         },
       ),
+      title: (row) => row.name,
+      fields: {
+        id: data(z.string()),
+        name: textField(),
+      },
     })
     for (const id of ["50%off", "a%20b", "%252E%252E"]) {
       const found = tagged.match(tagged.paths.detail(id))
@@ -105,19 +120,21 @@ describe("defineResource", () => {
   })
 
   test("custom route segments", () => {
-    const clientes = defineResource<Customer>()({
-      key: "customers",
-      label: { one: "Cliente", other: "Clientes" },
+    const clientes = defineResource<Customer>()("customers", {
+      one: "Cliente",
+      other: "Clientes",
       schema: customer,
       service: memoryService(customer, { count: 1 }),
+      title: (row) => row.name,
+      fields: customerFields,
       routes: { base: "clientes", create: "nuevo", edit: "editar" },
     })
     expect(clientes.paths.create()).toBe("/clientes/nuevo")
     expect(clientes.paths.edit(3)).toBe("/clientes/3/editar")
-    expect(clientes.match("/clientes/3/editar")).toEqual({ screen: ResourceScreen.edit, id: "3" })
+    expect(clientes.match("/clientes/3/editar")).toEqual({ screen: ScreenKind.edit, id: "3" })
   })
 
-  test("combines its own can with the session's, keeping the reason", () => {
+  test("combines its own can with an agent's grant, keeping the reason", () => {
     const { customers, countries } = backoffice()
     const row: Customer = {
       id: 1,
@@ -128,26 +145,17 @@ describe("defineResource", () => {
       createdAt: "2026-01-01T00:00:00Z",
       updatedAt: "2026-01-01T00:00:00Z",
     }
-    expect(customers.check(ResourceAction.remove, row)).toEqual({
-      allowed: false,
-      reason: "Bloquéalo antes de borrarlo.",
-    })
-    expect(customers.check(ResourceAction.update, row)).toBe(true)
-    const session = createSession({
-      user: null,
-      can: (action) => (action === ResourceAction.update ? { allowed: false, reason: "Solo lectura." } : true),
-    })
-    expect(customers.check(ResourceAction.update, row, { session })).toEqual({
-      allowed: false,
-      reason: "Solo lectura.",
-    })
-    expect(countries.check(ResourceAction.create, undefined, { notAllowed: "No tienes permiso" })).toEqual({
-      allowed: false,
-      reason: "No tienes permiso",
-    })
+    expect(customers.check(ResourceAction.remove, row)).toEqual(denied("Bloquéalo antes de borrarlo."))
+    expect(customers.check(ResourceAction.update, row)).toEqual(allowed)
+    const session = actAs(createSession({ user: null }), { id: "bot" }, { permissions: AgentAccess.readOnly })
+    expect(customers.check(ResourceAction.update, row, { session })).toEqual(denied())
+    expect(customers.check(ResourceAction.get, row, { session })).toEqual(allowed)
+    expect(countries.check(ResourceAction.create, undefined, { notAllowed: "No tienes permiso" })).toEqual(
+      denied("No tienes permiso"),
+    )
     expect(customers.sourceFor({ session })).toBe(customers.sourceFor({ session }))
     expect(customers.sourceFor().key).toEqual(customers.queryKey)
-    expect(customers.check(ResourceAction.restore)).toMatchObject({ allowed: false })
+    expect(customers.check(ResourceAction.restore)).toEqual(denied())
   })
 
   test("its source sends the filter's q as the search text", async () => {

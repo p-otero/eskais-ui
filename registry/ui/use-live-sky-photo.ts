@@ -13,12 +13,13 @@ import { analyzeSkyPhoto, type SkyPhotoAnalysis } from "@/lib/sky-photo"
 import { calibrateSkyView, defaultSkyPhotoFov, fovFromFocalLength35mm } from "@/lib/sky-photo-projection"
 
 type Loaded = { key: string } & (
-  | { status: "ready"; analysis: SkyPhotoAnalysis; layers: PhotoLayers }
-  | { status: "failed"; error: string }
+  | { status: typeof PhotoStatus.ready; analysis: SkyPhotoAnalysis; layers: PhotoLayers }
+  | { status: typeof PhotoStatus.failed; error: string }
 )
 
 /** Where a photo stands: being read, ready to draw, or unreadable. */
-type PhotoStatus = "none" | "reading" | "ready" | "failed"
+export const PhotoStatus = { none: "none", reading: "reading", ready: "ready", failed: "failed" } as const
+export type PhotoStatus = (typeof PhotoStatus)[keyof typeof PhotoStatus]
 
 const defaultHeading = 180
 const minutesPerHourOfLongitude = 4
@@ -91,7 +92,7 @@ function useLiveSkyPhoto({ photo, onPhotoChange, location }: PhotoOptions) {
   const loaded = useLoadedPhoto(photo)
   const [own, setOwn] = useState<{ src: string; view: Partial<LiveSkyPhotoView> } | null>(null)
   const [marking, setMarking] = useState(false)
-  const ready = loaded?.status === "ready" ? loaded : null
+  const ready = loaded?.status === PhotoStatus.ready ? loaded : null
   const exif = ready?.analysis.exif
   const aspect = ready?.analysis.aspect ?? 4 / 3
   const ownView = photo && own?.src === photo.src ? own.view : {}
@@ -157,4 +158,3 @@ function useObjectUrls() {
 }
 
 export { captureDate, useLiveSkyPhoto, useObjectUrls }
-export type { PhotoStatus }

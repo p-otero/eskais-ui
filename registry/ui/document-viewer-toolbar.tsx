@@ -27,12 +27,18 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import type { DocumentViewerLabels } from "@/components/ui/document-viewer-labels"
-import { ZOOM_MAX, ZOOM_MIN, type DocumentViewerState } from "@/components/ui/document-viewer-primitive"
+import {
+  type DocumentViewerState,
+  DocumentViewerStatus,
+  ZOOM_MAX,
+  ZOOM_MIN,
+} from "@/components/ui/document-viewer-primitive"
 import type { DocumentViewerApi } from "@/components/ui/document-viewer-renderer"
 import { Input, InputGroup } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
 import { ControlTooltip } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
+import { DocumentKind } from "@/components/ui/document-viewer-source"
 
 const iconButton = cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-control-sm")
 const separator = "mx-inline h-5 w-px shrink-0 self-center bg-border narrow:hidden"
@@ -277,8 +283,8 @@ function DocumentViewerToolbar({
   fullscreen,
   actions,
 }: DocumentViewerToolbarProps) {
-  const ready = state.status === "ready" && state.kind !== "unsupported"
-  const paged = ready && (state.kind === "pdf" || state.kind === "docx")
+  const ready = state.status === DocumentViewerStatus.ready && state.kind !== DocumentKind.unsupported
+  const paged = ready && (state.kind === DocumentKind.pdf || state.kind === DocumentKind.docx)
   return (
     <Toolbar
       aria-label={labels.toolbar}
@@ -299,7 +305,7 @@ function DocumentViewerToolbar({
       {ready && <SearchControls api={api} state={state} labels={labels} />}
       <div className="ms-auto flex shrink-0 items-center gap-inline">
         {actions}
-        {downloadable && state.status !== "loading" && (
+        {downloadable && state.status !== DocumentViewerStatus.loading && (
           <ControlTooltip label={labels.download}>
             <ToolbarButton
               aria-label={labels.download}

@@ -160,6 +160,7 @@ type ModelFrameOptions = {
   autoRotate: number
 }
 
+const FRAMELOOP_NEVER = "never"
 const swapDurationSeconds = 0.45
 const swapHold = 0.6
 
@@ -186,7 +187,7 @@ function useModelFrame(options: ModelFrameOptions) {
     [handle, invalidate],
   )
   useEffect(() => {
-    if (frameloop !== "never") invalidate()
+    if (frameloop !== FRAMELOOP_NEVER) invalidate()
   }, [frameloop, invalidate])
 
   const weighted = useRef(false)

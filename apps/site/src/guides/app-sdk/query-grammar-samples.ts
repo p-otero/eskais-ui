@@ -1,4 +1,4 @@
-export const queryGrammarCode = `import { defineQueryCodec, QueryPreset, SortSyntax } from "@eskais/app-sdk"
+export const queryGrammarCode = `import { defineQueryCodec, QueryPreset, SortSyntax } from "@eskais/app-sdk/auth"
 
 // What the address bar shows: /products?q=mesa&sort=-price&page=2
 export const productsUrl = defineQueryCodec<ProductFilter>({ sort: { syntax: SortSyntax.signed } })
@@ -9,9 +9,8 @@ export const productsBackend = defineQueryCodec<ProductFilter>({
   sort: { aliases: { unitPrice: "price" } },
 })
 
-export const products = defineResource<Product>()({
-  key: "products",
-  service: restService<Product, number>("/api/products", { query: productsBackend }),
+export const products = defineResource("products", {
+  service: restService("/api/products", { query: productsBackend }),
   …
 })
 

@@ -192,7 +192,7 @@ export function violations({ types, functions }: ReturnType<typeof readDeclarati
       if (member.name === "definition") found.add(`${label}: options`)
       if (member.method) {
         checkParams(label, member.name, member.params)
-        if (/^check(?:[A-Z]\w*)?$/u.test(member.name) && !/^(?:Promise<)?Allowed>?$/u.test(member.returns))
+        if (/^check(?:[A-Z]\w*)?$/u.test(member.name) && !/^(?:Promise<)?Decision>?$/u.test(member.returns))
           found.add(`${label}: check`)
         if (/^can[A-Z]/u.test(member.name)) found.add(`${label}: can`)
         if (lifecycleVerbs.has(member.name)) found.add(`${label}: lifecycle`)

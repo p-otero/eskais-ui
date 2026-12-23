@@ -1,6 +1,7 @@
-import { ErrorReason, ResourceAction } from "@eskais/app-sdk"
+import { DecisionKind, ErrorReason, ResourceAction } from "@eskais/app-sdk"
 
 import { backend } from "../../../admin/backend"
+import { customers } from "../../../admin/resources"
 import { getSession } from "../../../admin/session"
 
 declare global {
@@ -9,8 +10,8 @@ declare global {
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const allowed = session?.can(ResourceAction.update, { resource: "customers" })
-  if (allowed !== true) return Response.json({ reason: ErrorReason.forbidden }, { status: 403 })
+  if (session?.check([ResourceAction.update, customers]).kind !== DecisionKind.allowed)
+    return Response.json({ reason: ErrorReason.forbidden }, { status: 403 })
   const body: unknown = await request.json()
   const id = typeof body === "object" && body !== null && "customerId" in body ? Number(body.customerId) : Number.NaN
   const customer = Number.isInteger(id) ? await backend.customers.get(id, { signal: request.signal }) : undefined

@@ -4,10 +4,11 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
 import { expect, test } from "vitest"
 
-import { StageFilter, StagePill, StageTrack, type Stage } from "@/components/ui/stage-track"
+import { StageFilter, StagePill, StageState, StageTrack, type Stage } from "@/components/ui/stage-track"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -45,7 +46,7 @@ test("an unknown current stage leaves every stage upcoming, and the pill renders
   )
   expect(
     [...container.querySelectorAll("[data-slot=stage]")].every(
-      (item) => item.getAttribute("data-state") === "upcoming",
+      (item) => item.getAttribute("data-state") === StageState.upcoming,
     ),
   ).toBe(true)
   expect(container.querySelector("[data-slot=stage-pill]")).toBeNull()
@@ -97,9 +98,7 @@ test("the filter is a toggle group with a count per stage and several choices", 
 test("an agent can set the stage filter", async () => {
   render(<Filter />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toContain("Filter by stage")
 

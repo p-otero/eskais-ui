@@ -1,14 +1,26 @@
 import type { Instant } from "@/lib/time"
 import type { Tone } from "@/lib/tone"
 
-type CommitStatus = "pending" | "done"
+export const CommitStatus = {
+  pending: "pending",
+  done: "done",
+} as const
+export type CommitStatus = (typeof CommitStatus)[keyof typeof CommitStatus]
 
 /** A piece of a commit message: plain text, a file path or a branch name (shown as chips), or inline code. */
+export const CommitMessageSegmentType = {
+  text: "text",
+  file: "file",
+  branch: "branch",
+  code: "code",
+} as const
+export type CommitMessageSegmentType = (typeof CommitMessageSegmentType)[keyof typeof CommitMessageSegmentType]
+
 type CommitMessageSegment =
-  | { type: "text"; text: string }
-  | { type: "file"; path: string }
-  | { type: "branch"; name: string }
-  | { type: "code"; text: string }
+  | { type: typeof CommitMessageSegmentType.text; text: string }
+  | { type: typeof CommitMessageSegmentType.file; path: string }
+  | { type: typeof CommitMessageSegmentType.branch; name: string }
+  | { type: typeof CommitMessageSegmentType.code; text: string }
 
 type CommitTag = { label: string; tone?: Tone }
 
@@ -222,13 +234,4 @@ function mergeIds(graph: CommitGraph) {
 }
 
 export { createCommitGraph, isMergeRow, mergeIds, rowOfCommit, updateCommitGraph, visibleRows }
-export type {
-  Commit,
-  CommitAuthor,
-  CommitGraph,
-  CommitMessageSegment,
-  CommitStats,
-  CommitStatus,
-  CommitTag,
-  VisibleRows,
-}
+export type { Commit, CommitAuthor, CommitGraph, CommitMessageSegment, CommitStats, CommitTag, VisibleRows }

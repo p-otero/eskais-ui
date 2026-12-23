@@ -6,7 +6,7 @@ import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
 import { createElement, useState, type ComponentProps, type ReactElement, type ReactNode } from "react"
 
 import { Checkbox, CheckboxIndicator } from "@/components/ui/checkbox"
-import { useListContext, useListItemPosition, type ListVariant, List, type ListProps } from "@/components/ui/list"
+import { useListContext, useListItemPosition, ListVariant, List, type ListProps } from "@/components/ui/list"
 import { ListGroup, type ListGroupProps } from "@/components/ui/list-group"
 import { ListGridCell, ListGridRow, useListGrid } from "@/components/ui/list-grid"
 import { ListRowActionCells, useRowActions } from "@/components/ui/list-row-actions"
@@ -33,7 +33,8 @@ const stretchedClassNames = {
   card: "after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring",
 } satisfies Record<ListVariant, string>
 
-type ListItemEmphasis = "muted" | "strong"
+export const ListItemEmphasis = { muted: "muted", strong: "strong" } as const
+export type ListItemEmphasis = (typeof ListItemEmphasis)[keyof typeof ListItemEmphasis]
 
 const toneClassNames = {
   neutral: "bg-neutral-soft text-neutral-soft-foreground",
@@ -295,9 +296,9 @@ function ListItem({
 
   const rowClassName = cn(
     "group/list-item relative flex min-w-0 flex-wrap items-start gap-items px-inset-item py-inset-item transition-colors duration-micro ease-standard",
-    variant === "card" ? rowClassNames.card : rowClassNames.row,
-    emphasis === "muted" && "text-muted-foreground",
-    emphasis === "strong" && "font-medium",
+    variant === ListVariant.card ? rowClassNames.card : rowClassNames.row,
+    emphasis === ListItemEmphasis.muted && "text-muted-foreground",
+    emphasis === ListItemEmphasis.strong && "font-medium",
     className,
   )
 
@@ -382,5 +383,5 @@ function ListItem({
 
 export { IconTile, ListItem, ListItemActions, ListItemMeta, ListItemTitle }
 export { List, ListGroup }
-export type { ListItemEmphasis, ListItemProps }
+export type { ListItemProps }
 export type { ListGroupProps, ListProps, ListVariant }

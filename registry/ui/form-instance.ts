@@ -26,10 +26,13 @@ function useFormInstance<Values extends FieldValues = FieldValues>(): UseFormRet
   return useTypedForm<Values>("useFormInstance")
 }
 
+const FIELD_ARRAY_KEY = "id"
+type DefaultFieldArrayKey = typeof FIELD_ARRAY_KEY
+
 type UseFormFieldArrayOptions<
   Values extends FieldValues,
   Name extends ArrayPath<Values>,
-  KeyName extends string = "id",
+  KeyName extends string = DefaultFieldArrayKey,
 > = Omit<UseFieldArrayProps<Values, Name, KeyName>, "name" | "control">
 
 /** Re-renders only the caller. */
@@ -47,7 +50,7 @@ function useFormWatch<Values extends FieldValues = FieldValues, Name extends Fie
 function useFormFieldArray<
   Values extends FieldValues = FieldValues,
   Name extends ArrayPath<Values> = ArrayPath<Values>,
-  KeyName extends string = "id",
+  KeyName extends string = DefaultFieldArrayKey,
 >(name: Name, options?: UseFormFieldArrayOptions<Values, Name, KeyName>): UseFieldArrayReturn<Values, Name, KeyName> {
   const form = useTypedForm<Values>("useFormFieldArray")
   return useFieldArray<Values, Name, KeyName>({
@@ -58,4 +61,4 @@ function useFormFieldArray<
 }
 
 export { useFormFieldArray, useFormInstance, useFormWatch }
-export type { FieldArray, UseFormFieldArrayOptions }
+export type { DefaultFieldArrayKey, FieldArray, UseFormFieldArrayOptions }

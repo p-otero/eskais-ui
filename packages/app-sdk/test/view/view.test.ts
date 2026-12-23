@@ -1,20 +1,20 @@
 import { describe, expect, test } from "vitest"
 
 import {
-  ActionTargetKind,
-  defineQueryCodec,
-  hashRouter,
-  SortSyntax,
-  AppActionRefusedError,
-  defineView,
-  localViews,
-  memoryPreferences,
-  memoryRouter,
-  SelectionKind,
-  SortDirection,
   TargetKind,
+  hashRouter,
+  defineView,
+  ListHistory,
+  localViews,
+  memoryRouter,
+  SortDirection,
 } from "../../src/index.ts"
+import { defineQueryCodec, SortSyntax } from "../../src/entry/auth.ts"
+import { ActionRefusedError } from "../../src/index.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
+import { SelectionKind } from "../../src/core/constants.ts"
 import { backoffice, CustomerStatus, signal } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const context = () => ({ signal: signal() })
 
@@ -88,10 +88,10 @@ describe("defineView", () => {
 
   test("url refuses an unknown filter or scope and a page below 1, with the tag", () => {
     const view = defineView(backoffice().customers)
-    expect(() => view.url({ filter: { colour: "red" } })).toThrow(AppActionRefusedError)
-    expect(() => view.url({ filter: { colour: "red" } })).toThrow(
-      'url isn\'t available: no filter named "colour". [unavailable:url]',
-    )
+    // @ts-expect-error -- the customers have no such filter
+    const unknownFilter = () => view.url({ filter: { colour: "red" } })
+    expect(unknownFilter).toThrow(ActionRefusedError)
+    expect(unknownFilter).toThrow('url isn\'t available: no filter named "colour". [unavailable:url]')
     expect(() => view.url({ scope: "vip" })).toThrow('no scope named "vip"')
     expect(() => view.url({ page: 0 })).toThrow("pages start at 1")
   })
@@ -136,8 +136,8 @@ describe("defineView", () => {
     view.selection.toggle("9", false)
     expect(view.selection.count(30)).toBe(29)
     expect(view.selection.has("9")).toBe(false)
-    expect(view.selection.actionTarget([])).toEqual({
-      kind: ActionTargetKind.query,
+    expect(view.selection.on([])).toEqual({
+      kind: TargetKind.query,
       filter: { status: CustomerStatus.blocked },
       except: ["9"],
     })
@@ -175,15 +175,15 @@ describe("defineView", () => {
       state: { filter: { status: CustomerStatus.blocked } },
     })
     view.clearFilters()
-    expect(view.views.apply(saved.id)).toBe(true)
+    expect(view.views.apply(saved.id)).toEqual(allowed)
     expect(view.getState()).toMatchObject({
       filter: { status: CustomerStatus.blocked },
       columns: ["name", "email", "createdAt"],
       view: saved.id,
     })
-    expect(view.views.apply("es")).toBe(true)
+    expect(view.views.apply("es")).toEqual(allowed)
     expect(view.getState().filter).toEqual({ countryId: 34 })
-    expect(view.views.apply("nope")).toEqual({ allowed: false, reason: 'no view named "nope"' })
+    expect(view.views.apply("nope")).toEqual(denied('no view named "nope"'))
     const again = defineView(backoffice().customers, { store })
     expect(await again.views.load(context())).toHaveLength(1)
     await again.views.remove(saved.id, context())
@@ -211,8 +211,8 @@ describe("defineView", () => {
     view.setColumns(undefined)
     expect(view.views.modified()).toBe(false)
     expect((await view.views.rename(saved.id, "Bloqueadas", context())).label).toBe("Bloqueadas")
-    expect(view.views.checkSaved("es")).toEqual({ allowed: false, reason: '"es" is one of the app\'s own views' })
-    expect(view.views.checkSaved("x")).toEqual({ allowed: false, reason: 'no view named "x"' })
+    expect(view.views.checkSaved("es")).toEqual(denied('"es" is one of the app\'s own views'))
+    expect(view.views.checkSaved("x")).toEqual(denied('no view named "x"'))
     const other = await view.views.save("Otra", context())
     await view.views.setDefault(saved.id, context())
     expect(view.views.defaultView()?.id).toBe(saved.id)
@@ -232,24 +232,24 @@ describe("defineView", () => {
 
   test("refuses an unknown filter and a page out of range, with why", () => {
     const view = defineView(backoffice().customers)
-    expect(view.checkFilter("status")).toBe(true)
-    expect(view.checkFilter("x")).toEqual({ allowed: false, reason: 'no filter named "x"' })
-    expect(view.checkPage(5, 4)).toEqual({ allowed: false, reason: "there are 4 pages" })
-    expect(view.checkPage(2, 4)).toBe(true)
+    expect(view.checkFilter("status")).toEqual(allowed)
+    expect(view.checkFilter("x")).toEqual(denied('no filter named "x"'))
+    expect(view.checkPage(5, 4)).toEqual(denied("there are 4 pages"))
+    expect(view.checkPage(2, 4)).toEqual(allowed)
   })
 
   test("setFilter, setPage and setScope run their own check and return the refusal, keeping the state", () => {
     const view = defineView(backoffice().customers, {
       scopes: [{ id: "active", label: "Activos", filter: { status: CustomerStatus.active } }],
     })
-    expect(view.setPage(2)).toBe(true)
-    expect(view.setPage(0)).toEqual({ allowed: false, reason: "pages start at 1" })
-    expect(view.setFilter("x", 1)).toEqual({ allowed: false, reason: 'no filter named "x"' })
-    expect(view.setScope("gone")).toEqual({ allowed: false, reason: 'no scope named "gone"' })
-    expect(view.checkScope(undefined)).toBe(true)
+    expect(view.setPage(2)).toEqual(allowed)
+    expect(view.setPage(0)).toEqual(denied("pages start at 1"))
+    expect(view.setFilter("x", 1)).toEqual(denied('no filter named "x"'))
+    expect(view.setScope("gone")).toEqual(denied('no scope named "gone"'))
+    expect(view.checkScope(undefined)).toEqual(allowed)
     expect(view.getState()).toMatchObject({ page: 2, filter: {}, scope: "active" })
-    expect(view.setFilter("status", CustomerStatus.blocked)).toBe(true)
-    expect(view.setScope(undefined)).toBe(true)
+    expect(view.setFilter("status", CustomerStatus.blocked)).toEqual(allowed)
+    expect(view.setScope(undefined)).toEqual(allowed)
     expect(view.getState()).toMatchObject({ page: 1, filter: { status: CustomerStatus.blocked }, scope: undefined })
   })
 
@@ -294,10 +294,50 @@ describe("saved views' run options", () => {
       () => view.views.setDefault("nope"),
     ]) {
       // oxlint-disable-next-line no-await-in-loop -- each call is checked on its own
-      await expect(call()).rejects.toBeInstanceOf(AppActionRefusedError)
+      await expect(call()).rejects.toBeInstanceOf(ActionRefusedError)
     }
     await expect(view.views.update("nope")).rejects.toThrow('no view named "nope". [unavailable:update]')
     await view.views.remove(saved.id)
     expect(view.views.list().map((entry) => entry.id)).toEqual([other.id])
+  })
+})
+
+const attached = (options: { history?: ListHistory } = {}, path = "/customers") => {
+  const inner = memoryRouter(path)
+  const writes: boolean[] = []
+  const router = {
+    ...inner,
+    navigate: (to: string, given?: { replace?: boolean }) => {
+      writes.push(given?.replace !== true)
+      inner.navigate(to, given)
+    },
+  }
+  const view = defineView(backoffice().customers, options)
+  view.attach({ router })
+  return { view, writes }
+}
+
+describe("the browser's history", () => {
+  test("a page, a filter and a sort are steps Back undoes; typing in the search and choosing columns aren't", () => {
+    const { view, writes } = attached()
+    view.setPage(2)
+    view.setFilter("status", CustomerStatus.blocked)
+    view.setState({ sort: [{ field: "email", direction: SortDirection.desc }] })
+    expect(writes).toEqual([true, true, true])
+    view.setSearch("a")
+    view.setSearch("ac")
+    expect(writes.slice(3).every((pushed) => !pushed)).toBe(true)
+  })
+
+  test("reading the address adds no step, or Back would land where the view moves on again", () => {
+    const { writes } = attached({}, "/customers?status=blocked&page=2")
+    expect(writes.filter(Boolean)).toEqual([])
+  })
+
+  test("`ListHistory.replace` keeps one entry for the list", () => {
+    const { view, writes } = attached({ history: ListHistory.replace })
+    view.setPage(2)
+    view.setFilter("status", CustomerStatus.blocked)
+    expect(writes).toEqual([false, false])
   })
 })

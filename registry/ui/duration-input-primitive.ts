@@ -1,10 +1,20 @@
 import { announce, createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
-import { formatDuration, parseDuration, type DurationBareNumber, type DurationUnits } from "@/lib/duration-text"
+import {
+  type DurationBareNumber,
+  type DurationUnits,
+  formatDuration,
+  ParsedDurationKind,
+  parseDuration,
+} from "@/lib/duration-text"
 import { isElementOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
-type DurationValueChangeReason = "input-change" | "reset" | "imperative"
+type DurationValueChangeReason =
+  | typeof ChangeReason.inputChange
+  | typeof ChangeReason.reset
+  | typeof ChangeReason.imperative
 
 type DurationInputText = {
   /** Why the field is invalid when what's typed isn't a duration. */
@@ -39,7 +49,12 @@ type DurationInputOptions = {
   readOnly?: boolean
 }
 
-type DurationProblem = "invalid" | "too-short" | "too-long"
+export const DurationProblem = {
+  invalid: "invalid",
+  tooShort: "too-short",
+  tooLong: "too-long",
+} as const
+export type DurationProblem = (typeof DurationProblem)[keyof typeof DurationProblem]
 
 type DurationInputState = {
   value: number | null
@@ -131,14 +146,14 @@ const durationInput = definePrimitive({
     const api = {
       type(text: string, event?: Event) {
         const parsed = parse(text)
-        const seconds = parsed.kind === "duration" ? parsed.seconds : null
+        const seconds = parsed.kind === ParsedDurationKind.duration ? parsed.seconds : null
         const { draft, settled: wasSettled } = context.store.get()
         context.store.set({ draft: { text, seconds }, settled: false })
         if (!write(seconds, { reason: "input-change", event })) {
           context.store.set({ draft, settled: wasSettled })
           return false
         }
-        report(parsed.kind === "invalid" ? text : seconds)
+        report(parsed.kind === ParsedDurationKind.invalid ? text : seconds)
         return true
       },
       /** Formats what's typed, as leaving the field does; a bare number that reads as another time is announced. */
@@ -146,12 +161,12 @@ const durationInput = definePrimitive({
         const { draft, value, units } = context.store.get()
         const text = draft && draft.seconds === value ? draft.text : ""
         const parsed = parse(text)
-        if (parsed.kind === "invalid") {
+        if (parsed.kind === ParsedDurationKind.invalid) {
           context.store.set({ settled: true })
           return
         }
         context.store.set({ draft: null, settled: true })
-        if (parsed.kind !== "duration" || !parsed.bare) return
+        if (parsed.kind !== ParsedDurationKind.duration || !parsed.bare) return
         const formatted = formatDuration(parsed.seconds, units)
         announce(context.options().messages?.duration?.(parsed.seconds, formatted) ?? formatted)
       },
@@ -169,8 +184,8 @@ const durationInput = definePrimitive({
       setText(text: unknown, event?: Event) {
         const call = { reason: "imperative", event } as const
         const parsed = parse(typeof text === "string" ? text : "?")
-        if (parsed.kind === "invalid") return unavailable("setText", "takes a time like 1:30", call)
-        return set(parsed.kind === "duration" ? parsed.seconds : null, "setText", call)
+        if (parsed.kind === ParsedDurationKind.invalid) return unavailable("setText", "takes a time like 1:30", call)
+        return set(parsed.kind === ParsedDurationKind.duration ? parsed.seconds : null, "setText", call)
       },
       reset() {
         context.store.set({ draft: null, settled: true })
@@ -183,10 +198,10 @@ const durationInput = definePrimitive({
         const problem = problemOf(state)
         if (problem === undefined) return ""
         const { messages } = context.options()
-        const bound = problem === "too-short" ? state.min : state.max
-        const explain = problem === "too-short" ? messages?.tooShort : messages?.tooLong
+        const bound = problem === DurationProblem.tooShort ? state.min : state.max
+        const explain = problem === DurationProblem.tooShort ? messages?.tooShort : messages?.tooLong
         const invalid = messages?.invalid ?? problem
-        if (problem === "invalid" || bound === undefined) return invalid
+        if (problem === DurationProblem.invalid || bound === undefined) return invalid
         return explain?.(formatDuration(bound, state.units)) ?? invalid
       },
     }
@@ -241,6 +256,5 @@ export type {
   DurationInputOptions,
   DurationInputState,
   DurationInputText,
-  DurationProblem,
   DurationValueChangeReason,
 }

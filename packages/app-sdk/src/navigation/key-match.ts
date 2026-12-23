@@ -2,8 +2,7 @@ import { ValueType } from "../core/constants.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { normalizeShortcut } from "./shortcuts.ts"
 
-/** In ms. */
-export const sequenceTimeout = 1200
+const sequenceTimeoutMs = 1200
 
 const Modifier = { mod: "mod", ctrl: "ctrl", meta: "meta", alt: "alt", shift: "shift" } as const
 
@@ -33,7 +32,7 @@ const textInputTypes = new Set([
   "week",
 ])
 
-export function isApplePlatform(): boolean {
+function isApplePlatform(): boolean {
   if (typeof navigator === ValueType.undefined) return false
   const data: unknown = Reflect.get(navigator, "userAgentData")
   const platform = isRecord(data) && isString(data.platform) ? data.platform : navigator.platform
@@ -60,7 +59,7 @@ export function stepsOf(keys: string): readonly string[] {
   return normalizeShortcut(keys).split(" ")
 }
 
-export function hasCommandModifier(step: string): boolean {
+function hasCommandModifier(step: string): boolean {
   const { modifiers } = parseStep(step)
   return [Modifier.mod, Modifier.ctrl, Modifier.meta, Modifier.alt].some((modifier) => modifiers.has(modifier))
 }
@@ -85,7 +84,7 @@ export function matchesStep(step: string, event: KeyboardEvent, apple = isAppleP
 export type KeyBinding = { keys: string; run: (event: KeyboardEvent) => void }
 
 /**
- * A sequence's keys must come within `sequenceTimeout`. Plain keys never fire while someone types in a field or
+ * A sequence's keys must come within `sequenceTimeoutMs`. Plain keys never fire while someone types in a field or
  * composes with an IME. Returns whether it ran one, and then prevents the browser's default.
  */
 export function keyHandler(
@@ -98,7 +97,7 @@ export function keyHandler(
     if (event.isComposing || event.defaultPrevented) return false
     const apple = isApplePlatform()
     const typing = isTypingTarget(event.target)
-    const prefix = pending && now() - pending.at <= sequenceTimeout ? pending.step : undefined
+    const prefix = pending && now() - pending.at <= sequenceTimeoutMs ? pending.step : undefined
     pending = undefined
     const allowed = (step: string) => !typing || hasCommandModifier(step)
     const all = bindings().map((binding) => ({ binding, steps: stepsOf(binding.keys) }))

@@ -1,10 +1,11 @@
 import { definePrimitive, dispatch, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
-import type { TaskView } from "@/lib/agent-task-types"
-import type { AgentApproval, BoardMode } from "@/components/ui/agent-task-board-primitive"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
+import { ChangeReason } from "@/lib/change-reason"
+import { AgentApproval, BoardMode } from "@/lib/agent-task-board-model"
 
-type ProposalReason = "item-press" | "imperative"
+type ProposalReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
 type ProposalAction = (id: string, details: ChangeDetails<ProposalReason>) => void | Promise<void>
 
 type AgentTaskProposalsOptions = {
@@ -21,18 +22,18 @@ type ProposalItem = { value: string; label: string }
 
 function proposalsOf(tasks: readonly TaskView[] = []): ProposalItem[] {
   return tasks
-    .filter((task) => task.status === "proposed")
+    .filter((task) => task.status === TaskStatus.proposed)
     .map((task) => ({ value: task.id, label: `${task.id} ${task.title}` }))
 }
 
 function stateOf(options: AgentTaskProposalsOptions) {
-  const approval = options.agentApproval ?? "confirm"
-  const agentConfirm = approval === "confirm" ? options.agentConfirm || undefined : undefined
-  const agentRunAllowedOrAskable = approval === "allow" || agentConfirm !== undefined
+  const approval = options.agentApproval ?? AgentApproval.confirm
+  const agentConfirm = approval === AgentApproval.confirm ? options.agentConfirm || undefined : undefined
+  const agentRunAllowedOrAskable = approval === AgentApproval.allow || agentConfirm !== undefined
   const handled = Boolean(options.onApproveProposal || options.onRejectProposal)
   return {
     proposals: proposalsOf(options.tasks),
-    available: options.mode === "live" && agentRunAllowedOrAskable && handled,
+    available: options.mode === BoardMode.live && agentRunAllowedOrAskable && handled,
     agentConfirm,
   }
 }

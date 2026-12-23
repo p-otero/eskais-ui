@@ -7,6 +7,8 @@ import { expect, test, vi } from "vitest"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { createTabsController, Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
+const PASSWORD = "password"
+
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
@@ -70,7 +72,7 @@ function View({
 function Controlled() {
   const [value, setValue] = useState<string | null>("account")
   return (
-    <Tabs value={value} onValueChange={(next) => next !== "password" && setValue(next)} activateOnPress>
+    <Tabs value={value} onValueChange={(next) => next !== PASSWORD && setValue(next)} activateOnPress>
       <TabsList aria-label="Settings" scrollable={false}>
         <TabsTab value="account">Account</TabsTab>
         <TabsTab value="password">Password</TabsTab>

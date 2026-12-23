@@ -1,8 +1,9 @@
-import { createSession, defineLocale, defineTenant, memoryRouter, TenantLocation } from "@eskais/app-sdk"
+import { defineApp, defineLocale, memoryRouter } from "@eskais/app-sdk"
+import { defineTenant, TenantLocation } from "@eskais/app-sdk/settings"
 import en from "@eskais/app-sdk/locales/en.json"
-import { DataLayer, useTenant } from "@eskais/app-sdk/react"
-import { QueryClient } from "@tanstack/react-query"
-import { useMemo, useState, useSyncExternalStore } from "react"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useTenant } from "@eskais/app-sdk/settings/react"
+import { useState, useSyncExternalStore } from "react"
 
 import { NavTenantSwitcher } from "@/components/ui/nav-tenant-switcher"
 
@@ -45,6 +46,9 @@ const teams = defineTenant({
   canSwitch: (team) => (team.suspended === true ? { allowed: false, reason: "Initech's plan has ended." } : true),
 })
 
+const app = defineApp()
+const user = { id: "docs-user" }
+
 function Summary() {
   const { active: team } = useTenant(teams)
   return (
@@ -55,12 +59,10 @@ function Summary() {
 }
 
 export default function NavTenantSwitcherDemo() {
-  const [client] = useState(() => new QueryClient())
   const [router] = useState(() => memoryRouter("/"))
   const tenant = useSyncExternalStore(active.subscribe, active.get, active.get)
-  const current = useMemo(() => createSession({ user: { id: "docs-user" }, tenant }), [tenant])
   return (
-    <DataLayer client={client} session={current} router={router} locale={locale}>
+    <DataLayer app={app} user={user} tenant={tenant} router={router} locale={locale}>
       <div className="flex flex-col items-start gap-items">
         <NavTenantSwitcher tenant={teams} />
         <Summary />

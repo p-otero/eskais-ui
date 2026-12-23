@@ -1,8 +1,9 @@
 import { createChange, createController, definePrimitive, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
-type SidebarCollapsedChangeReason = "trigger-press" | "imperative"
+type SidebarCollapsedChangeReason = typeof ChangeReason.triggerPress | typeof ChangeReason.imperative
 
 type SidebarOptions = {
   collapsed?: boolean

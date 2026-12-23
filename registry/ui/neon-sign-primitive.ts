@@ -1,12 +1,13 @@
 import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 type NeonSignOptions = {
   on?: boolean
   defaultOn?: boolean
   /** Asks to switch the sign on or off: an agent's `turnOn` and `turnOff`, or your code. `details.cancel()` refuses it. */
-  onOnChange?: (on: boolean, details: ChangeDetails<"imperative">) => void
+  onOnChange?: (on: boolean, details: ChangeDetails<typeof ChangeReason.imperative>) => void
 }
 
 const neonSign = definePrimitive({

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest"
 
-import { createDialogQueue, DialogKind } from "../../src/index.ts"
+import { createDialogQueue } from "../../src/dialogs/dialogs.ts"
+import { DialogKind } from "../../src/index.ts"
 
 describe("createDialogQueue", () => {
   test("without a host, a dialog fails with what to render", async () => {

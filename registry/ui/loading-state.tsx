@@ -1,7 +1,7 @@
+import { EmptySize } from "@/components/ui/empty"
 import { cva } from "class-variance-authority"
 import type { ComponentProps } from "react"
 
-import type { EmptySize } from "@/components/ui/empty"
 import { SkeletonLine } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
@@ -47,7 +47,7 @@ function LoadingState({
     >
       <output className="sr-only">{label}</output>
       {variant === "spinner" ? (
-        <Spinner size={size === "inline" ? "md" : "lg"} className="text-muted-foreground" />
+        <Spinner size={size === EmptySize.inline ? "md" : "lg"} className="text-muted-foreground" />
       ) : (
         Array.from({ length: rows }, (_, row) => (
           <SkeletonLine

@@ -2,14 +2,15 @@ import type { ReactNode } from "react"
 
 import { isOnPhoto, type ModelScanDrawnGroup } from "@/components/ui/model-scan-points"
 import { cssVars } from "@/lib/utils"
+import { MaskSource } from "@/components/ui/model-scan-mask"
 
 /* oxlint-disable shadcn/no-arbitrary-values -- the mesh draws in from each line's and point's place in its group */
 const groupClassName =
   "[--model-scan-point:var(--info)] drop-shadow-[0_0_3px_var(--model-scan-point)] data-[order=1]:[--model-scan-point:var(--violet)] data-[order=2]:[--model-scan-point:var(--success)]"
 const lineClassName =
-  "fill-none stroke-(--model-scan-point) stroke-[2.6] [stroke-linecap:round] [stroke-dasharray:1] [stroke-dashoffset:0] [stroke-opacity:0.85] transition-[stroke-dashoffset] delay-[calc(min(var(--model-scan-point-index)*22ms,700ms)+160ms)] duration-dialog ease-standard starting:[stroke-dashoffset:1]"
+  "fill-none stroke-(--model-scan-point) stroke-[2.6] [stroke-linecap:round] [stroke-dasharray:1] [stroke-dashoffset:0] [stroke-opacity:0.85] transition-[stroke-dashoffset] delay-[calc(min(var(--model-scan-point-index)*22ms,700ms)+160ms)] duration-dialog motion-reduce:delay-0 ease-standard starting:[stroke-dashoffset:1]"
 const pointClassName =
-  "origin-center fill-(--model-scan-point) stroke-background stroke-2 transition-[scale,opacity] delay-[min(calc(var(--model-scan-point-index)*8ms),400ms)] duration-micro ease-standard [transform-box:fill-box] starting:scale-0 starting:opacity-0"
+  "origin-center fill-(--model-scan-point) stroke-background stroke-2 transition-[scale,opacity] delay-[min(calc(var(--model-scan-point-index)*8ms),400ms)] duration-micro motion-reduce:delay-0 ease-standard [transform-box:fill-box] starting:scale-0 starting:opacity-0"
 /* oxlint-enable shadcn/no-arbitrary-values */
 
 const tenth = (value: number) => Math.round(value * 10) / 10
@@ -47,7 +48,7 @@ function LandmarkGroup({ group, index, width }: { group: ModelScanDrawnGroup; in
         key={i}
         cx={x(i)}
         cy={y(i)}
-        r={group.source === "face" ? 3.2 : 5}
+        r={group.source === MaskSource.face ? 3.2 : 5}
         className={pointClassName}
         style={order(dots.length)}
       />,

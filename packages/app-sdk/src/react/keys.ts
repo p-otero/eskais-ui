@@ -1,42 +1,21 @@
-import type { QueryKey } from "@tanstack/react-query"
+import type { QueryKey } from "@tanstack/query-core"
 
 import type { Query, SortSpec } from "../core/contracts.ts"
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
-import { includeOf } from "../resource/relations.ts"
-import { queryRoot, searchKey, type Resource } from "../resource/resource.ts"
+import { pathsOf } from "../resource/column-paths.ts"
+import { includeOf, relationsRead } from "../resource/relation-support.ts"
+import type { Resource } from "../resource/resource.ts"
+import { queryRoot, searchKey } from "../resource/query-keys.ts"
 import { parentFilter } from "../resource/scope.ts"
-import { actorsOf } from "../session/actor.ts"
 import { sessionScope, type SessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import type { View } from "../view/view.ts"
-
-// Security: an agent's reads are keyed by its actors, so they never answer for its person, nor the other way round.
-const actingScope = (session: Session | undefined): readonly unknown[] => [
-  sessionScope(session),
-  actorsOf(session).map((actor) => `${actor.kind}:${actor.id}`),
-]
-
-/** Every read of an approval source, in any session's scope: a prefix to invalidate them. */
-export const approvalsKey = (source: { readonly id: string } | undefined): QueryKey => [
-  queryRoot,
-  "approvals",
-  source?.id ?? null,
-]
 
 /** The same for an audit log. */
 export const auditKey = (audit: { readonly id: string } | undefined): QueryKey => [
   queryRoot,
   "audit",
   audit?.id ?? null,
-]
-
-/** One call's preview, as `session` would run it. */
-export const previewKey = (action: string, call: string, session: Session | undefined): QueryKey => [
-  queryRoot,
-  "preview",
-  action,
-  ...actingScope(session),
-  call,
 ]
 
 /** The key `server-data` gives a page, so a `ServerDataTable` over `resource.source` shares the cached page. */
@@ -132,9 +111,20 @@ export function resourceSourceKey(
 
 const activeScopes = new WeakMap<object, SessionScope>()
 
-/** The `DataLayer` records the scope its session reads in, once its children use it. */
-export function setActiveScope(client: object, scope: SessionScope): void {
-  activeScopes.set(client, scope)
+const activeSessions = new WeakMap<object, Session | undefined>()
+
+/** The `DataLayer` records the session its reads go as, and its scope, once its children use it. */
+export function setActiveSession(client: object, session: Session | undefined): void {
+  activeScopes.set(client, sessionScope(session))
+  activeSessions.set(client, session)
+}
+
+/**
+ * The session the client's `DataLayer` reads as: a read outside React (a router's loader) goes with its token and
+ * tenant, under its scope. `undefined` before a `DataLayer` has used the client.
+ */
+export function activeSessionOf(client: object): Session | undefined {
+  return activeSessions.get(client)
 }
 
 /**
@@ -155,16 +145,19 @@ export function inSessionScope(key: readonly unknown[], scope: SessionScope): bo
 }
 
 export function shownPaths(
-  resource: { columns(): readonly { key: string; hidden: boolean; relation?: { key: string } }[] },
+  resource: {
+    columns(): readonly { key: string; hidden: boolean; relation?: { key: string }; reads?: readonly string[] }[]
+  },
   except?: string,
 ) {
-  return resource
-    .columns()
-    .filter(
-      (column) =>
-        !column.hidden && (except === undefined || (column.key !== except && column.relation?.key !== except)),
-    )
-    .map((column) => column.key)
+  return pathsOf(
+    resource
+      .columns()
+      .filter(
+        (column) =>
+          !column.hidden && (except === undefined || (column.key !== except && column.relation?.key !== except)),
+      ),
+  )
 }
 
 function isFilterValue(value: unknown) {
@@ -192,7 +185,7 @@ export function resourceTableQuery<T, Id, F>(
   const fixed = { ...parentFilter(resource), ...view.options.baseFilter, ...viewScope, ...filter }
   const values = Object.fromEntries(Object.entries(state.filter).filter(([, value]) => isFilterValue(value)))
   const shown = state.search === "" ? values : { ...values, [searchKey]: state.search }
-  const source = resourceSourceKey(resource, fixed, include, scope)
+  const source = resourceSourceKey(resource, fixed, relationsRead(resource.relations, paths), scope)
   const position = { page: state.page }
   return {
     page: [...source, "page", shown, state.sort, position, state.size],

@@ -1,49 +1,46 @@
 import { QueryClient } from "@tanstack/react-query"
 import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { describe, expect, test, vi } from "vitest"
+import { describe, expect, expectTypeOf, test, vi } from "vitest"
 import { z } from "zod"
 
 import en from "../../locales/en.json"
+import { createSessionHolds } from "../../src/session/holds.ts"
 import {
-  ActionTargetKind,
-  createSession,
-  createSessionHolds,
   defineAction,
-  defineCapability,
+  defineApp,
   defineLocale,
   defineNav,
-  defineUpload,
   defineUrlState,
-  defineValues,
-  defineWorkflow,
-  JobState,
   memoryRouter,
   navItem,
-  UploadTransportKind,
   type RouterAdapter,
-  type Session,
 } from "../../src/index.ts"
+import { defineUpload, UploadTransportKind } from "../../src/entry/files.ts"
+import { defineWorkflow } from "../../src/entry/features.ts"
+import { JobState } from "../../src/entry/live.ts"
 import {
   DataLayer,
   useActionDialog,
-  useCapability,
   useDocumentTitle,
-  useIdleHold,
   useNav,
-  useUpload,
+  usePermission,
   useUrlState,
-  useWorkflow,
 } from "../../src/react/index.ts"
-import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { useIdleHold } from "../../src/react/entry/auth.ts"
+import { useUpload } from "../../src/react/entry/files.ts"
+import { useWorkflow } from "../../src/react/entry/features.ts"
+import { customerStatus } from "../customer-fields.ts"
+import { backoffice, type CustomerStatus } from "../fixtures.ts"
+import { allowed } from "../decisions.ts"
 
 const locale = defineLocale("en", { base: en })
 
-function layer(router: RouterAdapter = memoryRouter(), session: Session = createSession({ user: { name: "Ana" } })) {
+function layer(router: RouterAdapter = memoryRouter(), user: unknown = { name: "Ana" }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} router={router} locale={locale} session={session}>
+      <DataLayer client={client} router={router} locale={locale} app={defineApp()} user={user}>
         {children}
       </DataLayer>
     )
@@ -53,12 +50,12 @@ function layer(router: RouterAdapter = memoryRouter(), session: Session = create
 describe("hooks take their target and options in one way", () => {
   test("useNav follows the DataLayer's router and session for a nav that has neither", async () => {
     const { customers, countries } = backoffice()
-    const admin = createSession({ user: "admin" })
+    const admin = { name: "Admin", permissions: ["audit.read"] }
     const nav = defineNav({
       items: [
         navItem(customers),
         navItem(countries),
-        { id: "audit", label: "Audit", to: "/audit", can: (session) => session === admin },
+        { id: "audit", label: "Audit", to: "/audit", can: ({ has }) => has("audit.read") },
       ],
     })
     const router = memoryRouter("/countries")
@@ -67,7 +64,7 @@ describe("hooks take their target and options in one way", () => {
     expect(result.current.current?.id).toBe("countries")
     expect(result.current.items.map((item) => item.id)).toContain("audit")
     act(() => {
-      expect(result.current.navigate("customers")).toBe(true)
+      expect(result.current.navigate("customers")).toEqual(allowed)
     })
     await waitFor(() => expect(result.current.location.pathname).toBe("/customers"))
   })
@@ -97,10 +94,9 @@ describe("hooks take their target and options in one way", () => {
     const { customers, customerService } = backoffice()
     const [row] = customerService.rows()
     const seen: unknown[] = []
-    const rename = defineAction<Customer, void, string>({
+    const rename = defineAction(customers, {
       id: "customers.rename",
       label: "Rename",
-      resource: customers,
       success: "Renamed.",
       run: (target) => {
         seen.push(target)
@@ -108,37 +104,40 @@ describe("hooks take their target and options in one way", () => {
       },
     })
     const onSuccess = vi.fn()
-    const target = { kind: ActionTargetKind.row, row: row! } as const
-    const { result } = renderHook(() => useActionDialog(rename, target, { onSuccess }), { wrapper: layer() })
-    expect(result.current.allowed).toBe(true)
-    await act(() => result.current.submit())
-    expect(seen).toEqual([target])
+    const { result } = renderHook(() => useActionDialog(rename, { on: row!, onSuccess }), { wrapper: layer() })
+    expect(result.current.decision).toEqual(allowed)
+    await act(() => result.current.run())
+    expect(seen).toEqual([row])
     expect(onSuccess).toHaveBeenCalledWith("ok", "Renamed.")
   })
 
   test("useWorkflow lists the steps the row may take", () => {
     const { customers, customerService } = backoffice()
     const [row] = customerService.rows()
-    const workflow = defineWorkflow({ resource: customers, field: "status", states: defineValues(CustomerStatus) })
+    const workflow = defineWorkflow({ resource: customers, field: "status", states: customerStatus })
     const { result } = renderHook(() => useWorkflow(workflow, row), { wrapper: layer() })
     expect(result.current.steps.length).toBeGreaterThan(0)
   })
 
-  test("useCapability takes { target } and answers allowed", () => {
-    const asked: unknown[] = []
-    const session = createSession({
-      user: "ana",
-      can: (_operation, target) => {
-        asked.push(target)
-        return true
-      },
-    })
-    const issue = defineCapability<void>({ id: "invoices.issue", can: () => true, reason: "No.", requires: "x" })
-    const { result } = renderHook(() => useCapability(issue, undefined, { target: { resource: "invoices" } }), {
-      wrapper: layer(memoryRouter(), session),
-    })
-    expect(result.current.allowed).toBe(true)
-    expect(asked).toEqual([{ resource: "invoices" }])
+  test("useWorkflow's run resolves a refusal as useAction's run does, never rejecting", async () => {
+    const { customers, customerService } = backoffice()
+    const [row] = customerService.rows()
+    const workflow = defineWorkflow({ resource: customers, field: "status", states: customerStatus })
+    const { result } = renderHook(() => useWorkflow(workflow, row), { wrapper: layer() })
+    const state = result.current.state!
+    await expect(result.current.run(state)).resolves.toMatchObject({ ok: false, reason: "denied" })
+    expectTypeOf(result.current.steps[0]!.id).toEqualTypeOf<CustomerStatus>()
+    expectTypeOf(result.current.steps[0]!.to).toEqualTypeOf<CustomerStatus>()
+    // @ts-expect-error a transition the workflow doesn't have
+    expect(() => result.current.run("nowhere")).toBeTypeOf("function")
+  })
+
+  test("usePermission answers whether the signed-in person holds a permission", () => {
+    const { result } = renderHook(
+      () => ({ issue: usePermission("invoices.issue"), void: usePermission("invoices.void") }),
+      { wrapper: layer(memoryRouter(), { name: "Ana", permissions: ["invoices.issue"] }) },
+    )
+    expect(result.current).toEqual({ issue: true, void: false })
   })
 
   test("useUrlState takes a defineUrlState", () => {

@@ -20,11 +20,10 @@ import {
   quickstart,
   screen,
   statesFixtures,
-  validateOk,
-  validateProblems,
 } from "./mockups/snippets"
 import { ResultsTable, Screenshots } from "./mockups/benchmark"
 import { Install } from "./mockups/install"
+import { ValidateChecks } from "./mockups/validate-checks"
 
 export default function Mockups() {
   return (
@@ -37,8 +36,9 @@ export default function Mockups() {
 
       <H2 id="quickstart">Quickstart</H2>
       <P>
-        From an empty folder to a validated <Code>out.html</Code>: four commands and one file. You need Node 22.12 or
-        newer. This one uses Eskais UI; any shadcn project works the same.
+        From an empty folder to a validated <Code>out.html</Code>: the commands below, one line in{" "}
+        <Code>src/index.css</Code> and one file. You need Node 22.12 or newer. This one uses Eskais UI; any shadcn
+        project works the same.
       </P>
       <Pre code={quickstart} language="bash" />
       <Ol>
@@ -59,7 +59,9 @@ export default function Mockups() {
       <Pre code={helloScreen} title=".mockups/hello/screen.tsx" />
       <P>
         <Code>validate</Code> builds the page and prints where it wrote it; open that file in a browser. In an existing
-        project with a <Code>components.json</Code>, skip straight to the last step.
+        project with a <Code>components.json</Code>, install the CLI (
+        <Code>npm install -D -E @eskais/mockup@&lt;version&gt;</Code>, see <A to="/docs/mockups#install">Install</A>),
+        then write the screen and validate.
       </P>
       <Pre code={helloOutput} language="plaintext" />
 
@@ -159,11 +161,11 @@ export default function Mockups() {
         rows={[
           [
             <Code key="c">inspect</Code>,
-            "Prints the project, its stylesheet, Tailwind and React versions, themes, providers in the app entry, whether a .mockups/wrapper.tsx exists, and the value exports of every file in the ui, components, lib and hooks aliases.",
+            "Prints the project, its stylesheet, Tailwind and React versions, themes, providers in the app entry, whether a .mockups/wrapper.tsx exists, and the value exports of every file in the ui, components, lib and hooks aliases. The list grows with the project, with no limit.",
           ],
           [
             <Code key="c">inspect Names…</Code>,
-            "Prints each component's import line, its *Props type and its cva variants, about 200 tokens each: a cheaper read than the source.",
+            "Prints each component's import line, its *Props type and its cva variants: a cheaper read than the source. The size follows the component: about 80 tokens for Button, 230 for Badge and 1,000 for Dialog with its parts.",
           ],
           [
             <Code key="c">inspect --registry</Code>,
@@ -185,7 +187,15 @@ export default function Mockups() {
             <Code key="c">gallery [dir]</Code>,
             "Writes dir/gallery.html (.mockups by default) with every out-*.png screenshot, grouped by screen, state and theme and linked to its page, then lists them and prints the total. Exits 1 when there are none.",
           ],
-          [<Code key="c">clean [name]</Code>, "Removes one mockup, or the whole .mockups folder without a name."],
+          [
+            <Code key="c">classes [paths…]</Code>,
+            "Compiles every class in the sources (class attributes, cn() and cva() arguments, variables named for classes) with the project's Tailwind and stylesheet, and lists each one that generates no CSS with its file:line. Exits 1 when there is one.",
+          ],
+          [
+            <Code key="c">clean [name]</Code>,
+            "Removes one mockup, or the whole .mockups folder without a name. A name that would reach outside .mockups is refused.",
+          ],
+          [<Code key="c">--help, --version</Code>, "Prints the usage, or the version."],
         ]}
       />
       <DocTable
@@ -194,7 +204,22 @@ export default function Mockups() {
         rows={[
           [<Code key="f">--registry</Code>, "inspect", "Lists the registry items the project hasn't installed."],
           [<Code key="f">--sdk</Code>, "inspect", "Lists the installed UI SDK subpaths, or details the named ones."],
-          [<Code key="f">--json</Code>, "inspect, gallery", "Prints JSON instead of text."],
+          [
+            <Code key="f">--json</Code>,
+            "inspect, validate, gallery, classes",
+            "Prints JSON instead of text; validate gives each problem its severity.",
+          ],
+          [
+            <Code key="f">--strict</Code>,
+            "build, validate",
+            "Makes every warning a problem (exit 1) and a misused flag a usage error (exit 2). A future minor release makes it the default.",
+          ],
+          [
+            <Code key="f">--no-agent</Code>,
+            "validate",
+            "Skips the agent check, which opens each page in a headless browser.",
+          ],
+          [<Code key="f">--allow class,…</Code>, "classes", "Classes to accept although they generate no CSS."],
           [
             <Code key="f">--gallery</Code>,
             "build, validate",
@@ -226,7 +251,18 @@ export default function Mockups() {
       <P>
         Exit codes: <Code>0</Code> fine, <Code>1</Code> problems to fix, <Code>2</Code> an environment or usage error,
         such as no <Code>components.json</Code>, an unknown flag, an import that doesn't resolve, an unreachable
-        registry, or a fetched item whose npm packages the project doesn't declare.
+        registry, or a fetched item whose npm packages the project doesn't declare. A flag the command doesn't read (
+        <Code>--json</Code> on <Code>build</Code>), a value given to a switch (<Code>--json=yes</Code>) or a second
+        mockup name is a warning on stderr that names the commands taking it, and leaves the exit code as it is;{" "}
+        <Code>--strict</Code> makes these exit <Code>2</Code>, and a future minor release makes it the default. An
+        unexpected error is one line and exit <Code>1</Code>; <Code>--debug</Code> or <Code>DEBUG=eskais-mockup</Code>{" "}
+        prints its stack.
+      </P>
+      <P>
+        Environment: <Code>ESKAIS_MOCKUP_BROWSER</Code> (or <Code>CHROME_PATH</Code>) names the Chrome, Chromium or Edge
+        the agent check opens; without it the CLI looks where each installs, then on the <Code>PATH</Code>.{" "}
+        <Code>REGISTRY_URL</Code> replaces shadcn/ui's registry for a project whose <Code>components.json</Code> has
+        none.
       </P>
 
       <H2 id="files">The files</H2>
@@ -254,59 +290,7 @@ export default function Mockups() {
       <Pre code={screen} title=".mockups/team/screen.tsx" />
       <Pre code={statesFixtures} title=".mockups/team/fixtures.ts (states)" />
 
-      <H2 id="validate">What validate checks</H2>
-      <Ol>
-        <li>
-          <strong>The page is one offline file:</strong> no external script, stylesheet, image, <Code>@import</Code> or{" "}
-          <Code>url()</Code> that isn't inlined, and no React development build.
-        </li>
-        <li>
-          <strong>No viewport height units</strong> (<Code>h-screen</Code>, <Code>100dvh</Code>) in the mockup's own
-          files (<Code>viewport-unit</Code>); an installed block such as <Code>Shell</Code> may size itself to the
-          viewport.
-        </li>
-        <li>
-          <strong>No network:</strong> <Code>fetch</Code>, <Code>XMLHttpRequest</Code>, <Code>WebSocket</Code> or{" "}
-          <Code>EventSource</Code> in the sources (<Code>no-network</Code>).
-        </li>
-        <li>
-          <strong>No bare controls:</strong> a <Code>&lt;button&gt;</Code>, <Code>&lt;input&gt;</Code>,{" "}
-          <Code>&lt;select&gt;</Code> or <Code>&lt;textarea&gt;</Code> instead of the project's own part (
-          <Code>bare-control</Code>).
-        </li>
-        <li>
-          <strong>The project's imports:</strong> an alias, a relative path, <Code>@registry/</Code> or a package the
-          project declares (<Code>import-specifier</Code>); UI SDK only from its public subpaths (
-          <Code>sdk-subpath</Code>).
-        </li>
-        <li>
-          <strong>Parts:</strong> theme tokens and the Tailwind scale in <Code>parts/</Code>, no raw colours or
-          arbitrary sizes (<Code>shadcn/no-raw-colors</Code>, <Code>shadcn/no-arbitrary-values</Code>), and a{" "}
-          <Code>{"// sdk-reason:"}</Code> line in a part that uses a UI SDK primitive (<Code>sdk-reason</Code>).
-        </li>
-        <li>
-          <strong>Types:</strong> the project's <Code>tsc</Code> (<Code>bun check</Code> from the registry) on the
-          mockup with the project's tsconfig, so a prop a component doesn't take fails (<Code>type</Code>). When the
-          root <Code>tsconfig.json</Code> only lists <Code>references</Code>, as Vite's template does, it uses the
-          referenced config that sets <Code>jsx</Code>.
-        </li>
-        <li>
-          <strong>A server render:</strong> the screen, inside the wrapper, renders without throwing (
-          <Code>render</Code>).
-        </li>
-      </Ol>
-      <P>
-        Each problem is one line, <Code>file:line:col rule message</Code>, so an agent can fix it without opening the
-        page. After the problems, five lines summarize what the screen needs: the items to install, the parts it
-        proposes, the UI SDK primitives it used, the gaps and how many screenshots sit beside its pages. Both runs below
-        are real, on the Team screen above in the quickstart's app:
-      </P>
-      <Pre code={validateOk} language="plaintext" title="A screen that passes" />
-      <Pre code={validateProblems} language="plaintext" title="A copy with four problems" />
-      <P>
-        Never read <Code>out.html</Code> itself: it is hundreds of kilobytes of inlined JavaScript and CSS. Open it in a
-        browser or the host's preview.
-      </P>
+      <ValidateChecks />
 
       <H2 id="present">Present every screen</H2>
       <P>

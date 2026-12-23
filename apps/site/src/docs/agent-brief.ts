@@ -5,6 +5,7 @@ import { blocks, fence, inlineCode, plain } from "../seo/markdown"
 import { componentOf, guideOf, loadDetails } from "./docs-modules"
 import type { ItemDetails } from "./item-details"
 import { itemBrief, markdownUrl } from "./item-markdown"
+import { shadcn } from "../release"
 
 const noDetails: ItemDetails = { dependencies: [], registryDependencies: [], modules: [] }
 
@@ -18,7 +19,7 @@ function guideBrief(route: string, slug: string) {
     covers.length > 0 &&
       blocks(
         `Registry items it documents: ${covers.map(inlineCode).join(", ")}. Add one with:`,
-        fence(`${shadcnRegistryAdd("npm")}\nnpx shadcn@latest add @eskais/<item>`, "bash"),
+        fence(`${shadcnRegistryAdd("npm")}\nnpx ${shadcn} add @eskais/<item>`, "bash"),
       ),
     `Full guide as Markdown: ${markdownUrl(route)}`,
   )

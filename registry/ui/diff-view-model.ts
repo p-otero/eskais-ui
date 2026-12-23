@@ -1,10 +1,15 @@
 import { pairLines } from "@/lib/diff-intraline"
 import { splitLines } from "@/lib/diff-lines"
-import type { DiffHunk, DiffLine, FileDiff } from "@/lib/diff-types"
+import { type DiffHunk, type DiffLine, DiffLineKind, DiffStatus, type FileDiff } from "@/lib/diff-types"
+import type { HeightMode } from "@/lib/height-mode"
 
-type DiffLayout = "unified" | "split"
+export const DiffLayout = {
+  unified: "unified",
+  split: "split",
+} as const
+export type DiffLayout = (typeof DiffLayout)[keyof typeof DiffLayout]
 
-type DiffNotice = "binary" | "too-large" | "unchanged"
+type DiffNotice = typeof DiffStatus.binary | typeof DiffStatus.tooLarge | "unchanged"
 
 /** A run of unchanged lines between hunks (or before the first, after the last) that isn't shown yet. */
 type DiffGap = {
@@ -33,12 +38,17 @@ type DiffViewFile = {
   group?: string
 }
 
+/** How tall the view is: `auto` grows with the diff (a page or `--diff-max-height` scrolls it), `fill` takes its parent's height. */
+export type DiffHeight = HeightMode
+
+export const DiffRowKind = { file: "file", notice: "notice", gap: "gap", line: "line", pair: "pair" } as const
+
 type DiffRow =
-  | { kind: "file"; file: number; key: string }
-  | { kind: "notice"; file: number; notice: DiffNotice; key: string }
-  | { kind: "gap"; file: number; gap: DiffGap; key: string }
-  | { kind: "line"; file: number; line: DiffLine; partner?: DiffLine; hunk: number; key: string }
-  | { kind: "pair"; file: number; left?: DiffLine; right?: DiffLine; hunk: number; key: string }
+  | { kind: typeof DiffRowKind.file; file: number; key: string }
+  | { kind: typeof DiffRowKind.notice; file: number; notice: DiffNotice; key: string }
+  | { kind: typeof DiffRowKind.gap; file: number; gap: DiffGap; key: string }
+  | { kind: typeof DiffRowKind.line; file: number; line: DiffLine; partner?: DiffLine; hunk: number; key: string }
+  | { kind: typeof DiffRowKind.pair; file: number; left?: DiffLine; right?: DiffLine; hunk: number; key: string }
 
 type FileRows = { rows: DiffRow[]; hunkRows: number[] }
 
@@ -149,7 +159,7 @@ function pushLines(
   hunk: number,
   layout: DiffLayout,
 ) {
-  if (layout === "unified") {
+  if (layout === DiffLayout.unified) {
     const partners = pairLines(lines)
     for (const line of lines) {
       const key = `${path}:${line.kind[0]!}${String(line.oldLine ?? 0)}:${String(line.newLine ?? 0)}`
@@ -160,15 +170,15 @@ function pushLines(
   let index = 0
   while (index < lines.length) {
     const line = lines[index]!
-    if (line.kind === "context") {
+    if (line.kind === DiffLineKind.context) {
       rows.push({ kind: "pair", file, left: line, right: line, hunk, key: `${path}:c${String(line.oldLine)}` })
       index++
       continue
     }
     const removed: DiffLine[] = []
     const added: DiffLine[] = []
-    while (index < lines.length && lines[index]!.kind === "removed") removed.push(lines[index++]!)
-    while (index < lines.length && lines[index]!.kind === "added") added.push(lines[index++]!)
+    while (index < lines.length && lines[index]!.kind === DiffLineKind.removed) removed.push(lines[index++]!)
+    while (index < lines.length && lines[index]!.kind === DiffLineKind.added) added.push(lines[index++]!)
     for (let k = 0; k < Math.max(removed.length, added.length); k++) {
       const left = removed[k]
       const right = added[k]
@@ -202,7 +212,7 @@ function buildFileRows(files: readonly DiffViewFile[], index: number, state: Bui
   file.diff.hunks.forEach((hunk, hunkIndex) => {
     const gap = file.gaps.find((candidate) => candidate.hunk === hunkIndex)
     if (gap) showGap(gap)
-    const first = hunk.lines.findIndex((line) => line.kind !== "context")
+    const first = hunk.lines.findIndex((line) => line.kind !== DiffLineKind.context)
     hunkRows.push(rows.length + Math.max(0, first))
     pushLines(rows, index, file.path, hunk.lines, hunkIndex, state.layout)
   })
@@ -276,10 +286,10 @@ function createDocumentBuilder() {
 function findableOf(files: readonly DiffViewFile[], row: DiffRow, collapsed: ReadonlySet<string>): string[] {
   const file = files[row.file]!
   switch (row.kind) {
-    case "file":
+    case DiffRowKind.file:
       if (!collapsed.has(file.path)) return [file.path]
       return [file.path, file.diff.hunks.flatMap((hunk) => hunk.lines.map((line) => line.text)).join("\n")]
-    case "gap":
+    case DiffRowKind.gap:
       return row.gap.expandable
         ? [
             gapLines(file, row.gap)
@@ -287,9 +297,9 @@ function findableOf(files: readonly DiffViewFile[], row: DiffRow, collapsed: Rea
               .join("\n"),
           ]
         : [""]
-    case "line":
+    case DiffRowKind.line:
       return [row.line.text]
-    case "pair":
+    case DiffRowKind.pair:
       return [row.left?.text ?? "", row.right?.text ?? ""]
     default:
       return [""]
@@ -297,4 +307,4 @@ function findableOf(files: readonly DiffViewFile[], row: DiffRow, collapsed: Rea
 }
 
 export { createDocumentBuilder, findableOf, gapLines, toViewFiles }
-export type { BuildState, DiffDocument, DiffGap, DiffLayout, DiffNotice, DiffRow, DiffViewFile }
+export type { BuildState, DiffDocument, DiffGap, DiffNotice, DiffRow, DiffViewFile }

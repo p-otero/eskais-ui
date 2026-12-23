@@ -1,12 +1,27 @@
 import type { GridCell, GridFocusReason } from "@ui-sdk/core"
 
-import type { DiffDocument, DiffLayout, DiffRow, DiffViewFile } from "@/components/ui/diff-view-model"
-import type { DiffLine } from "@/lib/diff-types"
+import {
+  DiffLayout,
+  DiffRowKind,
+  type DiffDocument,
+  type DiffRow,
+  type DiffViewFile,
+} from "@/components/ui/diff-view-model"
+import { type DiffLine, DiffLineKind } from "@/lib/diff-types"
+import { ChangeReason } from "@/lib/change-reason"
 
-type DiffSide = "old" | "new"
+export const DiffSide = {
+  old: "old",
+  new: "new",
+} as const
+export type DiffSide = (typeof DiffSide)[keyof typeof DiffSide]
 type DiffLineRef = { side: DiffSide; line: number }
 type DiffLineSelection = { path: string; start: DiffLineRef; end: DiffLineRef; lines: readonly DiffLine[] }
-type SelectReason = "item-press" | "list-navigation" | "escape-key" | "imperative"
+type SelectReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.listNavigation
+  | typeof ChangeReason.escapeKey
+  | typeof ChangeReason.imperative
 type SelectHandler = (selection: DiffLineSelection | null, reason: SelectReason, event?: Event) => boolean
 
 type SelectionSource = {
@@ -17,18 +32,21 @@ type SelectionSource = {
   setSelected: (keys: readonly string[]) => void
 }
 
-const lineRow = (row: DiffRow | undefined): row is Extract<DiffRow, { kind: "line" | "pair" }> =>
-  row?.kind === "line" || row?.kind === "pair"
+const lineRow = (
+  row: DiffRow | undefined,
+): row is Extract<DiffRow, { kind: typeof DiffRowKind.line | typeof DiffRowKind.pair }> =>
+  row?.kind === DiffRowKind.line || row?.kind === DiffRowKind.pair
 
 function lineAt(row: DiffRow, col: number): DiffLine | undefined {
-  if (row.kind === "line") return row.line
-  if (row.kind === "pair") return col === 0 ? row.left : row.right
+  if (row.kind === DiffRowKind.line) return row.line
+  if (row.kind === DiffRowKind.pair) return col === 0 ? row.left : row.right
   return undefined
 }
 
 function refOf(line: DiffLine, col: number, layout: DiffLayout): DiffLineRef {
-  const side: DiffSide = layout === "split" ? (col === 0 ? "old" : "new") : line.kind === "removed" ? "old" : "new"
-  return { side, line: (side === "old" ? line.oldLine : line.newLine) ?? line.oldLine ?? 0 }
+  const side: DiffSide =
+    layout === DiffLayout.split ? (col === 0 ? "old" : "new") : line.kind === DiffLineKind.removed ? "old" : "new"
+  return { side, line: (side === DiffSide.old ? line.oldLine : line.newLine) ?? line.oldLine ?? 0 }
 }
 
 function pressedLeftOfCode(event: Event | undefined) {
@@ -92,11 +110,12 @@ function createLineSelection(source: SelectionSource) {
       handler = next
     },
     moved: (cell: GridCell, from: GridCell | null, shift: boolean, reason: GridFocusReason, event?: Event) => {
-      if (shift) select(from, cell, true, reason === "item-press" ? "item-press" : "list-navigation", event)
-      else if (reason === "item-press" && pressedLeftOfCode(event)) select(cell, cell, false, "item-press", event)
+      if (shift) select(from, cell, true, reason === ChangeReason.itemPress ? "item-press" : "list-navigation", event)
+      else if (reason === ChangeReason.itemPress && pressedLeftOfCode(event))
+        select(cell, cell, false, "item-press", event)
     },
   }
 }
 
 export { createLineSelection, lineAt, lineRow }
-export type { DiffLineRef, DiffLineSelection, DiffSide, SelectHandler, SelectReason }
+export type { DiffLineRef, DiffLineSelection, SelectHandler, SelectReason }

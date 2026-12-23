@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "height-mode",
+  "title": "Height mode",
+  "description": "Height mode: fill the parent or grow with the content, as one constant for the diff view and master-detail.",
+  "files": [
+    {
+      "path": "registry/lib/height-mode.ts",
+      "content": "/** How tall a view is: `fill` takes its parent's height, `auto` grows with its content. */\nexport const HeightMode = {\n  fill: \"fill\",\n  auto: \"auto\",\n} as const\nexport type HeightMode = (typeof HeightMode)[keyof typeof HeightMode]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

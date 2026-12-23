@@ -10,7 +10,14 @@ import { isPlainClick, link, type LinkOptions } from "@/components/ui/link-primi
 import { useLinkIntent } from "@/components/ui/use-link-intent"
 import { cn } from "@/lib/utils"
 
-type LinkVariant = "inline" | "nav" | "muted" | "standalone" | "plain"
+export const LinkVariant = {
+  inline: "inline",
+  nav: "nav",
+  muted: "muted",
+  standalone: "standalone",
+  plain: "plain",
+} as const
+export type LinkVariant = (typeof LinkVariant)[keyof typeof LinkVariant]
 
 const focusRing =
   "rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
@@ -139,4 +146,4 @@ function Link({ onFollow, ...props }: LinkProps) {
 }
 
 export { Link, linkVariants }
-export type { LinkProps, LinkVariant }
+export type { LinkProps }

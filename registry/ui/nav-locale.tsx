@@ -1,6 +1,7 @@
 "use client"
 
-import { dataLabelsOf } from "@eskais/app-sdk"
+import { actionLabelsOf, languageLabelsOf } from "@eskais/app-sdk"
+import { DecisionKind } from "@eskais/app-sdk"
 import { useLocales } from "@eskais/app-sdk/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo } from "react"
@@ -37,14 +38,13 @@ type NavLocaleProps = {
 }
 
 /**
- * The app's languages in a select, each named in itself, under a `LocaleProvider` or a `DataLayer` given the app's
- * `defineLocales(…)`. Choosing one switches the whole app without a reload and keeps the choice as `defineLocales`
- * says. Agents use its group: `set("es")` (a code or a name) fails with why for a language the app doesn't ship.
+ * The app's languages in a select, each named in itself, under a `LocaleProvider` given `app.locales` or a `DataLayer`
+ * given an app with `locales`. Choosing one switches the whole app without a reload and keeps the choice as the app's
+ * `localeChoice` says. Agents use its group: `set("es")` (a code or a name) fails with why for a language the app doesn't ship.
  */
 function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
   const { current, available, set } = useLocales()
-  const labels = useMemo(() => dataLabelsOf(current), [current])
-  const words = labels.language
+  const words = languageLabelsOf(current)
   const name = label ?? words.label
   const languages = useMemo(
     () => available.map((locale) => ({ value: locale.code, label: nameInItself(locale.code) })),
@@ -53,7 +53,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
   const find = (language: unknown) => languages.find((entry) => entry.value === language || entry.label === language)
 
   const handle: NavLocaleHandle = {
-    refusal: labels.refusal,
+    refusal: actionLabelsOf(current).refusal,
     languages: () => languages,
     refuse(language) {
       if (typeof language !== "string") return "give it a language's code"
@@ -71,7 +71,7 @@ function NavLocale({ label, size = "sm", className }: NavLocaleProps) {
         items={languages}
         value={current.code}
         onValueChange={(value, details) => {
-          if (value === null || set(value) !== true) details.cancel()
+          if (value === null || set(value).kind !== DecisionKind.allowed) details.cancel()
         }}
       >
         <SelectTrigger aria-label={name} size={size} lang={current.code}>

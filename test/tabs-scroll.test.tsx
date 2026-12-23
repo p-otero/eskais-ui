@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 import { readEdges, revealTab } from "@/components/ui/tabs-scroll"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const views = ["Overview", "Deployments", "Logs", "Analytics", "Agents", "Usage", "Domains", "Secrets"]
@@ -113,9 +114,7 @@ test("scrollable={false} keeps a plain list", () => {
 test("an agent sees only the tablist and selects a tab by name", async () => {
   render(<Views />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

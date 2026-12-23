@@ -23,6 +23,9 @@ import { Sidebar, SidebarGroup, SidebarItem } from "@/components/ui/sidebar"
 
 import { Section } from "../section"
 import { DayScheduleDemo } from "./day-schedule-demo"
+import { EventCalendarDemo } from "./event-calendar-demo"
+import { NodeCanvasDemo } from "./node-canvas-demo"
+import { RecurrenceDemo } from "./recurrence-demo"
 import { ScheduleGanttDemo } from "./schedule-gantt-demo"
 
 type Deployment = { id: string; project: string; region: string; minutes: number | null }
@@ -171,6 +174,27 @@ function DataSection() {
         description="Several days by person: bars drag to move (to another row too) and from an edge to resize, Alt and Shift with the arrows do it from the keyboard, Day and Week zoom, a line on today and rows that render only in view."
       >
         <ScheduleGanttDemo />
+      </Section>
+
+      <Section
+        title="Event calendar"
+        description="Month, week, day and list: events drag to another time and stretch at their edges, a drag over empty time adds one, crowded hours keep their names readable, and Ctrl+Z undoes."
+      >
+        <EventCalendarDemo />
+      </Section>
+
+      <Section
+        title="Node canvas"
+        description="Nodes and edges as plain data: drag on a grid, connect from a port, select with a rectangle, pan and zoom, undo, and walk the graph with the keyboard. Only what's in view renders."
+      >
+        <NodeCanvasDemo />
+      </Section>
+
+      <Section
+        title="Recurrence"
+        description="A repeat rule the way people say it, stored as RFC 5545 lines: presets, a rule of its own, an end, skipped dates and the next ones. The calendar expands each series for the days on screen, and moving or deleting one date asks whether it is this event, this and following, or all."
+      >
+        <RecurrenceDemo />
       </Section>
 
       <Section

@@ -2,7 +2,8 @@
 
 import { describe, expect, test } from "vitest"
 
-import { createAppTest } from "../packages/app-sdk/src/react/index.ts"
+import { defineApp } from "../packages/app-sdk/src/index.ts"
+import { createAppTest } from "../packages/app-sdk/src/testing/index.ts"
 import {
   createMarginSimulator,
   MarginPreset,
@@ -12,7 +13,7 @@ import {
 describe("custom Eskais UI screen controller (MarginSimulator) in pure Node", () => {
   test("verifies presets, clamping, approval thresholds and 60 price/discount/rush permutations at <0.1 ms/state", async () => {
     expect(typeof document).toBe("undefined")
-    const app = createAppTest()
+    const app = createAppTest(defineApp())
     try {
       const sim = app.use(createMarginSimulator())
 

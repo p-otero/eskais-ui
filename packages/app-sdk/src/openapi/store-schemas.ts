@@ -1,7 +1,5 @@
-import { ApprovalDecision } from "../approval/approval.ts"
-import { ApprovalStatus, RefusalCause } from "../approval/approval-refusal.ts"
 import { AuditOutcome } from "../audit/audit.ts"
-import { ErrorReason, JsonFormat, JsonType, RefusalKind, ResourceAction, SortDirection } from "../core/constants.ts"
+import { ErrorReason, JsonFormat, JsonType, SortDirection } from "../core/constants.ts"
 import { valuesOf } from "../core/guards.ts"
 import { RevisionKind } from "../history/history.ts"
 import { Aggregate, TimeBucket } from "../metric/aggregate.ts"
@@ -9,6 +7,7 @@ import { ActorKind } from "../session/actor.ts"
 import { ThreadAuthorRole, ThreadMessageKind } from "../thread/thread.ts"
 import { ViewAudience } from "../view/view-sharing.ts"
 import { listOf, ref, text } from "./builder.ts"
+import { pageShapesText, rowKeys, totalPaths } from "../services/page-shapes.ts"
 import type { JsonSchema } from "./json-schema.ts"
 
 export const integer: JsonSchema = { type: JsonType.integer }
@@ -61,74 +60,25 @@ export const sharedSchemas = {
   ),
   Actor: object({ kind: oneOf(valuesOf(ActorKind)), id: text, name: text }, ["kind", "id"]),
   Change: object({ path: text, before: anything, after: anything }, ["path"], "One field, by its dotted path."),
-  Preview: object(
-    {
-      summary: text,
-      records: listOf(
-        object(
-          {
-            id: text,
-            title: text,
-            resource: text,
-            kind: oneOf(valuesOf(RevisionKind)),
-            changes: listOf(ref("Change")),
-          },
-          ["id"],
-        ),
-      ),
-    },
-    [],
-    "What an action would change, with nothing changed.",
+  Pending: object(
+    { reason: { type: JsonType.string, description: "Why it waits, worded for the person: shown as it is." } },
+    ["reason"],
+    "Accepted, and not done yet: it waits for someone or something, and changed nothing so far.",
   ),
-  AwaitingApproval: object(
+  Me: object(
     {
-      action: text,
-      code: oneOf(valuesOf(RefusalKind)),
-      reason: text,
-      message: text,
-      text,
-      because: oneOf(valuesOf(RefusalCause)),
-      approval: object({ id: text, status: oneOf(valuesOf(ApprovalStatus)), expiresAt: instant }, [
-        "id",
-        "status",
-        "expiresAt",
-      ]),
+      permissions: {
+        ...listOf(text),
+        description: "The names of what the person may do. A name the app doesn't know is ignored.",
+      },
     },
-    ["action", "code", "because", "approval"],
-    "A call that didn't run: it waits for a person, runs since one approved it, or a person rejected it.",
+    ["permissions"],
+    "The signed-in person: the app's `me` reads it, and `has` answers from `permissions`.",
   ),
-  Approval: object(
-    {
-      id: text,
-      key: { type: JsonType.string, description: "The same for the same call by the same actors." },
-      action: text,
-      label: text,
-      resource: text,
-      operation: oneOf(valuesOf(ResourceAction)),
-      ids: listOf(text),
-      target: object({ kind: text }, ["kind"]),
-      input: anything,
-      preview: ref("Preview"),
-      reason: text,
-      requestedBy: listOf(ref("Actor")),
-      tenant: text,
-      status: oneOf(valuesOf(ApprovalStatus)),
-      requestedAt: instant,
-      expiresAt: instant,
-      decidedBy: listOf(ref("Actor")),
-      decidedAt: instant,
-      note: text,
-      outcome: object({ ok: flag, result: anything, message: text }, ["ok"]),
-    },
-    ["id", "action", "label", "ids", "requestedBy", "status", "requestedAt", "expiresAt"],
-  ),
-  ApprovalDecision: object(
-    {
-      decision: oneOf(valuesOf(ApprovalDecision)),
-      key: { type: JsonType.string, description: "The approval's `key` as the person read it; refuse another." },
-      note: text,
-    },
-    ["decision", "key"],
+  Capability: object(
+    { allowed: flag, reason: { type: JsonType.string, description: "Why not, worded for the person." } },
+    ["allowed"],
+    "Whether the person may run one action on this row, as a row's `can` holds it by the action's key.",
   ),
   AuditEntry: object(
     {
@@ -143,7 +93,6 @@ export const sharedSchemas = {
       input: anything,
       outcome: oneOf(valuesOf(AuditOutcome)),
       detail: text,
-      approval: text,
     },
     ["id", "at", "actors", "operation", "outcome"],
   ),
@@ -268,17 +217,39 @@ export const sharedSchemas = {
 
 export type SharedSchema = keyof typeof sharedSchemas
 
-/** A page of `items`, or the bare list; with a `summary`, which a bare list can't hold, only the page. */
-export function pageOf(items: JsonSchema, list = "items", summary?: JsonSchema): JsonSchema {
-  const page = object(
-    {
-      [list]: listOf(items),
-      total: integer,
-      hasMore: flag,
-      nextCursor: { type: [JsonType.string, JsonType.null] },
-      ...(summary ? { summary } : {}),
-    },
-    summary ? [list, "summary"] : [list],
-  )
-  return summary ? page : { oneOf: [page, listOf(items)] }
+// Spec: `meta` holds whatever else the backend likes, so only its total has a type.
+const schemaAt = ([key, ...deeper]: readonly string[]): JsonSchema =>
+  key === undefined ? integer : { properties: { [key]: schemaAt(deeper) } }
+
+const requiredAt = ([key, ...deeper]: readonly string[]): JsonSchema =>
+  key === undefined ? integer : { type: JsonType.object, properties: { [key]: requiredAt(deeper) }, required: [key] }
+
+/** A page with its `summary`, under that name or beside the page's own members, as `read` finds it. */
+export const withSummary = (page: JsonSchema, summary: JsonSchema): JsonSchema => ({
+  allOf: [page, { anyOf: [object({ summary }, ["summary"]), summary] }],
+})
+
+/**
+ * A page in any shape the default `read` takes, from the same list: the bare array, or its rows under one of `rowKeys`
+ * or `lists`. A bare array holds no `summary`.
+ */
+export function pageOf(
+  items: JsonSchema,
+  { lists = [], summary }: { lists?: readonly string[]; summary?: JsonSchema | undefined } = {},
+): JsonSchema {
+  const keys = [...rowKeys, ...lists]
+  const said = {
+    ...Object.fromEntries(totalPaths.map(([key, ...deeper]) => [key, schemaAt(deeper)])),
+    hasMore: flag,
+    nextCursor: { type: [JsonType.string, JsonType.null] },
+  }
+  const pages = keys.map((key) => object({ [key]: listOf(items), ...said }, [key]))
+  const description = pageShapesText(keys)
+  if (summary === undefined) return { description, anyOf: [...pages, listOf(items)] }
+  return withSummary({ description, anyOf: pages }, summary)
+}
+
+/** How many there are: the number, or an object with it in `count` or where a page has its total. */
+export const countSchema: JsonSchema = {
+  anyOf: [integer, object({ count: integer }, ["count"]), ...totalPaths.map((path) => requiredAt(path))],
 }

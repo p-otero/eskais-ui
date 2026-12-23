@@ -1,7 +1,18 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
-import { ColumnKind, defineResource, embeds, FieldKind, memoryService } from "../../src/index.ts"
+import {
+  ColumnKind,
+  data,
+  dateField,
+  defineResource,
+  linesField,
+  memoryService,
+  moneyField,
+  MoneyUnits,
+  numberField,
+  textField,
+} from "../../src/index.ts"
 
 const line = z.object({
   sku: z.string().meta({ title: "SKU" }),
@@ -12,13 +23,24 @@ const line = z.object({
 const order = z.object({ id: z.number(), lines: z.array(line) })
 
 describe("embeddedColumns", () => {
-  test("an embedded list's fields take a table's column kinds, from the form's fields or the schema", () => {
-    const orders = defineResource<z.infer<typeof order>>()({
-      key: "embedded-columns-orders",
-      schema: order,
+  test("a list's own fields are its table's columns, each of its kind", () => {
+    const orders = defineResource("embedded-columns-orders", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(order, { rows: [] }),
-      relations: { lines: embeds(z.array(line)) },
-      fields: [{ key: "lines", fields: [{ key: "price", as: FieldKind.currency }] }],
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+        lines: linesField(
+          {
+            sku: textField({ label: "SKU" }),
+            price: moneyField({ required: true, units: MoneyUnits.major, currency: "EUR" }),
+            quantity: numberField({ required: true }),
+            due: dateField(),
+          },
+          { required: true, column: false },
+        ),
+      },
     })
     expect(orders.embeddedColumns("lines").map(({ key, label, kind }) => ({ key, label, kind }))).toEqual([
       { key: "sku", label: "SKU", kind: ColumnKind.text },
@@ -29,15 +51,23 @@ describe("embeddedColumns", () => {
     expect(orders.embeddedColumns("missing")).toEqual([])
   })
 
-  test("the relation's `columns` pick and order them, with a currency of their own", () => {
-    const orders = defineResource<z.infer<typeof order>>()({
-      key: "embedded-columns-declared",
-      schema: order,
+  test("a field left out of the table stays out, and an amount keeps its own currency", () => {
+    const orders = defineResource("embedded-columns-declared", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(order, { rows: [] }),
-      relations: {
-        lines: embeds(z.array(line), {
-          columns: [{ key: "price", label: "Price", as: ColumnKind.currency, currency: "USD" }, { key: "sku" }],
-        }),
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+        lines: linesField(
+          {
+            price: moneyField({ label: "Price", required: true, units: MoneyUnits.major, currency: "USD" }),
+            quantity: numberField({ required: true, column: false }),
+            due: textField({ column: false }),
+            sku: textField({ label: "SKU" }),
+          },
+          { required: true, column: false },
+        ),
       },
     })
     expect(orders.embeddedColumns("lines")).toMatchObject([

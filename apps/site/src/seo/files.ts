@@ -2,8 +2,13 @@ import { indexableRoutes } from "../routes"
 import { absoluteUrl, siteName, siteOrigin, tagline, themeColors } from "../site"
 import { escapeHtml } from "./html"
 
-function sitemapXml() {
-  const urls = indexableRoutes.map((route) => `  <url><loc>${escapeHtml(absoluteUrl(route.path))}</loc></url>`)
+/** The sitemap, with the date each page last changed where `lastModified` (by route) knows it. */
+function sitemapXml(lastModified: Record<string, string> = {}) {
+  const urls = indexableRoutes.map(({ path }) => {
+    const date = lastModified[path]
+    const lastmod = date === undefined ? "" : `<lastmod>${date}</lastmod>`
+    return `  <url><loc>${escapeHtml(absoluteUrl(path))}</loc>${lastmod}</url>`
+  })
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -40,8 +45,8 @@ function webManifest() {
 }
 
 /** Files beside the pages, by the name they're served under. */
-const siteFiles = (): Record<string, string> => ({
-  "sitemap.xml": sitemapXml(),
+const siteFiles = (lastModified: Record<string, string> = {}): Record<string, string> => ({
+  "sitemap.xml": sitemapXml(lastModified),
   "robots.txt": robotsTxt(),
   "site.webmanifest": `${JSON.stringify(webManifest(), null, 2)}\n`,
 })

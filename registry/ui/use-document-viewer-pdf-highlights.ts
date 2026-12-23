@@ -3,12 +3,13 @@ import { useCallback, useEffect, useEffectEvent, useState } from "react"
 
 import { paintMatches, rangeOver } from "@/components/ui/document-viewer-highlights"
 import { textOf, type PdfFile, type PdfMatch } from "@/components/ui/use-document-viewer-pdf"
+import { DocumentJump } from "@/components/ui/document-viewer-primitive"
 
 type HighlightOptions = {
   file: PdfFile
   matches: readonly PdfMatch[]
   match: number
-  jump: { count: number; to: "page" | "match"; page: number }
+  jump: { count: number; to: typeof DocumentJump.page | typeof DocumentJump.match; page: number }
   scroller: HTMLElement | null
   scrollToPage: (page: number) => void
 }
@@ -51,7 +52,7 @@ function usePdfHighlights({ file, matches, match, jump, scroller, scrollToPage }
   }, [])
 
   const current = matches[match]
-  const pending = jump.to === "match" && jump.count > shown ? jump.count : undefined
+  const pending = jump.to === DocumentJump.match && jump.count > shown ? jump.count : undefined
   useEffect(() => {
     if (matches.length === 0) {
       paintMatches(owner, [], [])
@@ -85,7 +86,7 @@ function usePdfHighlights({ file, matches, match, jump, scroller, scrollToPage }
   )
 
   const show = useEffectEvent(() => {
-    if (jump.to === "page") {
+    if (jump.to === DocumentJump.page) {
       scrollToPage(jump.page)
       return
     }

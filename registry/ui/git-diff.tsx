@@ -6,7 +6,7 @@ import { useCallback, useMemo, useState } from "react"
 import { diffLabels } from "@/components/ui/diff-labels"
 import { DiffStat } from "@/components/ui/diff-stat"
 import { DiffView, type DiffViewProps } from "@/components/ui/diff-view"
-import { toViewFiles, type DiffLayout } from "@/components/ui/diff-view-model"
+import { type DiffLayout, toViewFiles } from "@/components/ui/diff-view-model"
 import { createDiffViewController, type DiffViewController } from "@/components/ui/diff-view-primitive"
 import { GitDiffTree } from "@/components/ui/git-diff-tree"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
@@ -15,6 +15,7 @@ import { parsePatch } from "@/lib/diff-patch"
 import type { FileDiff } from "@/lib/diff-types"
 import { useOpenCurrentFile } from "@/components/ui/use-git-diff"
 import { cn } from "@/lib/utils"
+import { HeightMode } from "@/lib/height-mode"
 
 type GitDiffProps = Omit<DiffViewProps, "files" | "headers"> & {
   /** A unified diff as git prints it (`git diff`, `git show`, a `.patch`), with any number of files. */
@@ -129,7 +130,7 @@ function GitDiff({
     <div
       data-slot="git-diff"
       data-height={height}
-      className={cn("flex flex-col gap-items", height === "auto" ? "shrink-0" : "min-h-0", className)}
+      className={cn("flex flex-col gap-items", height === HeightMode.auto ? "shrink-0" : "min-h-0", className)}
     >
       {toolbar ? (
         <div data-slot="git-diff-toolbar" className="flex flex-wrap items-center gap-items">
@@ -186,7 +187,7 @@ function GitDiff({
             className={cn(
               treeWidth,
               "shrink-0 narrow:hidden",
-              height === "auto" && cn("sticky top-0 self-start", treeCap),
+              height === HeightMode.auto && cn("sticky top-0 self-start", treeCap),
             )}
           />
         ) : null}

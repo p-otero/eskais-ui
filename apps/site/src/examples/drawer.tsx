@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react"
+
 import {
   Drawer,
   DrawerBackdrop,
@@ -11,13 +13,16 @@ import {
   DrawerTrigger,
 } from "@/components/ui/drawer"
 
-function TaskDrawer({ side, label }: { side: "right" | "bottom"; label: string }) {
+type DrawerSide = NonNullable<ComponentProps<typeof Drawer>["side"]>
+const BOTTOM = "bottom" satisfies DrawerSide
+
+function TaskDrawer({ side, label }: { side: DrawerSide; label: string }) {
   return (
     <Drawer side={side}>
       <DrawerTrigger>{label}</DrawerTrigger>
       <DrawerBackdrop />
       <DrawerContent>
-        {side === "bottom" && <DrawerHandle />}
+        {side === BOTTOM && <DrawerHandle />}
         <DrawerHeader>
           <DrawerTitle>Index the docs</DrawerTitle>
           <DrawerDescription>Queued by the planner, attempt 2 of 3.</DrawerDescription>

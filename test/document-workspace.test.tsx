@@ -11,10 +11,11 @@ import {
   useDocumentWorkspace,
   type DocumentEditor,
   type DocumentSaveState,
-  type DocumentWorkspaceMode,
+  DocumentWorkspaceMode,
   type DocumentWorkspaceProps,
 } from "@/components/ui/document-workspace"
 import { extractHeadings, MarkdownView } from "@/components/ui/markdown-view"
+import { isOnPage } from "./agent-snapshot"
 
 beforeAll(() => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList
@@ -67,7 +68,11 @@ function Harness({ editor, onOpen = ignore, ...props }: HarnessProps) {
         />
       }
       document={
-        mode === "edit" ? <textarea aria-label="Note" defaultValue={markdown} /> : <MarkdownView markdown={markdown} />
+        mode === DocumentWorkspaceMode.edit ? (
+          <textarea aria-label="Note" defaultValue={markdown} />
+        ) : (
+          <MarkdownView markdown={markdown} />
+        )
       }
       editorRef={editor}
       headings={headings}
@@ -287,9 +292,7 @@ test("agents switch the mode, open the explorer and the aside, and run quick ope
   render(<Harness onOpen={onOpen} />)
   await settle()
   const agent = createAgent({ allow: () => true })
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = entries.map((entry) => entry.label)
   expect(labels).toEqual(expect.arrayContaining(["Mode", "Files", "Details", "Quick open"]))

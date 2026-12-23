@@ -63,8 +63,11 @@ export declare function defineConfig(config: UserConfig): UserConfig
   return undefined
 }
 `,
-  "stubs/playwright-test.ts": `import type { Page } from "playwright"
-export declare function test(name: string, body: (fixtures: { page: Page }) => Promise<void>): void
+  "stubs/playwright-test.ts": `import type { Browser, Page } from "playwright"
+export declare function test(
+  name: string,
+  body: (fixtures: { page: Page; browser: Browser; baseURL: string | undefined }) => Promise<void>,
+): void
 export declare function expect(locator: unknown): { toBeVisible(): Promise<void> }
 `,
   "stubs/better-auth-react.ts": `type AuthUser = { id: string; name: string; email: string; role?: string | null }
@@ -116,6 +119,7 @@ function compile(samples: Sample[]) {
         paths: {
           ...paths,
           "@/admin/*": ["./admin/*"],
+          "@/api/*": ["./api/*"],
           "@/app/*": ["./app/*"],
           "better-auth/react": ["./stubs/better-auth-react.ts"],
           "better-auth/plugins/access": ["./stubs/better-auth-plugins-access.ts"],

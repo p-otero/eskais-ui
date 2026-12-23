@@ -1,8 +1,10 @@
+import { packageKeys } from "./app-locale.ts"
+
 /**
  * The shipped catalog's words for common actions and answers, by meaning: `msg(std.save)`, `t(std.cancel)`. Every
  * shipped locale has them, so an app reuses these keys instead of adding its own "Save" or "Cancel".
  */
-export const std = Object.freeze({
+export const std = packageKeys({
   save: "save",
   cancel: "cancel",
   edit: "edit",
@@ -39,7 +41,7 @@ export type StdKey = (typeof std)[keyof typeof std]
  * filter take `resources.<key>.fields.<field>`, then its schema's title, then this, so a resource sets only the
  * fields whose word differs.
  */
-export const stdField = Object.freeze({
+export const stdField = packageKeys({
   name: "fields.name",
   title: "fields.title",
   description: "fields.description",
@@ -69,7 +71,7 @@ export const stdField = Object.freeze({
 export type StdFieldKey = (typeof stdField)[keyof typeof stdField]
 
 /** A state whose word differs from the action's in some language: "Open" is `std.open` (Abrir) or this (Abierto). */
-export const stdState = Object.freeze({
+export const stdState = packageKeys({
   open: "states.open",
   closed: "states.closed",
 })

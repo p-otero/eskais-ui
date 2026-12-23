@@ -3,20 +3,21 @@ import { renderHook } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, expectTypeOf, test } from "vitest"
 
-import { backendSession, createBackendClient, createSession, type Session } from "../../src/index.ts"
-import { DataLayer, useSession } from "../../src/react/index.ts"
+import { backendSession, createBackendClient } from "../../src/entry/auth.ts"
+import { defineApp, type Session } from "../../src/index.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useSession } from "../../src/react/data-layer.tsx"
 
 type User = { id: string; name: string }
 
 const user: User = { id: "u1", name: "Ana" }
-const session = createSession<User>({ user })
 const account = backendSession<User>({
   backend: createBackendClient({ fetch: () => Promise.resolve(Response.json({ user })) }),
 })
 
 function wrapper({ children }: { children: ReactNode }) {
   return (
-    <DataLayer client={new QueryClient()} session={session}>
+    <DataLayer client={new QueryClient()} app={defineApp()} user={user}>
       {children}
     </DataLayer>
   )
@@ -32,7 +33,7 @@ describe("useSession", () => {
     expectTypeOf(result.current.byType).toEqualTypeOf<Session<User> | undefined>()
     expectTypeOf(result.current.untyped).toEqualTypeOf<Session | undefined>()
     expect(result.current.byAccount?.user?.name).toBe("Ana")
-    expect(result.current.byType).toBe(session)
-    expect(result.current.untyped).toBe(session)
+    expect(result.current.byType?.user).toBe(user)
+    expect(result.current.untyped).toBe(result.current.byType)
   })
 })

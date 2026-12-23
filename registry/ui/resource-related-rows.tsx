@@ -1,9 +1,10 @@
 "use client"
 
-import { FormStage, permitted, ResourceAction, ResourceFormMode, type AnyResource } from "@eskais/app-sdk"
+import { DecisionKind, FormStage, ResourceAction, ResourceFormMode, type AnyResource } from "@eskais/app-sdk"
 import { useResourceLayer } from "@eskais/app-sdk/react"
 import { PlusIcon } from "lucide-react"
 
+import { permitted } from "@/components/ui/resource-kit"
 import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { ResourceTable } from "@/components/ui/resource-table"
 
@@ -19,17 +20,16 @@ type ResourceRelatedRowsProps = {
  */
 function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: ResourceRelatedRowsProps) {
   const { labels, session, resource } = useResourceLayer(resourceProp)
-  const columns = permitted(resource.columns(), session, resource).filter(
+  const columns = permitted(resource.columns(), session).filter(
     (column) => column.key !== foreignKey && column.relation?.key !== foreignKey,
   )
-  const canCreate = resource.check(ResourceAction.create, undefined, { session }) === true
+  const canCreate = resource.check(ResourceAction.create, undefined, { session }).kind === DecisionKind.allowed
   return (
     <div data-slot="resource-related-rows" className="min-w-0">
       <ResourceTable
         resource={resource}
         filter={{ [foreignKey]: parentId }}
         columns={columns.map((column) => column.key)}
-        toolbar={false}
         createButton={
           canCreate ? (
             <LazyResourceForm
@@ -37,7 +37,7 @@ function ResourceRelatedRows({ resource: resourceProp, foreignKey, parentId }: R
               mode={ResourceFormMode.dialog}
               defaults={{ [foreignKey]: parentId }}
               fields={resource
-                .fields(FormStage.create)
+                .formFields(FormStage.create)
                 .map((field) => field.key)
                 .filter((key) => key !== foreignKey)}
               draft={false}

@@ -4,7 +4,10 @@ import type { ReactNode } from "react"
 import { CodeBlock } from "@/components/ui/code-block"
 import { Link } from "@/components/ui/link"
 import type { Frontmatter } from "@/components/ui/markdown-frontmatter"
-import type { RenderContext as Context } from "@/components/ui/markdown-view-render"
+import { type RenderContext as Context } from "@/components/ui/markdown-view-render"
+
+export const FrontmatterDisplay = { hide: "hide", properties: "properties", raw: "raw" } as const
+export type FrontmatterDisplay = (typeof FrontmatterDisplay)[keyof typeof FrontmatterDisplay]
 
 const slice = (cx: Context, node: { from: number; to: number }) => cx.src.slice(node.from, node.to)
 
@@ -72,8 +75,9 @@ function renderSoleEmbed(cx: Context, paragraph: SyntaxNode): ReactNode {
 
 function renderFrontmatter(cx: Context, frontmatter: Frontmatter): ReactNode {
   if (cx.renderFrontmatter) return cx.renderFrontmatter(frontmatter)
-  if (cx.frontmatter === "raw") return <CodeBlock code={frontmatter.raw} language="yaml" labels={cx.codeLabels} />
-  if (cx.frontmatter !== "properties" || !frontmatter.properties.length) return null
+  if (cx.frontmatter === FrontmatterDisplay.raw)
+    return <CodeBlock code={frontmatter.raw} language="yaml" labels={cx.codeLabels} />
+  if (cx.frontmatter !== FrontmatterDisplay.properties || !frontmatter.properties.length) return null
   return (
     <dl data-slot="markdown-properties" aria-label={cx.frontmatterLabel}>
       {frontmatter.properties.map((property, index) => (

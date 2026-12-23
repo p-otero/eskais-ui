@@ -35,7 +35,7 @@ export type ResourceOptionsState<T> = {
   truncated: boolean
   isLoading: boolean
   error: ServiceError | undefined
-  refetch(): void
+  refetch: () => void
 }
 
 /**

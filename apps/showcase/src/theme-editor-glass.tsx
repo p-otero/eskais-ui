@@ -6,6 +6,7 @@ import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack, Slide
 import { Switch } from "@/components/ui/switch"
 
 import { themeGlassItemStrength, type Overrides } from "./theme-editor-store"
+import { GLASS_THEME, LEFT_OFF } from "./appearance-values"
 
 /** Shown only when the appearance has a `"glass"` theme; turning it off returns to `"default"`. */
 function GlassControls<Theme extends string>({
@@ -19,8 +20,8 @@ function GlassControls<Theme extends string>({
 }) {
   const theme = usePreference(appearance.theme).value
   const { values } = appearance.theme
-  const glass = values.find((value) => value === "glass")
-  const plain = values.find((value) => value === "default")
+  const glass = values.find((value) => value === GLASS_THEME)
+  const plain = values.find((value) => value === LEFT_OFF)
   if (!glass || !plain) return null
   const on = theme === glass
   return (

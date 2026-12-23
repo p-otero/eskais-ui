@@ -19,6 +19,7 @@ import { Resizable, ResizableHandle, ResizablePanel } from "@/components/ui/resi
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const WIDTH = 300
@@ -167,9 +168,7 @@ test("a carousel has no axe violations and an agent can page it", async () => {
   const { container } = render(<Featured />)
   await settle()
   expect(await axeViolations(container)).toEqual([])
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

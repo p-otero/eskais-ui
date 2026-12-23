@@ -44,6 +44,8 @@ async function buildApp(label, extraPlugins = []) {
         { find: /^@eskais\/app-sdk\/locales\/(.+)$/, replacement: from("packages/app-sdk/locales") },
         { find: /^@eskais\/app-sdk$/, replacement: sdk("index.ts") },
         { find: /^@eskais\/app-sdk\/react$/, replacement: sdk("react/index.ts") },
+        { find: /^@eskais\/app-sdk\/(\w+)\/react$/, replacement: from("packages/app-sdk/src/react/entry") },
+        { find: /^@eskais\/app-sdk\/(\w+)$/, replacement: from("packages/app-sdk/src/entry") },
       ],
     },
     build: { outDir: buildDir(label), emptyOutDir: true, chunkSizeWarningLimit: 5000 },

@@ -1,3 +1,4 @@
+import { MaskSource } from "@/components/ui/model-scan-mask"
 /** A point on the photo, each value a fraction of its width or height from its top left corner. */
 type ModelScanPoint = { x: number; y: number }
 
@@ -80,7 +81,7 @@ function pointGroups(points: ModelScanPoints | undefined): ModelScanDrawnGroup[]
     const coords = interleaved(group.points)
     let onPhoto = 0
     for (let i = 0; i + 1 < coords.length; i += 2) if (isOnPhoto(coords[i] ?? -1, coords[i + 1] ?? -1)) onPhoto += 1
-    const edges = group.edges ?? (group.source === "body" && coords.length === 66 ? poseEdges : undefined)
+    const edges = group.edges ?? (group.source === MaskSource.body && coords.length === 66 ? poseEdges : undefined)
     return edges ? { source: group.source, coords, onPhoto, edges } : { source: group.source, coords, onPhoto }
   })
 }

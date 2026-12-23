@@ -138,7 +138,11 @@ function useScrollEdges() {
   return { ref, edges, scroll }
 }
 
-type ScrollButtonProps = { side: "left" | "right"; label: string; onScroll: () => void }
+/** The edge a scroll button sits on. */
+export const TabsScrollSide = { left: "left", right: "right" } as const
+export type TabsScrollSide = (typeof TabsScrollSide)[keyof typeof TabsScrollSide]
+
+type ScrollButtonProps = { side: TabsScrollSide; label: string; onScroll: () => void }
 
 // Spec: pointer-only, so hidden from assistive technology; agents select tabs on the tablist itself.
 function ScrollButton({ side, label, onScroll }: ScrollButtonProps) {
@@ -157,7 +161,7 @@ function ScrollButton({ side, label, onScroll }: ScrollButtonProps) {
         data-agent-hidden=""
         onClick={onScroll}
       >
-        {side === "left" ? <ChevronLeftIcon /> : <ChevronRightIcon />}
+        {side === TabsScrollSide.left ? <ChevronLeftIcon /> : <ChevronRightIcon />}
       </Button>
     </span>
   )

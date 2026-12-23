@@ -12,9 +12,9 @@ import {
   formatPairingCode,
   normalizePairingCode,
   pairingCodeGroups,
-  type PairingCodeGroupMatch,
+  PairingCodeGroupMatch,
 } from "@/components/ui/pairing-code-format"
-import { pairingCode, type PairingCodeCompare, type PairingCodeState } from "@/components/ui/pairing-code-primitive"
+import { pairingCode, PairingCodeCompare, type PairingCodeState } from "@/components/ui/pairing-code-primitive"
 import { cn, hasContent } from "@/lib/utils"
 
 /** Names and announcements for screen readers and agents; English by default. */
@@ -76,13 +76,13 @@ type PairingCodeCompareProps =
   | { compare?: undefined; text?: undefined }
   | {
       /** Asks the person whether the code matches the one on the other screen. */
-      compare: "confirm"
+      compare: typeof PairingCodeCompare.confirm
       text: PairingCodeConfirmText
       onConfirm?: (matches: boolean) => unknown
     }
   | {
       /** Asks the person to type the other screen's code, and checks it group by group as they type. */
-      compare: "enter"
+      compare: typeof PairingCodeCompare.enter
       text: PairingCodeEnterText
       /** Runs when the typed code starts or stops matching. */
       onMatchChange?: (matches: boolean) => void
@@ -230,7 +230,7 @@ function MatchStatus({ text, matches }: { text: PairingCodeEnterText; matches: b
 }
 
 function enterMatch(groups: readonly PairingCodeGroupMatch[]) {
-  if (groups.every((group) => group === "match")) return true
+  if (groups.every((group) => group === PairingCodeGroupMatch.match)) return true
   return groups.includes("mismatch") ? false : null
 }
 
@@ -251,7 +251,8 @@ function PairingCode(props: PairingCodeProps) {
   const code = normalizePairingCode(rawCode, {})
   const format = { groupSize, separator }
   const [typed, setTyped] = useState("")
-  const groupMatches = props.compare === "enter" ? comparePairingCodeGroups(typed, code, groupSize) : undefined
+  const groupMatches =
+    props.compare === PairingCodeCompare.enter ? comparePairingCodeGroups(typed, code, groupSize) : undefined
   const groupTexts = pairingCodeGroups(code, groupSize)
   const groupLength = Math.max(1, Math.floor(groupSize))
   const groups = groupTexts.map((text, index) => ({ start: index * groupLength, text, match: groupMatches?.[index] }))
@@ -260,14 +261,14 @@ function PairingCode(props: PairingCodeProps) {
     agentHidden,
     compare: props.compare,
     onCopy,
-    onConfirm: props.compare === "confirm" ? props.onConfirm : undefined,
+    onConfirm: props.compare === PairingCodeCompare.confirm ? props.onConfirm : undefined,
     copiedAnnouncement: labels.copiedAnnouncement,
   })
   const { api } = handle
 
   const typeCode = (next: string) => {
     setTyped(next)
-    if (props.compare !== "enter") return
+    if (props.compare !== PairingCodeCompare.enter) return
     const wasMatching = typed === code
     const matching = next === code
     api.setMatches(enterMatch(comparePairingCodeGroups(next, code, groupSize)))
@@ -308,7 +309,7 @@ function PairingCode(props: PairingCodeProps) {
               </Button>
             </span>
           </div>
-          {props.compare === "confirm" ? (
+          {props.compare === PairingCodeCompare.confirm ? (
             <ConfirmAnswers
               text={props.text}
               matches={state.matches}
@@ -316,7 +317,7 @@ function PairingCode(props: PairingCodeProps) {
               onAnswer={(matches, event) => api.confirm(matches, event)}
             />
           ) : null}
-          {props.compare === "enter" ? (
+          {props.compare === PairingCodeCompare.enter ? (
             <div data-slot="pairing-code-enter" className="flex flex-col gap-inline">
               <PairingCodeInput
                 label={props.text.label}

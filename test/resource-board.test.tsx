@@ -1,19 +1,17 @@
 import {
-  ColumnKind,
-  createSession,
-  defineBoard,
+  defineErrors,
   defineResource,
   defineValues,
   memoryRouter,
   memoryService,
-  ResourceAction,
+  MoneyUnits,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
   type ResourceService,
   type RouterAdapter,
-  type Session,
 } from "@eskais/app-sdk"
+import { defineBoard } from "@eskais/app-sdk/features"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -24,7 +22,10 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import { parseActionRefusal } from "@/lib/action-refusal"
-import { ResourceBoard } from "@/components/ui/resource-board"
+import { ResourceBoard, type ResourceBoardProps } from "@/components/ui/resource-board"
+import { ServerDataTableFilterUi } from "@/components/ui/server-data-table"
+import { SnapshotTail } from "@/lib/page-step-agent"
+import { data, text, choice, money } from "@/components/ui/fields"
 
 const agent = createAgent()
 afterEach(cleanup)
@@ -34,10 +35,14 @@ const Stage = { todo: "todo", doing: "doing", review: "review", done: "done" } a
 const task = z.object({ id: z.number(), title: z.string(), stage: z.enum(Stage), owner: z.string() })
 type Task = z.infer<typeof task>
 
-const stages = defineValues(Stage, {
-  labels: { todo: "To do", doing: "Doing", review: "Review", done: "Done" },
-  tones: { doing: "info", done: "success" },
+const stages = defineValues({
+  todo: "To do",
+  doing: { label: "Doing", tone: "info" },
+  review: "Review",
+  done: { label: "Done", tone: "success" },
 })
+
+const Permission = { tasksUpdate: "tasks.update" } as const
 
 const start: Task[] = [
   { id: 1, title: "Write the brief", stage: "todo", owner: "Ana" },
@@ -54,13 +59,20 @@ function setup(options: { failing?: boolean; wip?: number } = {}) {
         update: () => Promise.reject(new ServiceFailure(serviceError(ServiceErrorKind.server, "The board is down."))),
       }
     : memory
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    label: { one: "Task", other: "Tasks" },
-    schema: task,
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service,
     title: (row) => row.title,
-    columns: [{ key: "title" }, { key: "stage", values: stages }, { key: "owner" }],
+    fields: {
+      id: data(z.number()),
+      title: text(),
+      stage: choice(stages, { required: true }),
+      owner: text(),
+    },
+    can: {
+      update: ({ has }) => has(Permission.tasksUpdate) || { allowed: false, reason: "Viewers can't change tasks." },
+    },
   })
   const board = defineBoard(tasks, {
     groupBy: "stage",
@@ -71,27 +83,29 @@ function setup(options: { failing?: boolean; wip?: number } = {}) {
   return { memory, tasks, board }
 }
 
-const editor = createSession({ user: { id: 1 }, can: () => true })
-const viewer = createSession({
-  user: { id: 2 },
-  can: (use) => use !== ResourceAction.update || { allowed: false, reason: "Viewers can't change tasks." },
-})
+const editor = { id: 1, permissions: [Permission.tasksUpdate] }
+const viewer = { id: 2 }
 
-function Layer({ children, session, router }: { children: ReactNode; session: Session; router: RouterAdapter }) {
+const onceErrors = defineErrors({ retry: { attempts: 0 } })
+
+function Layer({ children, user, router }: { children: ReactNode; user: unknown; router: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  // Spec: a failed load is told at once; the retries' own wait is no part of what these check.
   return (
-    <DataLayer client={client} router={router} session={session}>
+    <DataLayer client={client} router={router} user={user} errors={onceErrors}>
       {children}
     </DataLayer>
   )
 }
 
-function show(options: { failing?: boolean; wip?: number; session?: Session } = {}) {
+type Shown = Pick<ResourceBoardProps<unknown, unknown, unknown>, "filterUi" | "savedViews" | "toolbar">
+
+function show({ shown, ...options }: { failing?: boolean; wip?: number; user?: unknown; shown?: Shown } = {}) {
   const made = setup(options)
   const router = memoryRouter("/tasks")
   render(
-    <Layer session={options.session ?? editor} router={router}>
-      <ResourceBoard board={made.board} />
+    <Layer user={options.user ?? editor} router={router}>
+      <ResourceBoard board={made.board} {...shown} />
     </Layer>,
   )
   return { ...made, router }
@@ -157,7 +171,7 @@ describe("ResourceBoard", () => {
   })
 
   test("a viewer can't pick a card up, and an agent's move is refused with why", async () => {
-    const { memory } = show({ session: viewer })
+    const { memory } = show({ user: viewer })
     await screen.findByText("Write the brief")
     const handles = screen.getAllByRole("button", { name: /^Move / })
     expect(handles.every((handle) => handle.getAttribute("aria-disabled") === "true")).toBe(true)
@@ -174,7 +188,7 @@ describe("ResourceBoard", () => {
     const { memory, router } = show()
     await screen.findByText("Write the brief")
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+    const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== SnapshotTail.more)
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const labels = entries.map((entry) => entry.label)
     expect(labels).toContain("Tasks cards")
@@ -206,9 +220,22 @@ describe("ResourceBoard", () => {
     expect(router.location().pathname).toBe("/tasks/2")
   })
 
+  test("is its columns alone until the app declares filters, saved views or controls of its own", async () => {
+    show()
+    await screen.findByText("Write the brief")
+    expect(screen.queryByRole("search")).toBeNull()
+    expect(document.querySelector("[data-slot=resource-board-toolbar]")).toBeNull()
+    cleanup()
+    show({ shown: { savedViews: true, toolbar: <p>Sprint 12</p> } })
+    await screen.findByText("Write the brief")
+    expect(screen.queryByRole("search")).toBeNull()
+    expect(screen.getByText("Sprint 12")).toBeTruthy()
+    expect(document.querySelector("[data-slot=resource-saved-views]")).toBeTruthy()
+  })
+
   test("the search and the filters above it narrow the cards, on the view agents use", async () => {
     const user = userEvent.setup({ delay: null })
-    show()
+    show({ shown: { filterUi: ServerDataTableFilterUi.chips } })
     await screen.findByText("Write the brief")
     await user.type(screen.getByRole("searchbox", { name: "Search tasks" }), "map{Enter}")
     await waitFor(() => {
@@ -230,7 +257,7 @@ describe("ResourceBoard", () => {
     const list = vi.spyOn(memory, "list")
     list.mockRejectedValue(new ServiceFailure(serviceError(ServiceErrorKind.server, "The board is down.")))
     render(
-      <Layer session={editor} router={memoryRouter("/tasks")}>
+      <Layer user={editor} router={memoryRouter("/tasks")}>
         <ResourceBoard board={defineBoard(tasks, { groupBy: "stage", limit: 2 })} />
       </Layer>,
     )
@@ -280,20 +307,25 @@ describe("a ResourceBoard whose column asks first", () => {
         },
       },
     })
-    const deals = defineResource<Deal>()({
-      key: "deals",
-      label: { one: "Deal", other: "Deals" },
-      schema: deal,
+    const deals = defineResource("deals", {
+      one: "Deal",
+      other: "Deals",
       service: memory,
       title: (row) => row.name,
-      columns: [{ key: "name" }, { key: "amount", as: ColumnKind.currency, currency: "EUR" }],
+      fields: {
+        id: data(z.number()),
+        name: text(),
+        stage: choice(defineValues({ open: "Open", won: "Won", lost: "Lost", void: "Void" }), {
+          required: true,
+          column: false,
+        }),
+        amount: money({ required: true, units: MoneyUnits.major, currency: "EUR" }),
+        reason: text({ column: false }),
+      },
     })
     const board = defineBoard(deals, {
       groupBy: "stage",
-      columns: defineValues(
-        { open: "open", won: "won", lost: "lost", void: "void" },
-        { labels: { open: "Open", won: "Won", lost: "Lost", void: "Void" } },
-      ),
+      columns: defineValues({ open: "Open", won: "Won", lost: "Lost", void: "Void" }),
       total: "amount",
       ...(options.limit === undefined ? {} : { limit: options.limit }),
       move: {
@@ -301,15 +333,14 @@ describe("a ResourceBoard whose column asks first", () => {
         into: {
           lost: {
             label: "Mark as lost",
-            input: z.object({ reason: z.string().min(3) }),
-            fields: { reason: { label: "Reason" } },
+            input: { reason: text({ label: "Reason", required: true, minLength: 3 }) },
           },
           void: { label: "Void the deal", confirm: { tone: "destructive", title: "Void it?" } },
         },
       },
     })
     render(
-      <Layer session={editor} router={memoryRouter("/deals")}>
+      <Layer user={editor} router={memoryRouter("/deals")}>
         <ResourceBoard board={board} moveMenu />
       </Layer>,
     )

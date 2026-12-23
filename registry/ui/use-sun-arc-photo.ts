@@ -4,7 +4,7 @@ import type { SunArcSlider } from "@/components/ui/sun-arc-primitive"
 import type { SunArcPhoto, SunArcPhotoView } from "@/components/ui/sun-arc-photo"
 import { nearestMinutes, photoLocator, photoPath, photoPathSamples } from "@/components/ui/sun-arc-photo-scene"
 import { calendarIn, sunPosition, type SolarPlace } from "@/components/ui/sun-arc-solar"
-import { useSkyPhoto } from "@/components/ui/use-sky-photo"
+import { useSkyPhoto, SkyPhotoStatus } from "@/components/ui/use-sky-photo"
 import { calibrateSkyView, defaultSkyPhotoFov, fovFromFocalLength35mm } from "@/lib/sky-photo-projection"
 
 type PhotoOptions = {
@@ -57,7 +57,7 @@ function useSunArcPhoto({ photo, onPhotoChange, place, minutes, timeZone, slider
     clouds: photo?.keepClouds ?? false,
     windows: photo?.windowGlow ?? true,
   })
-  const analysis = sky?.status === "ready" ? sky.analysis : undefined
+  const analysis = sky?.status === SkyPhotoStatus.ready ? sky.analysis : undefined
   const [own, setOwn] = useState<{ src: string; view: Partial<SunArcPhotoView> } | null>(null)
   const [marking, setMarking] = useState(false)
   const drag = useRef<Drag | null>(null)

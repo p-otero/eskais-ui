@@ -6,7 +6,7 @@ import { BookOpenIcon, PanelLeftIcon, PanelRightIcon, PencilIcon, SearchIcon } f
 import { Button } from "@/components/ui/button"
 import { CommandDialogTrigger } from "@/components/ui/command-dialog"
 import { ScrollArea, ScrollAreaCorner, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
-import type { DocumentSaveState, DocumentWorkspaceMode } from "@/components/ui/document-workspace-context"
+import { DocumentSaveState, type DocumentWorkspaceMode } from "@/components/ui/document-workspace-context"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusDot } from "@/components/ui/status-pill"
 import type { DocumentWorkspaceState } from "@/components/ui/use-document-workspace-state"
@@ -183,7 +183,12 @@ function WorkspaceCenter({
         <output data-state={saveState} className="inline-flex shrink-0 items-center gap-inline">
           {saveState && (
             <>
-              <StatusDot tone={SAVE_TONES[saveState]} pulse={saveState === "saving"} label="" aria-hidden="true" />
+              <StatusDot
+                tone={SAVE_TONES[saveState]}
+                pulse={saveState === DocumentSaveState.saving}
+                label=""
+                aria-hidden="true"
+              />
               {labels[saveState]}
             </>
           )}

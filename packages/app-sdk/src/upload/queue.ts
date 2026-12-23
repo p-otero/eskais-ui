@@ -1,7 +1,9 @@
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
-import type { DataLabels } from "../core/data-labels.ts"
-import { RefusalSubject, refuse, refuseUnknown, type Allowed } from "../core/refusal.ts"
+import type { UploadLabels } from "../core/data-labels.ts"
+import { RefusalSubject, refuseUnknown } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision } from "../core/decision.ts"
 import { appError } from "../errors/adapters.ts"
 import { defineErrors, type AppError, type Errors } from "../errors/define-errors.ts"
 import { idempotencyKey } from "../errors/idempotency.ts"
@@ -10,6 +12,8 @@ import type { Session } from "../session/session.ts"
 import { memoryResume, resumeKeyOf, storedResume } from "./resume.ts"
 import type { UploadResume } from "./transport.ts"
 import type { Upload, UploadCheck, UploadIssue } from "./upload.ts"
+
+const english = { refusals: refusalsEn }
 
 export type UploadItem<Ref> = {
   readonly id: string
@@ -46,7 +50,7 @@ export type UploadQueueOptions<Ref> = {
   session?: Session
   locale?: Locale
   /** From `locale`, or English, by default. */
-  labels?: DataLabels
+  labels?: UploadLabels
   /** Counts toward `maxFiles`. */
   existing?: () => number
   /** Passed to the transport with each file added from now on: the record the files belong to. */
@@ -60,11 +64,11 @@ export type UploadQueue<Ref> = {
   subscribe(listener: () => void): () => void
   /** Sending starts at once. */
   add(files: readonly File[]): UploadCheck
-  cancel(id: string): Allowed
+  cancel(id: string): Decision
   /** With the same idempotency key. */
-  retry(id: string): Allowed
+  retry(id: string): Decision
   /** Cancels it first when it's being sent. */
-  remove(id: string): Allowed
+  remove(id: string): Decision
   clear(): void
   /** Ends the queue: cancels what's being sent and empties it, as an unmounted field does. */
   close(): void
@@ -100,7 +104,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
 
   const checking = () => ({
     ...(options.locale ? { locale: options.locale } : {}),
-    ...(options.labels ? { labels: options.labels.upload } : {}),
+    ...(options.labels ? { labels: options.labels } : {}),
   })
 
   function publish() {
@@ -133,7 +137,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
   const running = () => entries.filter((entry) => entry.item.status === JobState.running).length
 
   function wording(error: AppError) {
-    return policy().text(error, options.locale, options.labels?.errors)
+    return policy().text(error, options.locale)
   }
 
   async function send(entry: Entry<Ref>) {
@@ -240,21 +244,21 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       const entry = find(id)
       if (!entry) return refuseUnknown(RefusalSubject.file, id)
       if (!active.has(entry.item.status))
-        return refuse(packageText("refusals.uploadSettled", { name: entry.item.name }))
+        return deniedDecision(ownText(english, "refusals.uploadSettled", { name: entry.item.name }))
       if (entry.controller) entry.controller.abort()
       else update(entry, { status: JobState.cancelled })
-      return true
+      return allowedDecision()
     },
     retry(id) {
       const entry = find(id)
       if (!entry) return refuseUnknown(RefusalSubject.file, id)
       if (entry.item.status !== JobState.failed && entry.item.status !== JobState.cancelled)
-        return refuse(packageText("refusals.uploadNotFailed", { name: entry.item.name }))
+        return deniedDecision(ownText(english, "refusals.uploadNotFailed", { name: entry.item.name }))
       const { error: _error, message: _message, ...rest } = entry.item
       entry.item = { ...rest, status: JobState.queued, loaded: 0, progress: 0 }
       publish()
       pump()
-      return true
+      return allowedDecision()
     },
     remove(id) {
       const entry = find(id)
@@ -264,7 +268,7 @@ export function createUploadQueue<Ref>(upload: Upload<Ref>, given: UploadQueueOp
       entries = entries.filter((candidate) => candidate !== entry)
       publish()
       pump()
-      return true
+      return allowedDecision()
     },
     clear,
     close: clear,

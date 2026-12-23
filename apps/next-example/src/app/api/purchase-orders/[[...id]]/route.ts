@@ -1,7 +1,7 @@
 import { resourceHandler } from "@eskais/app-sdk/next/server"
 
 import { backend } from "../../../../admin/backend"
-import { purchaseOrders } from "../../../../admin/resources"
+import { purchaseOrders } from "../../../../admin/purchase-orders"
 import { getSession } from "../../../../admin/session"
 import { requestLocale } from "../../../../i18n/locale"
 

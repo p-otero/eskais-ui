@@ -1,4 +1,4 @@
-import { ErrorFormat, ResourceAction } from "@eskais/app-sdk"
+import { DecisionKind, ErrorFormat, ResourceAction } from "@eskais/app-sdk"
 import { resourceHandler, type NextRouteContext } from "@eskais/app-sdk/next/server"
 
 import { backend } from "../../../../admin/backend"
@@ -20,16 +20,18 @@ const handler = resourceHandler(products, {
 
 export const { POST, PATCH } = handler
 
+const ProductSegment = { image: "image" } as const
+
 async function imageOf(context: NextRouteContext) {
   const { id } = await context.params
   const path = Array.isArray(id) ? id : []
-  return path.length === 2 && path[1] === "image" ? Number(path[0]) : undefined
+  return path.length === 2 && path[1] === ProductSegment.image ? Number(path[0]) : undefined
 }
 
 async function writable() {
   const session = await getSession()
   const allowed = products.check(ResourceAction.update, undefined, { session, notAllowed: "Not allowed." })
-  return allowed === true ? undefined : Response.json({ message: allowed.reason }, { status: 403 })
+  return allowed.kind === DecisionKind.allowed ? undefined : Response.json({ message: allowed.reason }, { status: 403 })
 }
 
 async function withImage(id: number, imageUrl: string | null, request: Request) {

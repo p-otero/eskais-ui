@@ -1,4 +1,4 @@
-import { createLocalStorage } from "@ui-sdk/core"
+import { createLocalStorage, type ColorSchemeValue } from "@ui-sdk/core"
 
 import { createAppearance } from "@/components/ui/appearance"
 
@@ -23,7 +23,10 @@ const appearance = createAppearance<Theme, Palette>({
   },
 })
 
+/** The resolved colour scheme the site's dark toggles read. */
+const DARK_SCHEME = "dark" satisfies ColorSchemeValue
+
 const themeEditor = createThemeEditorStore({ storageKey: storageKeys.themeEditor })
 
-export { appearance, palettes, themeEditor, themes }
+export { appearance, DARK_SCHEME, palettes, themeEditor, themes }
 export type { Palette, Theme }

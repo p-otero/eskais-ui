@@ -1,21 +1,17 @@
 import { describe, expect, test } from "vitest"
 
 import es from "../../locales/es.json"
+import { defineLocale, httpServiceError, ServiceFailure } from "../../src/index.ts"
+import { seriesScopes } from "../../src/recurrence/recurrence.ts"
+import { RecurrenceFrequency } from "../../src/entry/features.ts"
 import {
-  defineLocale,
-  FieldKind,
-  seriesScopes,
-  httpServiceError,
-  RecurrenceFrequency,
   recurrenceDates,
   recurrenceOf,
-  SeriesScope,
   seriesConflictsOf,
   seriesCreatedOf,
-  seriesScopeField,
-  ServiceFailure,
   skipConflicts,
-} from "../../src/index.ts"
+} from "../../src/entry/blocks.ts"
+import { SeriesScope } from "../../src/entry/features.ts"
 
 describe("recurrence", () => {
   test("recurrenceOf keeps a frequency with one end, and nothing else", () => {
@@ -82,19 +78,11 @@ describe("series", () => {
     expect(skipConflicts({ a: 1 }, (body) => ({ ...body, mode: "available" }))).toEqual({ a: 1, mode: "available" })
   })
 
-  test("seriesScopeField offers radios only for a record in a series", () => {
-    const field = seriesScopeField<{ seriesId?: string }>({ inSeries: (row) => row.seriesId !== undefined })
-    expect(field.as).toBe(FieldKind.radio)
-    expect(field.values?.list).toEqual([SeriesScope.single, SeriesScope.following])
-    const hidden = field.hidden
-    if (hidden === undefined || hidden === true || hidden === false) throw new Error("hidden is a rule")
-    expect(hidden({}, { row: { seriesId: "s" }, session: undefined })).toBe(false)
-    expect(hidden({}, { row: {}, session: undefined })).toBe(true)
-    expect(hidden({}, { row: undefined, session: undefined })).toBe(true)
+  test("the scopes of a series are values, worded in the reader's language", () => {
     const spanish = defineLocale("es", { base: es })
-    expect(field.values?.in(spanish).options()).toEqual([
+    expect(seriesScopes.in(spanish).options({ only: [SeriesScope.single, SeriesScope.following] })).toEqual([
       { value: SeriesScope.single, label: "Solo esta" },
-      { value: "following", label: "Esta y las siguientes" },
+      { value: SeriesScope.following, label: "Esta y las siguientes" },
     ])
     expect(seriesScopes.in(spanish).label(SeriesScope.all)).toBe("Toda la serie")
   })

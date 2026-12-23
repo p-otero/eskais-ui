@@ -3,21 +3,12 @@ import { z } from "zod"
 
 import en from "../../locales/en.json"
 import es from "../../locales/es.json"
-import {
-  AppActionRefusedError,
-  defineConsent,
-  defineFlow,
-  defineLocale,
-  flowRefusalError,
-  FlowStatus,
-  FlowStepState,
-  memoryPreferences,
-  memoryRouter,
-  msg,
-  RefusalKind,
-  type CallContext,
-  type ConsentRecord,
-} from "../../src/index.ts"
+import { ActionRefusedError } from "../../src/index.ts"
+import { flowRefusalError, FlowStatus } from "../../src/entry/blocks.ts"
+import { defineConsent, defineFlow, type ConsentRecord } from "../../src/entry/features.ts"
+import { defineLocale, memoryRouter, msg, RefusalKind, type CallContext } from "../../src/index.ts"
+import { FlowStepState } from "../../src/flow/flow-types.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
 
 const terms = defineConsent({ document: "terms", version: "2026-11", href: "/legal/terms", title: "Terms of service" })
 
@@ -87,7 +78,7 @@ describe("defineFlow", () => {
     expect(run.getSnapshot().refusal).toBe("This email is already registered.")
     if (refused === true) throw new Error("The guard should refuse.")
     const error = flowRefusalError("next", refused)
-    expect(error).toBeInstanceOf(AppActionRefusedError)
+    expect(error).toBeInstanceOf(ActionRefusedError)
     expect(error.message).toBe("next was refused: This email is already registered. [refused:next]")
   })
 

@@ -212,7 +212,7 @@ function CodeBlock({
               className={cn(
                 "m-0 h-auto min-h-0 flex-1 py-inset-item font-mono text-caption leading-relaxed",
                 maxHeight !== undefined && "max-h-(--code-block-max-height)",
-                !header && copyable && "[&_[data-slot=code-line]]:pe-section",
+                !header && copyable && "pe-items [&_[data-slot=code-line]]:pe-control-sm",
                 wrap ? "whitespace-pre-wrap wrap-anywhere" : "whitespace-pre [&_[data-slot=code-line]]:min-w-max",
               )}
             >

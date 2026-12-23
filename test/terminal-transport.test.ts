@@ -1,6 +1,11 @@
 import { afterEach, expect, test, vi } from "vitest"
 
-import { createTerminalTransport, webSocketTransport, type TerminalOutput } from "@/lib/terminal-transport"
+import {
+  createTerminalTransport,
+  webSocketTransport,
+  type TerminalOutput,
+  terminalMessageTypes,
+} from "@/lib/terminal-transport"
 
 class FakeSocket extends EventTarget {
   static readonly CONNECTING = 0
@@ -73,7 +78,7 @@ test("from a URL it opens on subscribe, sends JSON once open, and passes text an
 test("encode changes the frames and null skips one", () => {
   vi.stubGlobal("WebSocket", FakeSocket)
   const transport = webSocketTransport("wss://example.test/pty", {
-    encode: (message) => (message.type === "input" ? message.data : null),
+    encode: (message) => (message.type === terminalMessageTypes.input ? message.data : null),
   })
   transport.subscribe(() => {})
   socketAt(0).open()

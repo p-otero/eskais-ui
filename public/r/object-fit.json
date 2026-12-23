@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "object-fit",
+  "title": "Object fit",
+  "description": "Object fit: contain and cover, as one constant for every part that draws an image or a model into a box the way CSS object-fit does.",
+  "files": [
+    {
+      "path": "registry/lib/object-fit.ts",
+      "content": "/** How an image fills a box, as CSS `object-fit` names it: whole inside it (`contain`), or covering it (`cover`). */\nexport const ObjectFit = {\n  contain: \"contain\",\n  cover: \"cover\",\n} as const\nexport type ObjectFit = (typeof ObjectFit)[keyof typeof ObjectFit]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

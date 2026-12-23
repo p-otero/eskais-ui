@@ -7,9 +7,10 @@ import { CommitRow, commitName, type CommitRowContext } from "@/components/ui/co
 import type { useCommitTrail } from "@/components/ui/use-commit-history"
 import type { useTrailRows } from "@/components/ui/use-trail-rows"
 import type { BranchInfo } from "@/lib/commit-branches"
-import { isMergeRow, type Commit, type CommitGraph } from "@/lib/commit-graph"
+import { type Commit, type CommitGraph, CommitStatus, isMergeRow } from "@/lib/commit-graph"
 import { commitSubject } from "@/lib/commit-message"
 import { toISO } from "@/lib/time"
+import { SegmentType } from "@/components/ui/virtual-rows"
 
 type Trail = ReturnType<typeof useCommitTrail>
 
@@ -36,7 +37,7 @@ function summaryOf(info: BranchInfo): CommitBranchSummary {
 
 function doneCount(commits: readonly Commit[]) {
   let count = 0
-  for (const commit of commits) if (commit.status !== "pending") count += 1
+  for (const commit of commits) if (commit.status !== CommitStatus.pending) count += 1
   return count
 }
 
@@ -61,7 +62,7 @@ type RowsProps = {
 function Rows({ trail, details, justExpanded, context, virtual, heads, upstreamRow }: RowsProps) {
   const { graph, visible, layout } = trail
   return virtual.segments.map((segment) => {
-    if (segment.type === "gap") {
+    if (segment.type === SegmentType.gap) {
       return (
         <div key={segment.key} aria-hidden="true" data-slot="commit-history-gap" style={{ height: segment.size }} />
       )

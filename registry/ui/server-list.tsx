@@ -23,6 +23,7 @@ import {
 } from "@/lib/page-source"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
+import { RequestStatus } from "@/lib/request-status"
 
 type ServerListLabels = {
   errorTitle: ReactNode
@@ -146,11 +147,11 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
   )
   const range = pageRange(0, rows.items.length, rows.total)
   const statusText =
-    rows.status === "error"
+    rows.status === RequestStatus.error
       ? ""
       : slow
         ? labels.loading
-        : rows.status === "pending"
+        : rows.status === RequestStatus.pending
           ? ""
           : range
             ? labels.range(range, locale)
@@ -170,10 +171,10 @@ function ServerList<T, S extends FilterSchema = Record<never, never>>({
           {content}
         </FilterScope>
       )}
-      {rows.status === "error" ? null : renderSummary?.(rows.pages[0])}
+      {rows.status === RequestStatus.error ? null : renderSummary?.(rows.pages[0])}
       <DataState
         status={rows.status}
-        data={rows.status === "success" ? rows.items : undefined}
+        data={rows.status === RequestStatus.success ? rows.items : undefined}
         error={rows.error}
         onRetry={rows.retry}
         labels={labels}

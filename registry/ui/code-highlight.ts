@@ -1,13 +1,44 @@
 import type { Parser } from "@lezer/common"
 import { highlightTree, tagHighlighter, tags as t } from "@lezer/highlight"
 
-type SyntaxTone = "keyword" | "string" | "number" | "comment" | "function" | "type" | "property" | "tag" | "punctuation"
+export const SyntaxTone = {
+  keyword: "keyword",
+  string: "string",
+  number: "number",
+  comment: "comment",
+  function: "function",
+  type: "type",
+  property: "property",
+  tag: "tag",
+  punctuation: "punctuation",
+} as const
+export type SyntaxTone = (typeof SyntaxTone)[keyof typeof SyntaxTone]
 
 type CodeToken = { text: string; tone?: SyntaxTone }
-type DiffKind = "inserted" | "deleted" | "hunk" | "meta"
+export const DiffKind = {
+  inserted: "inserted",
+  deleted: "deleted",
+  hunk: "hunk",
+  meta: "meta",
+} as const
+export type DiffKind = (typeof DiffKind)[keyof typeof DiffKind]
 type CodeLine = { tokens: CodeToken[]; diff?: DiffKind }
 
-type CodeLanguage = "ts" | "tsx" | "js" | "jsx" | "json" | "css" | "html" | "bash" | "sh" | "md" | "diff" | "plaintext"
+export const CodeLanguage = {
+  ts: "ts",
+  tsx: "tsx",
+  js: "js",
+  jsx: "jsx",
+  json: "json",
+  css: "css",
+  html: "html",
+  bash: "bash",
+  sh: "sh",
+  md: "md",
+  diff: "diff",
+  plaintext: "plaintext",
+} as const
+export type CodeLanguage = (typeof CodeLanguage)[keyof typeof CodeLanguage]
 
 const aliases: Record<string, CodeLanguage> = {
   typescript: "ts",
@@ -218,10 +249,10 @@ function highlight(
   language: CodeLanguage,
   parser: Parser | null | undefined = parsers.get(language),
 ): CodeLine[] {
-  if (language === "diff") {
+  if (language === CodeLanguage.diff) {
     return code.split("\n").map((line) => ({ tokens: line ? [{ text: line }] : [], diff: diffKind(line) }))
   }
-  if (language === "bash" || language === "sh") {
+  if (language === CodeLanguage.bash || language === CodeLanguage.sh) {
     return code.split("\n").map((line) => ({ tokens: shellLine(line) }))
   }
   return splitLines(parser ? parsed(code, parser) : [{ text: code }])
@@ -237,4 +268,4 @@ export {
   syntaxToneOf,
   watchParser,
 }
-export type { CodeLanguage, CodeLine, CodeToken, DiffKind, SyntaxTone }
+export type { CodeLine, CodeToken }

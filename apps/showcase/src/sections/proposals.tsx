@@ -7,13 +7,14 @@ import { agentTaskBoardLabels } from "@/lib/agent-task-board-labels"
 
 import { sampleTasks } from "../../../../test/fixtures/agent-tasks"
 import { Section } from "../section"
+import type { ToolApprovalState } from "@/components/ui/tool-approval-primitive"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const proposal = sampleTasks.find((task) => task.id === "T-011")!
 
 function ProposalsSection() {
   const attempts = useRef(0)
-  const [decision, setDecision] = useState<"approved" | "rejected">()
+  const [decision, setDecision] = useState<typeof ToolApprovalState.approved | typeof ToolApprovalState.rejected>()
 
   async function approve() {
     await wait(1200)

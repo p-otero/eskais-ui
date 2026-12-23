@@ -7,20 +7,21 @@ import { z } from "zod"
 
 import {
   createSession,
+  data as dataField,
+  defineApp,
   defineController,
   defineResource,
-  listPage,
   memoryService,
+  numberField,
+  textField,
   type Resource,
   type Session,
 } from "../../src/index.ts"
-import {
-  createResourceList,
-  DataLayer,
-  resourcePageKey,
-  useController,
-  useControllerSelector,
-} from "../../src/react/index.ts"
+import { listPage } from "../../src/entry/blocks.ts"
+import { createResourceList } from "../../src/react/list-controller.ts"
+import { DataLayer, useController } from "../../src/react/index.ts"
+import { resourcePageKey } from "../../src/react/keys.ts"
+import { useControllerSelector } from "../../src/react/hooks/use-controller.ts"
 import { sessionScope } from "../../src/session/scope.ts"
 
 afterEach(() => {
@@ -83,15 +84,21 @@ function makeInvoices() {
   ]
   const service = memoryService<Invoice, number>(invoiceSchema, { rows })
   let calls = 0
-  const invoices = defineResource<Invoice>()({
-    key: "custom-invoices",
-    schema: invoiceSchema,
+  const invoices = defineResource("custom-invoices", {
+    one: "Invoice",
+    other: "Invoices",
     service: {
       ...service,
       list: (query, context) => {
         calls += 1
         return service.list(query, context)
       },
+    },
+    title: (row) => row.code,
+    fields: {
+      id: dataField(z.number()),
+      code: textField(),
+      amount: numberField({ required: true }),
     },
   })
   return { invoices, calls: () => calls }
@@ -131,7 +138,7 @@ describe("useController and useControllerSelector", () => {
 
     const rendered = render(
       <StrictMode>
-        <DataLayer client={client} session={session}>
+        <DataLayer client={client} app={defineApp()} user={session.user}>
           <Workbench />
         </DataLayer>
       </StrictMode>,
@@ -195,7 +202,7 @@ describe("useController and useControllerSelector", () => {
     }
 
     const html = renderToString(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={session.user}>
         <ServerWorkbench />
       </DataLayer>,
     )

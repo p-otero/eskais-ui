@@ -1,6 +1,7 @@
-import type { QueryClient } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/query-core"
+import { isAllowed } from "../../core/decision.ts"
 
-import { RelationKind, ResourceAction, ResourceScreen, ServiceErrorKind } from "../../core/constants.ts"
+import { RelationKind, ResourceAction, ScreenKind, ServiceErrorKind } from "../../core/constants.ts"
 import type { AnyService, Page } from "../../core/contracts.ts"
 import { toServiceError } from "../../core/errors.ts"
 import type { AnyResource } from "../../resource/resource.ts"
@@ -17,10 +18,8 @@ import {
   shownPaths,
 } from "../../react/keys.ts"
 import { listPage } from "../../resource/resource-summary.ts"
-import { includeOf, resolveRelations, type RelationContext } from "../../resource/relations.ts"
+import { relationsRead, resolveRelations, type RelationContext } from "../../resource/relations.ts"
 import type { NextScreen } from "../screen.ts"
-
-export type { AnyService }
 
 export type PrefetchOptions = {
   session?: Session | undefined
@@ -44,7 +43,7 @@ export type PrefetchResult = {
 }
 
 function allowed(resource: AnyResource, action: ResourceAction, session: Session | undefined, row?: unknown) {
-  return resource.check(action, row, { session }) === true
+  return isAllowed(resource.check(action, row, { session }))
 }
 
 function ownedBy(options: PrefetchOptions) {
@@ -118,8 +117,8 @@ export async function prefetchScreen(
   const { resource, id } = screen
   const service: AnyService = options.service ?? options.services?.[resource.key] ?? resource.service
   const { session } = options
-  if (screen.screen === ResourceScreen.create) return nothing
-  if (screen.screen === ResourceScreen.list) {
+  if (screen.screen === ScreenKind.create) return nothing
+  if (screen.screen === ScreenKind.list) {
     if (!allowed(resource, ResourceAction.list, session)) return nothing
     await prefetchTable(client, resource, service, { ...options, search: options.search ?? "" })
     return nothing
@@ -137,9 +136,9 @@ export async function prefetchScreen(
       client.removeQueries({ queryKey: detailKey, exact: true })
       return { notFound: false, forbidden: true }
     }
-    const paths = shownPaths(resource)
-    const include = includeOf(resource.relations, paths)
-    if (include.length > 0 && screen.screen === ResourceScreen.detail)
+    const paths = shownPaths({ columns: () => resource.recordColumns() })
+    const include = relationsRead(resource.relations, paths)
+    if (include.length > 0 && screen.screen === ScreenKind.detail)
       await client.prefetchQuery({
         queryKey: resourceDetailWithKey(resource, resource.idKey(id), include, sessionScope(session)),
         queryFn: async ({ signal }) => {

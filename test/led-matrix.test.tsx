@@ -10,6 +10,7 @@ import { glyphOf, hasGlyph, pagesOf, textColumns } from "@/components/ui/led-mat
 import { ledMatrix } from "@/components/ui/led-matrix-primitive"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -101,9 +102,7 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the sign, sets its messages, pauses and resumes it", async () => {
   render(<LedMatrix label="Pharmacy" defaultMessages={["Open"]} />)
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Pharmacy")?.actions).toEqual(
     expect.arrayContaining(["setMessages", "pause", "resume"]),

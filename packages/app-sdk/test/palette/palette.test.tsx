@@ -3,32 +3,40 @@ import type { ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
 
 import {
-  AppActionRefusedError,
-  createPalette,
+  ActionRefusedError,
+  ActionScope,
   createSession,
   defineAction,
-  defineCommand,
+  defineApp,
   defineLocale,
   defineNav,
-  defineSearch,
   defineShortcuts,
+  Hidden,
   memoryRouter,
   msg,
   navItem,
+  TargetKind,
+} from "../../src/index.ts"
+import {
+  checkAction,
+  createPalette,
+  isAction,
+  isCommand,
   PaletteEntryKind,
   paletteValue,
-  ResourceAction,
-  type Session,
-} from "../../src/index.ts"
-import { isRecord } from "../../src/core/guards.ts"
-import { DataLayer, useSearch } from "../../src/react/index.ts"
+} from "../../src/entry/blocks.ts"
+import { defineCommand, defineSearch } from "../../src/entry/features.ts"
+import { runGoverned } from "../../src/action/governed.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useSearch } from "../../src/react/entry/features.ts"
 import en from "../../locales/en.json"
-import es from "../../locales/es.json"
 import { backoffice, type Customer } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const locale = defineLocale("en", { base: en, messages: { commands: { archive: "Archive done tasks" } } })
 
 const admin = createSession({ user: { id: "a" } })
+const none = { kind: TargetKind.none } as const
 
 const wrapper = ({ children }: { children: ReactNode }) => <DataLayer locale={locale}>{children}</DataLayer>
 
@@ -38,7 +46,7 @@ describe("defineCommand", () => {
     const archive = defineCommand({
       id: "tasks.archive",
       label: msg("commands.archive"),
-      can: (session) => session !== undefined || { allowed: false, reason: "Sign in first" },
+      can: ({ user }) => user !== null || { allowed: false, reason: "Sign in first" },
       confirm: { title: "Archive every done task?", tone: "destructive" },
       shortcut: "mod+shift+a",
       run,
@@ -52,32 +60,36 @@ describe("defineCommand", () => {
       tone: "destructive",
     })
     expect(archive.destructive).toBe(true)
-    expect(archive.check()).toEqual({ allowed: false, reason: "Sign in first" })
-    expect(archive.visibleFor()).toBe(true)
-    const refused = await archive.execute().catch((error: unknown) => error)
-    expect(refused).toBeInstanceOf(AppActionRefusedError)
-    expect(String(refused)).toContain("tasks.archive isn't available: Sign in first.")
+    expect(archive.scope).toBe(ActionScope.global)
+    expect(checkAction(archive, none)).toEqual(denied("Sign in first"))
+    expect(archive.visibleFor(none)).toBe(true)
+    const refused = await runGoverned(archive, none).catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(ActionRefusedError)
+    expect(String(refused)).toContain("Sign in first")
     expect(run).not.toHaveBeenCalled()
     const router = memoryRouter("/")
-    await archive.execute({ session: admin, router })
+    await runGoverned(archive, none, undefined, { session: admin, router })
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ session: admin, router }))
+    expect(isCommand(archive) && isAction(archive)).toBe(true)
+    expect(isCommand(defineAction({ id: "plain", run: () => Promise.resolve() }))).toBe(false)
   })
 
-  test("a bare false refuses with `notAllowed`, else in the command's language; one that isn't visible refuses too", () => {
+  test("a bare false refuses with `notAllowed`; one that isn't visible is hidden; a script runs it as anyone", async () => {
     const billing = defineCommand({ id: "billing.open", label: "Billing", can: () => false, run: () => undefined })
-    expect(billing.check({ notAllowed: "You don't have permission" })).toEqual({
-      allowed: false,
-      reason: "You don't have permission",
-    })
-    expect(billing.in(defineLocale("es", { base: es })).check()).toEqual({
-      allowed: false,
-      reason: "el comando «billing.open» no se puede ejecutar aquí",
-    })
+    expect(checkAction(billing, none, { notAllowed: "You don't have permission" })).toEqual(
+      denied("You don't have permission"),
+    )
+    expect(checkAction(billing, none)).toEqual(denied("the command “billing.open” can't run here"))
     expect(billing.confirm).toBeUndefined()
     expect(billing.destructive).toBe(false)
-    const hidden = defineCommand({ id: "lab", label: "Lab", visible: () => false, run: () => undefined })
-    expect(hidden.visibleFor()).toBe(false)
-    expect(hidden.check()).toEqual({ allowed: false, reason: "the palette offers nothing named “lab”" })
+    const hidden = defineCommand({ id: "lab", label: "Lab", can: () => Hidden, run: () => undefined })
+    expect(hidden.visibleFor(none)).toBe(false)
+    const reindex = defineCommand({ id: "search.reindex", label: "Reindex", run: () => "done" })
+    expect(
+      await defineApp({ actions: [reindex] })
+        .as(null)
+        .run(reindex),
+    ).toEqual({ ok: true, value: "done" })
   })
 })
 
@@ -90,7 +102,7 @@ function office() {
     confirm: true,
     run: vi.fn(),
   })
-  const hidden = defineCommand({ id: "lab", label: "Laboratorio", visible: () => false, run: vi.fn() })
+  const hidden = defineCommand({ id: "lab", label: "Laboratorio", can: () => Hidden, run: vi.fn() })
   const reindex = defineAction({
     id: "reindex",
     label: "Reindexar",
@@ -121,14 +133,12 @@ describe("createPalette", () => {
       ["nav:shortcut:help", undefined, undefined],
     ])
     expect(palette.entries("PAIS", context).map((entry) => entry.value)).toEqual(["nav:page:countries"])
-    expect(palette.check(paletteValue(PaletteEntryKind.action, "reindex"), context)).toEqual({
-      allowed: false,
-      reason: "Solo mantenimiento.",
-    })
-    expect(palette.check("nav:command:lab", context)).toEqual({
-      allowed: false,
-      reason: "the palette offers nothing named “nav:command:lab”",
-    })
+    expect(palette.check(paletteValue(PaletteEntryKind.action, "reindex"), context)).toEqual(
+      denied("Solo mantenimiento."),
+    )
+    expect(palette.check("nav:command:lab", context)).toEqual(
+      denied("the palette offers nothing named “nav:command:lab”"),
+    )
   })
 
   test("a record runs once a search found it", async () => {
@@ -138,7 +148,7 @@ describe("createPalette", () => {
     const found = await palette.search("España", context)
     const record = found.find((entry) => entry.kind === PaletteEntryKind.record)
     expect(record).toMatchObject({ value: "nav:record:countries:34", label: "España" })
-    expect(palette.check(record!.value, context)).toBe(true)
+    expect(palette.check(record!.value, context)).toEqual(allowed)
     expect(palette.find(record!.value, context)).toMatchObject({ hit: { path: "/countries/34" } })
   })
 })
@@ -172,12 +182,8 @@ describe("defineSearch", () => {
   })
 
   test("leaves out what the session can't list or read, and reports a resource that fails", async () => {
-    const { customers, countries } = backoffice({ count: 30 })
-    const noCustomers: Session = createSession({
-      user: { id: "u" },
-      can: (action, subject) =>
-        !(isRecord(subject) && subject.resource === "customers" && action === ResourceAction.list),
-    })
+    const { customers, countries } = backoffice({ count: 30, can: { list: ({ has }) => has("customers.list") } })
+    const noCustomers = createSession({ user: { id: "u" } })
     const search = defineSearch({ resources: [customers, countries] })
     expect(search.sources({ session: noCustomers }).map((source) => source.resource.key)).toEqual(["countries"])
     const broken = { ...countries, service: { ...countries.service, list: () => Promise.reject(new Error("down")) } }

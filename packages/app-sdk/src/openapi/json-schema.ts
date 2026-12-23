@@ -1,6 +1,7 @@
 import type { AnyAction } from "../action/action.ts"
 import { JsonType } from "../core/constants.ts"
 import { isRecord, isString } from "../core/guards.ts"
+import { inputKeyOf, saidOf } from "../field/field-said.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import { jsonSchemaOf, SchemaIo, type SchemaProperty } from "../resource/schema.ts"
 
@@ -118,9 +119,14 @@ export function updateSchema(resource: AnyResource, replaces: boolean): JsonSche
   const whole = schemaOrProperties(resource.options.updateSchema ?? resource.schema, SchemaIo.input, () =>
     resource.properties(),
   )
-  if (replaces) return whole
   const { required: _required, ...partial } = whole
-  return partial
+  if (!replaces) return partial
+  const sent = isRecord(whole.properties) ? whole.properties : {}
+  const needed = Object.entries(resource.fields).flatMap(([key, field]) => {
+    const name = inputKeyOf(key, field)
+    return saidOf(field).required === true && name in sent ? [name] : []
+  })
+  return needed.length === 0 ? whole : { ...partial, required: needed }
 }
 
 /** The JSON Schema of an action's `input`; `undefined` for an action that takes none, `{}` for one it can't read. */

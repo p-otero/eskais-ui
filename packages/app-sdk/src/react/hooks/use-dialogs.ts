@@ -11,7 +11,10 @@ import { useDataLayer } from "../data-layer.tsx"
  */
 export function useDialogs(): Dialogs {
   const { dialogs } = useDataLayer()
-  return useMemo(() => ({ confirm: dialogs.confirm, alert: dialogs.alert, prompt: dialogs.prompt }), [dialogs])
+  return useMemo(
+    () => ({ confirm: dialogs.confirm, alert: dialogs.alert, prompt: dialogs.prompt, action: dialogs.action }),
+    [dialogs],
+  )
 }
 
 export type DialogHost = {

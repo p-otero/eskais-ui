@@ -1,14 +1,13 @@
-import { readFileSync } from "node:fs"
-import { basename, join } from "node:path"
+import { basename } from "node:path"
 
 import { expect, test } from "vitest"
 
 import registry from "../registry.json"
+import { matchesByFile } from "./git-grep.ts"
 
 type Item = { name: string; registryDependencies?: string[]; files?: { path: string; target?: string }[] }
 
 const items: Item[] = registry.items
-const root = join(import.meta.dirname, "..")
 const byName = new Map(items.map((item) => [item.name, item]))
 
 function destination(file: { path: string; target?: string }) {
@@ -44,15 +43,20 @@ for (const item of items) {
   }
 }
 
+// Perf: read before a test's clock starts.
+const imports = matchesByFile(["--extended-regexp"], 'from +"@/(components/ui|lib)/[^"]+"', [
+  "registry",
+  "packages/mockup/src",
+])
+
 test("an item's registry imports come from the item or its registry dependencies", () => {
+  expect(imports.size).toBeGreaterThan(100)
   const missing: string[] = []
   for (const item of items) {
     const reach = installs(item.name)
     for (const file of item.files ?? []) {
-      if (!/\.tsx?$/.test(file.path)) continue
-      const source = readFileSync(join(root, file.path), "utf8")
-      for (const [, specifier = ""] of source.matchAll(/from\s+"(@\/(?:components\/ui|lib)\/[^"]+)"/g)) {
-        const owner = shippedBy.get(specifier)
+      for (const statement of imports.get(file.path) ?? []) {
+        const owner = shippedBy.get(statement.slice(statement.indexOf('"') + 1, -1))
         if (owner !== undefined && !reach.has(owner)) missing.push(`${item.name} (${basename(file.path)}) → ${owner}`)
       }
     }

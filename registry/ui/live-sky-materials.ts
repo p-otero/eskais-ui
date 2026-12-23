@@ -1,6 +1,6 @@
 import { noiseTile, sampleTile } from "@/components/ui/live-sky-noise"
 import type { Rgb, SkyPalette } from "@/components/ui/live-sky-palette"
-import type { Building } from "@/components/ui/live-sky-street"
+import { Balconies, type Building, BuildingStyle } from "@/components/ui/live-sky-street"
 import { bayAt, floorsOf, hasGallery, surfaces, windowRect, type Hit } from "@/components/ui/live-sky-trace"
 
 /** How a surface takes light: matte, glass, a blind or curtain lit from behind, painted metal or wood, a lantern, frosted glass. */
@@ -67,7 +67,7 @@ function baseOf(building: Building, palette: SkyPalette): Rgb {
 }
 
 function masonry(building: Building, along: number, height: number) {
-  if (building.style === "stone") {
+  if (building.style === BuildingStyle.stone) {
     const course = Math.floor(height / 0.42)
     const shifted = along + (course % 2) * 0.45
     const block = Math.floor(shifted / 0.9)
@@ -76,7 +76,7 @@ function masonry(building: Building, along: number, height: number) {
     const tone = 0.86 + hash(building.seed, course, block) * 0.2
     return (joint ? 0.72 : tone) * (0.9 + 0.2 * fine(along * 0.9, height * 0.9))
   }
-  if (building.style === "modern") {
+  if (building.style === BuildingStyle.modern) {
     const joint = along % 1.2 < 0.012 || height % 0.6 < 0.012
     return joint ? 0.78 : 0.94 + hash(building.seed, Math.floor(height / 0.6), Math.floor(along / 1.2)) * 0.08
   }
@@ -106,7 +106,7 @@ function weathering(building: Building, along: number, height: number) {
 function wallOcclusion(building: Building, along: number, height: number) {
   let occlusion = 1
   const above = Math.ceil(height / building.floorHeight)
-  const projected = hasGallery(building, above) || (building.balconies !== "none" && above < floorsOf(building))
+  const projected = hasGallery(building, above) || (building.balconies !== Balconies.none && above < floorsOf(building))
   if (projected) occlusion *= 1 - 0.4 * Math.exp(-(above * building.floorHeight - height) / 0.35)
   occlusion *= 1 - 0.45 * Math.exp(-(building.height - 0.6 - height) / 0.3)
   if (building.neighbours[0] > height) occlusion *= 1 - 0.35 * Math.exp(-(along - building.start) / 0.5)
@@ -125,7 +125,7 @@ function windowGlass(sample: Sample, hit: Hit, building: Building, distance: num
   const span = rect.z1 - rect.z0
   const tall = rect.y1 - rect.y0
   const edge = Math.min(across, span - across, up, tall - up)
-  const casement = building.style !== "modern" && floor > 0
+  const casement = building.style !== BuildingStyle.modern && floor > 0
   const mullion = casement && (Math.abs(across - span / 2) < frameM / 2 || Math.abs(up - tall * 0.74) < frameM / 2)
   if (edge < frameM || mullion) {
     set(
@@ -140,7 +140,7 @@ function windowGlass(sample: Sample, hit: Hit, building: Building, distance: num
   const pick = hash(building.seed, floor, bay)
   const rank = floor === 0 ? 0.05 + pick * 0.3 : 0.02 + pick * 0.98
   const blinds =
-    building.style === "render" || building.style === "stone"
+    building.style === BuildingStyle.render || building.style === BuildingStyle.stone
       ? [0, 0, 0.3, 0.55, 0.85, 1][Math.floor(hash(bay, floor, building.seed * 13) * 6)]!
       : 0
   if (floor > 0 && hit.v > 1 - blinds) {
@@ -216,21 +216,21 @@ function sampleSurface(hit: Hit, palette: SkyPalette, into: Sample) {
     case surfaces.slabUnder:
       set(
         into,
-        building.balconies === "continuous" ? [0.8, 0.8, 0.78] : base,
+        building.balconies === Balconies.continuous ? [0.8, 0.8, 0.78] : base,
         0.92,
         finishes.matte,
         0.55 + 0.45 * hit.v,
       )
       break
     case surfaces.slabEdge:
-      set(into, building.balconies === "continuous" ? [0.84, 0.84, 0.82] : base, 1, finishes.matte)
+      set(into, building.balconies === Balconies.continuous ? [0.84, 0.84, 0.82] : base, 1, finishes.matte)
       break
     case surfaces.railing:
       set(
         into,
-        building.balconies === "continuous" ? frostedGlass : iron,
+        building.balconies === Balconies.continuous ? frostedGlass : iron,
         1,
-        building.balconies === "continuous" ? finishes.frosted : finishes.metal,
+        building.balconies === Balconies.continuous ? finishes.frosted : finishes.metal,
       )
       break
     case surfaces.galleryFront:
@@ -241,11 +241,11 @@ function sampleSurface(hit: Hit, palette: SkyPalette, into: Sample) {
       break
     case surfaces.corniceFront: {
       const profile = hit.v < 0.22 ? 0.72 : hit.v < 0.5 ? 0.9 : hit.v < 0.8 ? 1.06 : 0.94
-      set(into, building.style === "galeria" ? whitePaint : base, profile, finishes.matte)
+      set(into, building.style === BuildingStyle.galeria ? whitePaint : base, profile, finishes.matte)
       break
     }
     case surfaces.corniceUnder:
-      set(into, building.style === "galeria" ? whitePaint : base, 0.85, finishes.matte, 0.45 + 0.4 * hit.v)
+      set(into, building.style === BuildingStyle.galeria ? whitePaint : base, 0.85, finishes.matte, 0.45 + 0.4 * hit.v)
       break
     case surfaces.gable:
       set(

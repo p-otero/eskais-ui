@@ -1,5 +1,9 @@
 import { createRovingFocus, definePrimitive, selects, type RovingFocusMoveContext } from "@ui-sdk/core"
 
+const SCROLLING_OVERFLOW = new Set(["auto", "scroll"])
+/** Space, or `x` as in a mail list, toggles the focused row's check. */
+const TOGGLE_KEYS = new Set([" ", "x"])
+
 type RowNavigationOptions = {
   /** Every row's id in order, including rows a virtualized collection hasn't rendered. Defaults to the rendered rows. */
   ids?: readonly string[]
@@ -14,13 +18,13 @@ type RowNavigationOptions = {
 const fallbackPage = 10
 
 function isActivator(el: HTMLElement) {
-  return el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement || el.getAttribute("role") === "button"
+  return el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement || el.matches("[role=button]")
 }
 
 function scrollParent(el: HTMLElement) {
   for (let node = el.parentElement; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node)
-    if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node
+    if (SCROLLING_OVERFLOW.has(overflowY) && node.scrollHeight > node.clientHeight) return node
   }
   return null
 }
@@ -96,7 +100,7 @@ const rowNavigation = definePrimitive({
         if (event.key === "Enter" && onOpen && !isActivator(el)) {
           event.preventDefault()
           onOpen(id, event)
-        } else if ((event.key === " " || event.key === "x") && onToggle) {
+        } else if (TOGGLE_KEYS.has(event.key) && onToggle) {
           event.preventDefault()
           onToggle(id, event)
         }
@@ -129,5 +133,5 @@ const rowNavigation = definePrimitive({
   agent: { actions: [], shown: () => false },
 })
 
-export { rowNavigation, rowsPerPage }
+export { rowNavigation, rowsPerPage, TOGGLE_KEYS }
 export type { RowNavigationOptions }

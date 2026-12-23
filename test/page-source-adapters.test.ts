@@ -18,6 +18,7 @@ import { relaySource } from "@/lib/page-source-relay"
 import { offsetSource, pagedSource, type PagedSourceOptions } from "@/lib/page-source-rest"
 import { springPageSource, springSliceSource } from "@/lib/page-source-spring"
 import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
+import type { CursorDirection } from "@eskais/app-sdk"
 
 type Task = { id: number; title: string }
 type Filter = { status?: string }
@@ -29,7 +30,7 @@ function pageRequest(page: number, size = 3, extra: Partial<PageRequest<Filter>>
   return { filter: {}, sort: [], size, position: { page }, ...extra }
 }
 
-function cursorRequest(cursor: string | null, direction: "forward" | "backward" = "forward", size = 3) {
+function cursorRequest(cursor: string | null, direction: CursorDirection = "forward", size = 3) {
   return { filter: {}, sort: [], size, position: { cursor, direction } } satisfies PageRequest<Filter>
 }
 

@@ -1,26 +1,29 @@
 import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { AssigneeToken } from "../../src/entry/features.ts"
+import { defineQueryCodec, flagParam, PageStyle, QueryPreset, SortSyntax } from "../../src/entry/auth.ts"
 import {
-  AssigneeToken,
-  defineQueryCodec,
+  choiceField,
+  data,
+  datetimeField,
   defineResource,
   defineUrlState,
+  defineValues,
   defineView,
-  FilterKind,
-  flagParam,
-  isOneOf,
   memoryRouter,
   memoryService,
-  PageStyle,
-  QueryPreset,
   restService,
   SortDirection,
-  SortSyntax,
-  springService,
+  textField,
+  type ResourceService,
 } from "../../src/index.ts"
+import { springService } from "../../src/entry/spring.ts"
+import { isOneOf } from "../../src/entry/blocks.ts"
 import { queryOfSearch, resourceHandler } from "../../src/next/server/handler.ts"
 import { signal } from "../fixtures.ts"
+
+const ticketStatus = defineValues({ open: "Open", pending: "Pending", solved: "Solved", closed: "Closed" })
 
 const ticket = z.object({
   id: z.number(),
@@ -30,7 +33,7 @@ const ticket = z.object({
   slaDueAt: z.iso.datetime(),
 })
 type Ticket = z.infer<typeof ticket>
-type TicketFilter = { status?: string; assignee?: string }
+type TicketFilter = { status?: Ticket["status"]; assignee?: string }
 
 const rows: Ticket[] = Array.from({ length: 45 }, (_, index) => ({
   id: index + 1,
@@ -48,19 +51,25 @@ const ticketsBackend = defineQueryCodec<TicketFilter>({
   params: { assignee: { name: "assigneeId" } },
 })
 
-function supportTickets() {
-  const store = memoryService(ticket, { rows })
-  const resource = defineResource<Ticket>()<number, TicketFilter>({
-    key: "tickets",
-    schema: ticket,
-    service: store,
+const ticketsOver = (service: ResourceService<Ticket, number>) =>
+  defineResource("tickets", {
+    one: "Ticket",
+    other: "Tickets",
+    service,
     title: (row) => row.subject,
-    filters: [
-      { key: "status", as: FilterKind.select },
-      { key: "assignee", as: FilterKind.select },
-    ],
+    fields: {
+      id: data(z.number()),
+      subject: textField({ required: true }),
+      status: choiceField(ticketStatus, { required: true, filter: true }),
+      assignee: textField({ required: true, filter: true }),
+      slaDueAt: datetimeField({ required: true }),
+    },
     defaultSort: [{ field: "slaDueAt", direction: SortDirection.asc }],
   })
+
+function supportTickets() {
+  const store = memoryService(ticket, { rows })
+  const resource = ticketsOver(store)
   const handler = resourceHandler(resource, { service: store, query: ticketsBackend })
   const requests: string[] = []
   const client = restService<Ticket, number, TicketFilter>("/api/tickets", {
@@ -132,13 +141,7 @@ describe("a backend that pages by offset and sorts with two params", () => {
       sort: { syntax: SortSyntax.pair, directions: { asc: "ASC", desc: "DESC" } },
     })
     const store = memoryService(ticket, { rows })
-    const resource = defineResource<Ticket>()<number, TicketFilter>({
-      key: "tickets",
-      schema: ticket,
-      service: store,
-      title: (row) => row.subject,
-      filters: [{ key: "status", as: FilterKind.select }],
-    })
+    const resource = ticketsOver(store)
     const handler = resourceHandler(resource, { service: store, query: offsetBackend })
     const requests: string[] = []
     const client = restService<Ticket, number, TicketFilter>("/api/tickets", {
@@ -166,12 +169,7 @@ describe("a backend that pages by offset and sorts with two params", () => {
   test("a limit above the cap serves the cap's worth of rows from the requested offset", async () => {
     const offsetBackend = defineQueryCodec<TicketFilter>({ page: { style: PageStyle.offset } })
     const store = memoryService(ticket, { rows })
-    const resource = defineResource<Ticket>()<number, TicketFilter>({
-      key: "tickets",
-      schema: ticket,
-      service: store,
-      title: (row) => row.subject,
-    })
+    const resource = ticketsOver(store)
     const handler = resourceHandler(resource, { service: store, query: offsetBackend, maxPageSize: 10 })
     const listAt = async (query: string) => {
       const url = `http://app.test/api/tickets?sort=id.asc&${query}`

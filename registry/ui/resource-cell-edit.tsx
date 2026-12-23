@@ -5,7 +5,7 @@ import { useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { InlineEdit } from "@/components/ui/inline-edit"
 import { toast } from "@/components/ui/toast"
 import { ResourceCellChoice } from "@/components/ui/resource-cell-choice"
-import type { CellEditor } from "@/components/ui/resource-cell-editor"
+import { cellsForAgents, createCellEditor, type CellEditor } from "@/components/ui/resource-cell-editor"
 import { isElementOf, stringOf } from "@/lib/narrow"
 
 const cellSelector = "[data-resource-cell]:not([data-disabled])"
@@ -105,6 +105,7 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
       value={editor.text(row, column.key)}
       disabled={refused !== undefined}
       editButton={false}
+      labelInName
       labels={{ hint: refused ?? hint }}
       title={refused}
       validate={(text) => {
@@ -131,13 +132,13 @@ function ResourceCellEdit<T>({ editor, row, column, title, hint, children }: Res
  */
 function editableCell<T>(
   cell: Omit<ResourceCellEditProps<T>, "editor" | "column" | "children"> & {
-    editor: CellEditor<T> | undefined
+    editor: CellEditor<T>
     column: { key: string; label: string }
   },
   render: (links: boolean) => ReactNode,
 ) {
   const { editor, column } = cell
-  if (editor?.keys.has(column.key) !== true) return render(true)
+  if (!editor.keys.has(column.key)) return render(true)
   return (
     <ResourceCellEdit {...cell} editor={editor}>
       {render(false)}
@@ -145,5 +146,5 @@ function editableCell<T>(
   )
 }
 
-export { ResourceCellEdit, editableCell }
+export { cellsForAgents, createCellEditor, ResourceCellEdit, editableCell }
 export type { ResourceCellEditProps }

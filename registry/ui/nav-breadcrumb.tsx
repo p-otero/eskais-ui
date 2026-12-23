@@ -1,6 +1,8 @@
 "use client"
 
-import { resolveText, ResourceScreen, type AnyResource, type Nav, type TrailEntry } from "@eskais/app-sdk"
+import { resolveText, type AnyResource, type Nav, type TrailEntry } from "@eskais/app-sdk"
+import { ScreenKind } from "@eskais/app-sdk"
+import { dataLabelsOf } from "@eskais/app-sdk"
 import { useDataLayer, useLabels, useNav, useResource } from "@eskais/app-sdk/react"
 import { Fragment } from "react"
 
@@ -21,11 +23,11 @@ function RecordTitle({ resource, id, fallback }: { resource: AnyResource; id: st
 function EntryLabel({ entry }: { entry: TrailEntry }) {
   const { locale } = useDataLayer()
   const resource = entry.item?.resource?.in(locale)
-  const labels = useLabels(resource)
+  const labels = useLabels(dataLabelsOf, resource)
   const label = resolveText(entry.label, locale)
-  if (entry.screen === ResourceScreen.create)
+  if (entry.screen === ScreenKind.create)
     return resource?.createLabel ?? labels.create(resource ? resource.label(1) : "")
-  if (entry.screen === ResourceScreen.edit) return labels.edit
+  if (entry.screen === ScreenKind.edit) return labels.edit
   if (entry.record) return <RecordTitle resource={entry.record.resource} id={entry.record.id} fallback={label} />
   return label
 }
@@ -43,7 +45,7 @@ type NavBreadcrumbProps<Route> = {
  * top-level page, whose title already says where it is.
  */
 function NavBreadcrumb<Route>({ nav, currentPage = false, className }: NavBreadcrumbProps<Route>) {
-  const { labels } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const state = useNav(nav)
   if (state.trail.length < 2) return null
   const steps = currentPage ? state.trail : state.trail.slice(0, -1)

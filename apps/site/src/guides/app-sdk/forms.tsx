@@ -1,7 +1,7 @@
 import { lazy } from "react"
 
 import {
-  capabilityCode,
+  conditionCode,
   consentCode,
   draftGuard,
   flowCode,
@@ -9,7 +9,7 @@ import {
   linesCode,
   minorUnitsCode,
 } from "./forms-samples"
-import { capabilityExamples, consentExamples, draftExamples, flowExamples } from "./examples/forms"
+import { conditionExamples, consentExamples, draftExamples, flowExamples } from "./examples/forms"
 import { Gallery, LivePreview } from "./gallery"
 import { Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
 
@@ -36,9 +36,9 @@ export function AppSdkForms() {
       <H2 id="flows">Multi-step flows</H2>
       <P>
         <Code>defineFlow</Code> is a wizard over one schema. Each step checks only its own fields, then its async{" "}
-        <Code>guard</Code>, which can refuse with a reason from the catalog; <Code>skip</Code> leaves a step out by the
-        values. Back and Next keep every value, the progress is a draft (a reload resumes it, leaving a begun flow asks
-        first) and <Code>complete</Code> parses everything before <Code>run</Code>.
+        <Code>guard</Code>, which can refuse with a reason; <Code>skip</Code> leaves a step out by the values. Back and
+        Next keep every value, the progress is a draft (a reload resumes it, leaving a begun flow asks first) and{" "}
+        <Code>complete</Code> parses everything before <Code>run</Code>.
       </P>
       <Pre code={flowCode} />
       <P>
@@ -63,20 +63,27 @@ export function AppSdkForms() {
       </LivePreview>
       <Gallery id="flows-examples" title="Flow examples" examples={flowExamples} />
 
+      <H2 id="text">Spaces around a text</H2>
+      <P>
+        A <Code>text</Code> is checked and sent without the spaces at its ends, whoever gives it: a form, a cell, an
+        action, an import or an agent. A name of only spaces fails <Code>required</Code>. The box keeps what&apos;s
+        typed, and a text nobody touched goes as the backend had it. <Code>trim: false</Code> sends them too, and a
+        password always does.
+      </P>
+
       <H2 id="lines">Lines and nested bodies</H2>
       <P>
-        An order created with its lines sends one nested body. Declare it on the service, as <Code>restService</Code>
-        &apos;s <Code>Create</Code> and <Code>Update</Code>, and <Code>useResourceMutations</Code> and{" "}
-        <Code>ResourceForm</Code> take it; a resource whose service doesn&apos;t say keeps partial rows. Its lines, an
-        embedded list or an inline <Code>hasMany</Code>, are a <Code>ResourceLines</Code> table in the form:
+        An order created with its lines sends one nested body. Declare them as one <Code>lines</Code> field, with the
+        fields of a line inside, and <Code>useResourceMutations</Code> and <Code>ResourceForm</Code> take the whole
+        body. In the form they are a <Code>ResourceLines</Code> table:
       </P>
       <Ul>
         <li>
           add, remove and move lines up or down from the keyboard, with a running total in the reader&apos;s language;
         </li>
         <li>
-          each line&apos;s errors on its cell, from the schema or the server: <Code>lines[2].quantity</Code> as Spring
-          writes it, or <Code>lines.2.quantity</Code>;
+          each line&apos;s errors on its cell, from the field&apos;s rules or the server: <Code>lines[2].quantity</Code>{" "}
+          as Spring writes it, or <Code>lines.2.quantity</Code>;
         </li>
         <li>
           agents <Code>add</Code>, <Code>remove</Code>, <Code>moveUp</Code> and <Code>moveDown</Code> lines by number,
@@ -92,9 +99,9 @@ export function AppSdkForms() {
 
       <H2 id="money">Amounts stored in cents</H2>
       <P>
-        Say <Code>minorUnits: true</Code> once, on the column or the field, when the backend stores 1234 for 12.34 €.
-        Everything follows: forms, lines and their total, tables, records, filters, dashboards, history, imports and
-        exports. The schema, the URL and the request keep 1234; people and agents see and give 12.34.
+        Say <Code>units: MoneyUnits.minor</Code> once, in <Code>defineApp</Code>, when the backend stores 1234 for 12.34
+        €. Every <Code>money</Code> field follows: forms, lines and their total, tables, records, filters, dashboards,
+        history, imports and exports. The row, the URL and the request keep 1234; people and agents see and give 12.34.
       </P>
       <Pre code={minorUnitsCode} />
       <Ul>
@@ -103,24 +110,25 @@ export function AppSdkForms() {
           them than it has is an error on the field, never a rounded amount.
         </li>
         <li>
-          The schema&apos;s <Code>min</Code>, <Code>max</Code> and <Code>multipleOf</Code> are in cents, and the field
-          shows them in the unit people type.
+          The field&apos;s <Code>min</Code> and <Code>max</Code> are in cents too, and the form shows them in the unit
+          people type.
         </li>
         <li>
-          In your own UI, <Code>{'fmt.currency(1234, "EUR", { minorUnits: true })'}</Code> prints €12.34.
+          In your own UI, <Code>fmt.currency(1234)</Code> prints €12.34: it reads the app&apos;s <Code>money</Code>.
         </li>
       </Ul>
 
-      <H2 id="capabilities">Capabilities</H2>
+      <H2 id="conditions">Conditions on the record</H2>
       <P>
-        A permission says who may; a capability says whether the record or the app lets it happen now: an invoice needs
-        the customer&apos;s tax id, a prescription a verified registration. <Code>defineCapability</Code> asks its{" "}
-        <Code>requires</Code> of the session first, then <Code>can</Code> about the record, and gives{" "}
-        <Code>{"{ allowed, reason }"}</Code> for a button and its tooltip. An action&apos;s <Code>capabilities</Code>{" "}
-        turn it off with the reason in tables, records and the palette, and an agent&apos;s call fails with it.
+        An action&apos;s <Code>can</Code> says who may, with the permissions the backend sends, and whether the record
+        or the app lets it happen now: an invoice needs the customer&apos;s tax id, a prescription a verified
+        registration. It takes the row (none for a global action), <Code>has</Code> and the user, and answers{" "}
+        <Code>true</Code>, or <Code>{"{ allowed: false, reason }"}</Code>. The action is off with the reason in tables,
+        records and the palette, <Code>useAction</Code>&apos;s <Code>decision</Code> carries it for a button of your
+        own, and an agent&apos;s call fails with it.
       </P>
-      <Pre code={capabilityCode} />
-      <Gallery id="capabilities-examples" title="Capability examples" examples={capabilityExamples} />
+      <Pre code={conditionCode} />
+      <Gallery id="conditions-examples" title="Condition examples" examples={conditionExamples} />
 
       <H3 id="consent">Legal consent</H3>
       <P>

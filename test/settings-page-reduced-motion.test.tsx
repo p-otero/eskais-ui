@@ -4,6 +4,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { SettingsPage, SettingsRow, SettingsSection } from "@/components/ui/settings-page"
 import { Switch } from "@/components/ui/switch"
 
+const LOCATION = "location"
+
 type Observed = { callback: IntersectionObserverCallback; elements: Element[] }
 let observers: Observed[] = []
 const tops = new Map<string, number>()
@@ -69,7 +71,7 @@ function Settings() {
 const current = () =>
   within(screen.getByRole("navigation", { name: "Settings sections" }))
     .getAllByRole("link")
-    .find((link) => link.getAttribute("aria-current") === "location")?.textContent
+    .find((link) => link.getAttribute("aria-current") === LOCATION)?.textContent
 
 test("with reduced motion, a late report from the bottom of the page doesn't take the current section from the one pressed", () => {
   render(<Settings />)
@@ -94,4 +96,25 @@ test("a second jump isn't released early by the first jump's timer", () => {
 
   intersect(["posture"])
   expect(current()).toBe("Account")
+})
+
+test("a jump still scrolling after a second keeps its section marked until the page stops", () => {
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {})
+  tops.set("posture", 2000)
+  render(<Settings />)
+  fireEvent.click(screen.getByRole("link", { name: "Posture" }))
+
+  tops.set("posture", 900)
+  act(() => vi.advanceTimersByTime(1000))
+  intersect(["security"])
+  expect(current()).toBe("Posture")
+
+  tops.set("posture", 600)
+  act(() => vi.advanceTimersByTime(2000))
+  intersect(["security"])
+  expect(current()).toBe("Posture")
+
+  tops.set("posture", 900)
+  intersect(["security"])
+  expect(current()).toBe("Security")
 })

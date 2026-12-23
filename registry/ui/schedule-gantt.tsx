@@ -40,7 +40,7 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { useGanttReveal } from "@/components/ui/use-gantt-reveal"
 import { useGanttDayWidth } from "@/components/ui/use-gantt-day-width"
 import { useInstanceState } from "@/components/ui/use-instance-state"
-import { useVirtualRows } from "@/components/ui/virtual-rows"
+import { SegmentType, useVirtualRows } from "@/components/ui/virtual-rows"
 import { cn, cssVars } from "@/lib/utils"
 
 // Perf: the lane is worked out in CSS, as tall as the scrollbar only when the days don't fit; measured, it would shift
@@ -263,7 +263,8 @@ function ScheduleGantt({
       "aria-rowcount": layout.rows.length,
       className: cn("flex flex-col", state.dragging !== null && "cursor-grabbing"),
       children: virtual.segments.map((segment) => {
-        if (segment.type === "gap") return <div key={segment.key} aria-hidden="true" style={{ height: segment.size }} />
+        if (segment.type === SegmentType.gap)
+          return <div key={segment.key} aria-hidden="true" style={{ height: segment.size }} />
         const row = layout.rows[segment.index]
         if (!row) return null
         return (

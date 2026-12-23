@@ -6,15 +6,16 @@ import { useState } from "react"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
-import { Conversation, ConversationMessage } from "@/components/ui/conversation"
+import { Conversation, ConversationMessage, ConversationRole } from "@/components/ui/conversation"
 import { ConversationComposer } from "@/components/ui/conversation-composer"
 import { conversation } from "@/components/ui/conversation-primitive"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
-type Message = { id: string; from: "user" | "assistant"; text: string }
+type Message = { id: string; from: typeof ConversationRole.user | typeof ConversationRole.assistant; text: string }
 
 const initialMessages: Message[] = [
   { id: "m1", from: "user", text: "Can you rename the project?" },
@@ -75,7 +76,7 @@ function Thread({ onSend }: { onSend?: (text: string) => unknown }) {
             key={message.id}
             messageId={message.id}
             from={message.from}
-            author={message.from === "assistant" ? "Atlas" : undefined}
+            author={message.from === ConversationRole.assistant ? "Atlas" : undefined}
           >
             {message.text}
           </ConversationMessage>
@@ -239,9 +240,7 @@ test("an agent reads the messages, jumps to the latest and sends through the com
   await flush()
   await scrollUp(screen.getByRole("log", { name: "Thread with Atlas" }))
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const thread = components.find((entry) => entry.component === "conversation")
   expect(thread?.label).toBe("Thread with Atlas")

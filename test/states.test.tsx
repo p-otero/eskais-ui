@@ -10,6 +10,7 @@ import { ErrorState } from "@/components/ui/error-state"
 import { LoadingState } from "@/components/ui/loading-state"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -355,9 +356,7 @@ test("an agent finds the retry and details controls by name and retries", async 
       details="503"
     />,
   )
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const names = entries.map((entry) => entry.label)
   expect(names).toContain("Retry loading")

@@ -132,10 +132,14 @@ test("allows a route handler that forwards to the backend", () => {
   expect(allowsRouteHandler()).toEqual([])
 })
 
-const service = `import { defineResource, readOnlyService } from "@eskais/app-sdk"
-export const reports = defineResource()({
-  key: "reports",
+const service = `import { data, defineResource, readOnlyService, textField } from "@eskais/app-sdk"
+import { z } from "zod"
+export const reports = defineResource("reports", {
+  one: "Report",
+  other: "Reports",
   service: readOnlyService({ list: async () => (await fetch("/api/reports")).json() }),
+  title: (row) => row.name,
+  fields: { id: data(z.string()), name: textField() },
 })
 `
 const allowsService = flagged(service, "src/admin/reports.ts")

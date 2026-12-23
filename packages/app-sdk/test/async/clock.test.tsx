@@ -2,16 +2,12 @@ import { act, render, renderHook, screen } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-import {
-  firebaseErrors,
-  Granularity,
-  httpServiceError,
-  problemDetailError,
-  retryAtOf,
-  responseErrors,
-} from "../../src/index.ts"
+import { httpServiceError, problemDetailError, responseErrors } from "../../src/index.ts"
+import { firebaseErrors } from "../../src/entry/auth.ts"
+import { Granularity } from "../../src/entry/live.ts"
+import { retryAtOf } from "../../src/async/retry-after.ts"
 import { runningTickers } from "../../src/async/clock.ts"
-import { useCooldown, useNow } from "../../src/react/index.ts"
+import { useCooldown, useNow } from "../../src/react/entry/live.ts"
 
 const start = new Date("2026-12-04T10:00:00.250Z").getTime()
 

@@ -19,7 +19,7 @@ function useTeletextSubpages(
     const schedule = () => {
       clearInterval(timer)
       timer = undefined
-      if (!onScreen || document.visibilityState === "hidden") return
+      if (!onScreen || document.hidden) return
       timer = setInterval(() => {
         if (!held()) turn()
       }, intervalMs)

@@ -2,7 +2,7 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { VoiceInput, type VoiceInputState, type VoiceInputVariant } from "@/components/ui/voice-input"
-import { requestMicrophone, stopStream } from "@/lib/microphone"
+import { MicrophoneState, requestMicrophone, stopStream } from "@/lib/microphone"
 
 function LiveVoiceInput({ variant }: { variant: VoiceInputVariant }) {
   const [state, setState] = useState<VoiceInputState>("idle")
@@ -12,7 +12,7 @@ function LiveVoiceInput({ variant }: { variant: VoiceInputVariant }) {
   const start = async () => {
     setState("requesting")
     const result = await requestMicrophone()
-    if (result.state !== "listening") {
+    if (result.state !== MicrophoneState.listening) {
       setState(result.state)
       return
     }

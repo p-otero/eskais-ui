@@ -1,18 +1,22 @@
 "use client"
 
-import { amountsIn, fromMinorUnits, toMinorUnits, type AmountField } from "@eskais/app-sdk"
+import { amountsIn, fromMinorUnits, toMinorUnits } from "@eskais/app-sdk/blocks"
+import { type AmountField } from "@eskais/app-sdk"
 import { useEffect, useEffectEvent, useRef } from "react"
 
 import { useFormInstance } from "@/components/ui/form"
+
+const CHANGE_EVENT = "change"
 
 const asksRecord = (field: AmountField): boolean =>
   (field.minorUnits === true && typeof field.currency === "function") || (field.fields?.some(asksRecord) ?? false)
 
 /**
  * Keeps what a person reads when they change the currency an amount is in: 12.34 typed in euros stays 12.34 in
- * dinars, stored as 12340 instead of 1234. An amount in minor units with one currency needs nothing.
+ * dinars, stored as 12340 instead of 1234. An amount in minor units with one currency needs nothing. `related` holds
+ * the records other than this one that say a currency: when they change, so may it.
  */
-function useKeptAmounts(fields: readonly AmountField[], record: unknown) {
+function useKeptAmounts(fields: readonly AmountField[], record: unknown, related?: unknown) {
   const form = useFormInstance()
   const asking = fields.filter(asksRecord)
   const enabled = asking.length > 0
@@ -35,12 +39,18 @@ function useKeptAmounts(fields: readonly AmountField[], record: unknown) {
     if (!enabled) return undefined
     settle(undefined)
     const subscription = form.watch((_values, { name, type }) => {
-      settle(type === "change" ? name : undefined)
+      settle(type === CHANGE_EVENT ? name : undefined)
     })
     return () => {
       subscription.unsubscribe()
     }
   }, [enabled, form])
+  const settled = useRef(related)
+  useEffect(() => {
+    if (settled.current === related) return
+    settled.current = related
+    settle("")
+  }, [related])
 }
 
 export { useKeptAmounts }

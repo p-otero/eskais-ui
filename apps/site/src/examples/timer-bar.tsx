@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { TimerBar, type TimerBarText } from "@/components/ui/timer-bar"
 import { startTimer, type CountdownTimer } from "@/lib/countdown-timer"
+import { TimerChangeReason } from "@/components/ui/timer-bar-primitive"
 
 const REST_MS = 90_000
 
@@ -30,7 +31,7 @@ export default function TimerBarDemo() {
         text={text}
         onTimerChange={(next, { reason, late }) => {
           setTimer(next)
-          if (reason === "finish") setEnded(late ? "It ended while you were away." : "Rest is over.")
+          if (reason === TimerChangeReason.finish) setEnded(late ? "It ended while you were away." : "Rest is over.")
         }}
       />
       {timer ? null : (

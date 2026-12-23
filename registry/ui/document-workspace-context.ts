@@ -3,8 +3,10 @@
 import type { CommandDialogController } from "@/components/ui/command-dialog"
 import { createContext, use, type RefObject } from "react"
 
-type DocumentWorkspaceMode = "edit" | "read"
-type DocumentSaveState = "saved" | "saving" | "unsaved" | "error"
+export const DocumentWorkspaceMode = { edit: "edit", read: "read" } as const
+export type DocumentWorkspaceMode = (typeof DocumentWorkspaceMode)[keyof typeof DocumentWorkspaceMode]
+export const DocumentSaveState = { saved: "saved", saving: "saving", unsaved: "unsaved", error: "error" } as const
+export type DocumentSaveState = (typeof DocumentSaveState)[keyof typeof DocumentSaveState]
 
 /** A heading of the open document, as `extractHeadings` (from `markdown-view`) returns it. */
 type DocumentHeading = {
@@ -130,11 +132,4 @@ function textBoxIn(root: HTMLElement | null) {
 }
 
 export { DocumentWorkspaceContext, documentWorkspaceLabels, findHeading, readHeadings, textBoxIn, useDocumentWorkspace }
-export type {
-  DocumentEditor,
-  DocumentHeading,
-  DocumentSaveState,
-  DocumentWorkspaceContextValue,
-  DocumentWorkspaceLabels,
-  DocumentWorkspaceMode,
-}
+export type { DocumentEditor, DocumentHeading, DocumentWorkspaceContextValue, DocumentWorkspaceLabels }

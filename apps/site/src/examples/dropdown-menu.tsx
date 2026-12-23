@@ -12,9 +12,11 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { toast } from "@/components/ui/toast"
 
+const RETRY = "retry"
+
 export default function DropdownMenuDemo() {
   return (
-    <DropdownMenu onAction={(value) => toast.success(`Task ${value === "retry" ? "retried" : "archived"}`)}>
+    <DropdownMenu onAction={(value) => toast.success(`Task ${value === RETRY ? "retried" : "archived"}`)}>
       <DropdownMenuTrigger aria-label="Actions for Index the docs">Actions</DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuGroup>

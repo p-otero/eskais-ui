@@ -37,8 +37,9 @@ import {
 import { ControlTooltip, type ControlTooltipOption } from "@/components/ui/tooltip"
 import { useExactSetValue } from "@/components/ui/use-exact-set-value"
 import { useTypingLocale } from "@/lib/locale"
-import { keepsAsTyped, readNumberText, type NumberTextReading } from "@/lib/number-text"
+import { keepsAsTyped, type NumberTextReading, NumberTextStatus, readNumberText } from "@/lib/number-text"
 import { cn, cnState } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
 
 type NumberInputText = {
   locale: string
@@ -48,8 +49,11 @@ type NumberInputText = {
   unreadable: boolean
   flag: (input: HTMLInputElement, unreadable: boolean) => void
   message: string
-  /** The typed text's nearest bound, as text, for a number outside them; only without `snap`. */
+  /** What to type instead of a number outside the bounds: the nearest one, or itself with `clamp={false}`; only without `snap`. */
   boundFor: (typed: string) => string | undefined
+  /** With `clamp={false}`, lets the next typed number be outside the bounds, down to `lowest`. */
+  openBounds: ((lowest?: number) => void) | undefined
+  closeBounds: () => void
   hold: (input: HTMLInputElement | null) => void
 }
 
@@ -59,8 +63,14 @@ const defaultUnreadable = (example: string) => `Enter a number like ${example}.`
 
 function misreadByUiSdk(text: string, { locale, format }: NumberInputText): NumberTextReading | undefined {
   const reading = readNumberText(text, locale, format)
-  if (reading.status === "number") return reading.value === parseNumber(text, locale, format) ? undefined : reading
+  if (reading.status === NumberTextStatus.number)
+    return reading.value === parseNumber(text, locale, format) ? undefined : reading
   return keepsAsTyped(reading, text, locale, format) ? reading : undefined
+}
+
+function readNumber(typed: string, { locale, format }: NumberInputText) {
+  const reading = readNumberText(typed, locale, format)
+  return reading.status === NumberTextStatus.number ? reading.value : undefined
 }
 
 function retypeForUiSdk(input: HTMLInputElement, text: string) {
@@ -74,12 +84,19 @@ function retypeForUiSdk(input: HTMLInputElement, text: string) {
 function letSeparatorsIn(input: HTMLInputElement, text: NumberInputText) {
   const onBeforeInput = (event: InputEvent) => {
     const { data } = event
-    if (event.isComposing || !event.inputType.startsWith("insert") || !data) return
+    if (event.isComposing || !event.inputType.startsWith("insert") || !data) {
+      text.openBounds?.()
+      return
+    }
     const start = input.selectionStart ?? input.value.length
     const next = input.value.slice(0, start) + data + input.value.slice(input.selectionEnd ?? start)
     const options = { allowNegative: text.allowNegative }
-    if (!/[.,]/.test(next) || isPartialNumber(next, text.locale, text.format, options)) return
-    if (isPartialNumber(next.replace(/[.,]/g, ""), text.locale, text.format, options)) event.stopImmediatePropagation()
+    const isPartial = isPartialNumber(next, text.locale, text.format, options)
+    if (!isPartial && !isPartialNumber(next.replace(/[.,]/g, ""), text.locale, text.format, options)) return
+    if (text.openBounds) {
+      text.openBounds(readNumber(next, text))
+    }
+    if (!isPartial || text.openBounds) event.stopImmediatePropagation()
   }
   input.addEventListener("beforeinput", onBeforeInput, { capture: true })
   return () => {
@@ -106,6 +123,11 @@ type NumberInputProps = ComponentProps<typeof NumberInputPrimitive> & {
    */
   snap?: boolean
   /**
+   * `false`, with `snap={false}`, also keeps a number outside `min` and `max` as it was typed, pasted or set by an
+   * agent, for a form to say what's wrong with it. The arrows and the buttons still stop at them. Default `true`.
+   */
+  clamp?: boolean
+  /**
    * What the field says when typed text reads as two numbers, like `1.234` in fr-FR, or has separators in the wrong
    * places; `example` is 1234.5 in the field's format.
    */
@@ -123,6 +145,7 @@ function NumberInput({
   onValueChange,
   unreadableMessage = defaultUnreadable,
   snap = true,
+  clamp: clamps = true,
   controller: givenController,
   ...props
 }: NumberInputProps) {
@@ -137,14 +160,12 @@ function NumberInput({
   const message = unreadableMessage(
     formatNumber(1234.5, typingLocale, { ...format, useGrouping: true, maximumFractionDigits: 2 }),
   )
-  const { min, max } = props
-  const allowNegative = (min ?? Number.NEGATIVE_INFINITY) < 0
-  useExactSetValue(controller, !snap, (value) => {
-    if (!input.current) return undefined
-    changed.current = false
-    retypeForUiSdk(input.current, formatNumber(clamp(value, min, max), typingLocale, format))
-    return changed.current
-  })
+  const { min, max, ...rest } = props
+  const keepsOutside = !snap && !clamps
+  const allowNegative = keepsOutside || (min ?? Number.NEGATIVE_INFINITY) < 0
+  // Workaround: UI SDK (0.1.0-beta.25) takes no typed number outside its bounds and has no option against it, so they
+  // open from just before a change of the text until it's read. Its keypad and its steps never see them open.
+  const [lowest, setLowest] = useState<number>()
   const text = useMemo<NumberInputText>(
     () => ({
       locale: typingLocale,
@@ -154,9 +175,22 @@ function NumberInput({
       message,
       boundFor: (typed) => {
         const reading = snap ? undefined : readNumberText(typed, typingLocale, format)
-        if (reading?.status !== "number") return undefined
+        if (reading?.status !== NumberTextStatus.number) return undefined
         const bounded = clamp(reading.value, min, max)
-        return bounded === reading.value ? undefined : formatNumber(bounded, typingLocale, format)
+        if (bounded === reading.value) return undefined
+        if (!keepsOutside) return formatNumber(bounded, typingLocale, format)
+        // Spec: text that came with no `beforeinput`, a browser's autofill, was read with the bounds closed.
+        return controller.getValue() === reading.value ? undefined : `${typed} `
+      },
+      openBounds: keepsOutside
+        ? (down = 0) => {
+            flushSync(() => {
+              setLowest(down)
+            })
+          }
+        : undefined,
+      closeBounds: () => {
+        setLowest(undefined)
       },
       hold: (element) => {
         input.current = element
@@ -167,8 +201,28 @@ function NumberInput({
         showFieldInvalid(invalid)
       },
     }),
-    [typingLocale, format, snap, min, max, allowNegative, unreadable, message, showFieldInvalid],
+    [
+      typingLocale,
+      format,
+      snap,
+      keepsOutside,
+      controller,
+      min,
+      max,
+      allowNegative,
+      unreadable,
+      message,
+      showFieldInvalid,
+    ],
   )
+  useExactSetValue(controller, !snap, (value) => {
+    if (!input.current) return undefined
+    changed.current = false
+    text.openBounds?.(value)
+    const kept = keepsOutside ? value : clamp(value, min, max)
+    retypeForUiSdk(input.current, formatNumber(kept, typingLocale, format))
+    return changed.current
+  })
   return (
     <NumberInputTextContext value={text}>
       <NumberInputPrimitive
@@ -176,13 +230,13 @@ function NumberInput({
         format={format}
         controller={snap ? givenController : controller}
         onValueChange={(value, details) => {
-          if (!snap && details.reason === "input-commit") {
+          if (!snap && details.reason === ChangeReason.inputCommit) {
             details.cancel()
             return
           }
           const target = details.event?.target
           if (
-            details.reason === "input-change" &&
+            details.reason === ChangeReason.inputChange &&
             target instanceof HTMLInputElement &&
             misreadByUiSdk(target.value, text)
           ) {
@@ -194,7 +248,9 @@ function NumberInput({
           changed.current = !details.canceled
         }}
         className={cnState("flex flex-col gap-inline", className)}
-        {...props}
+        min={lowest === undefined || min === undefined ? min : Math.min(min, lowest)}
+        max={lowest === undefined ? max : undefined}
+        {...rest}
       />
     </NumberInputTextContext>
   )
@@ -255,6 +311,7 @@ function NumberInputControl({
     if (!text) return
     const bound = text.boundFor(input.value)
     if (bound !== undefined) {
+      text.openBounds?.(readNumber(bound, text))
       flushSync(() => {
         retypeForUiSdk(input, bound)
       })
@@ -262,7 +319,7 @@ function NumberInputControl({
     }
     const reading = misreadByUiSdk(input.value, text)
     if (!reading) return
-    if (reading.status === "number") {
+    if (reading.status === NumberTextStatus.number) {
       flushSync(() => {
         retypeForUiSdk(input, reading.text)
       })
@@ -285,6 +342,7 @@ function NumberInputControl({
       onInput={(event) => {
         onInput?.(event)
         if (text?.unreadable) text.flag(event.currentTarget, false)
+        if (text?.openBounds) text.closeBounds()
       }}
       onBlur={(event) => {
         onBlur?.(event)

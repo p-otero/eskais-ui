@@ -3,26 +3,20 @@
 import { useId, useState, type ReactNode } from "react"
 
 import { Checkbox, CheckboxGroup, CheckboxIndicator } from "@/components/ui/checkbox"
-import { DatePicker } from "@/components/ui/date-picker"
-import { Field, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select } from "@/components/ui/select"
 import { filterFieldLabels, type FilterFieldLabels } from "@/components/ui/filter-field-labels"
-import { NumberBox } from "@/components/ui/filter-field-number-box"
-import { ServerCombobox } from "@/components/ui/server-combobox"
-import {
-  isNumberFilter,
-  type DateRange,
-  type FilterField as FilterFieldDefinition,
-  type NumberOp,
-} from "@/lib/filter-schema"
+import { LazyRetry } from "@/components/ui/lazy-retry"
+import { lazyModule, LazyStatus, LoadStart, useLazyModules, type LazyModule } from "@/components/ui/use-lazy-module"
+import { appliesAtOnce } from "@/components/ui/filter-rules"
+import { type FilterField as FilterFieldDefinition, FilterFieldKind, type FilterSchema } from "@/lib/filter-schema"
 import { useLocale } from "@/lib/locale"
-import { isStringArray, stringOf } from "@/lib/narrow"
+import { isStringArray } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
 const legendClassName = "text-body-sm font-medium"
-const quieterThanLegendClassName = "font-normal text-muted-foreground"
 
 type FilterFieldProps = {
   field: FilterFieldDefinition
@@ -40,13 +34,16 @@ type FilterFieldProps = {
   className?: string
 }
 
-function TextControl({ field, value, onValueChange, onSubmit, className }: FilterFieldProps) {
+/** What each kind of filter's control takes: a `FilterField`'s props, its labels complete. */
+type FilterControlProps = Omit<FilterFieldProps, "labels"> & { labels: FilterFieldLabels }
+
+function TextControl({ field, value, onValueChange, onSubmit, className }: FilterControlProps) {
   return (
     <Field className={className}>
       <FieldLabel>{field.label}</FieldLabel>
       <Input
         value={typeof value === "string" ? value : ""}
-        placeholder={field.kind === "text" ? field.placeholder : undefined}
+        placeholder={field.kind === FilterFieldKind.text ? field.placeholder : undefined}
         onValueChange={(next) => {
           onValueChange(next === "" ? undefined : next)
         }}
@@ -66,15 +63,9 @@ function OptionsLabel({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
-function OptionsControl({
-  field,
-  value,
-  onValueChange,
-  labels,
-  className,
-}: FilterFieldProps & { labels: FilterFieldLabels }) {
+function OptionsControl({ field, value, onValueChange, labels, className }: FilterControlProps) {
   const labelId = useId()
-  if (field.kind !== "options") return null
+  if (field.kind !== FilterFieldKind.options) return null
   if (!field.multiple) {
     return (
       <Field className={className}>
@@ -119,14 +110,8 @@ function OptionsControl({
   )
 }
 
-function BooleanControl({
-  field,
-  value,
-  onValueChange,
-  labels,
-  className,
-}: FilterFieldProps & { labels: FilterFieldLabels }) {
-  if (field.kind !== "boolean") return null
+function BooleanControl({ field, value, onValueChange, labels, className }: FilterControlProps) {
+  if (field.kind !== FilterFieldKind.boolean) return null
   if (field.checkbox === true)
     return (
       <Label className={cn("flex items-center gap-items pointer-coarse:min-h-(--control-height-touch)", className)}>
@@ -161,243 +146,86 @@ function BooleanControl({
   )
 }
 
-const defaultOperators: readonly (NumberOp | "between")[] = ["eq", "gte", "lte", "between"]
+type FilterControlModule = { default: (props: FilterControlProps) => ReactNode }
 
-function NumberControl({
-  field,
-  value,
-  onValueChange,
-  onSubmit,
-  labels,
-  className,
-  locale,
-}: FilterFieldProps & { labels: FilterFieldLabels }) {
-  const current = isNumberFilter(value) ? value : undefined
-  const operators = field.kind === "number" ? (field.operators ?? defaultOperators) : defaultOperators
-  const [op, setOp] = useState<NumberOp | "between">(current?.op ?? operators[0] ?? "eq")
-  const [rangeEndsTyped, setRangeEndsTyped] = useState<{ min?: number; max?: number }>(() =>
-    current?.op === "between" ? { min: current.min, max: current.max } : {},
-  )
-  if (field.kind !== "number") return null
-  const single = current && current.op !== "between" ? current.value : undefined
-  const range = current?.op === "between" ? current : rangeEndsTyped
-  const setSingle = (next: number | undefined) => {
-    onValueChange(next === undefined ? undefined : { op: op === "between" ? "eq" : op, value: next })
-  }
-  const setRange = (min: number | undefined, max: number | undefined) => {
-    setRangeEndsTyped({ min, max })
-    onValueChange(min === undefined || max === undefined ? undefined : { op: "between", min, max })
-  }
-  const comparisonBesideValue = op !== "between"
+// Perf: a list loads only the controls its filters take; these three bring a calendar, a number field and a search.
+const loadedByKind = {
+  number: lazyModule<FilterControlModule>(() => import("@/components/ui/filter-field-number"), {
+    start: LoadStart.used,
+  }),
+  date: lazyModule<FilterControlModule>(() => import("@/components/ui/filter-field-date"), { start: LoadStart.used }),
+  remoteOption: lazyModule<FilterControlModule>(() => import("@/components/ui/filter-field-remote"), {
+    start: LoadStart.used,
+  }),
+}
+
+function lazyControlOf({ kind, control }: FilterFieldDefinition) {
+  if (control !== undefined) return undefined
+  if (kind === FilterFieldKind.dateRange) return loadedByKind.date
+  return kind === FilterFieldKind.number || kind === FilterFieldKind.date || kind === FilterFieldKind.remoteOption
+    ? loadedByKind[kind]
+    : undefined
+}
+
+// Spec: the control's place while its module loads, so nothing below it moves.
+function PendingControl({ field, className }: FilterControlProps) {
   return (
-    <FieldSet className={cn("@container gap-items", className)}>
-      <FieldLegend className={legendClassName}>{field.label}</FieldLegend>
-      <div className={cn("flex flex-col gap-items", comparisonBesideValue && "@xs:flex-row")}>
-        {operators.length > 1 && (
-          <Field className="min-w-0 flex-1">
-            <FieldLabel className={quieterThanLegendClassName}>{labels.comparison}</FieldLabel>
-            <Select
-              options={operators.map((operator) => ({ value: operator, label: labels.operators[operator] }))}
-              value={op}
-              onValueChange={(next) => {
-                if (!next) return
-                setOp(next)
-                if (next === "between") {
-                  onValueChange(undefined)
-                  return
-                }
-                const kept = single ?? range.min
-                if (kept !== undefined) onValueChange({ op: next, value: kept })
-              }}
-            />
-          </Field>
-        )}
-        {op === "between" ? (
-          <div className="flex gap-items">
-            <NumberBox
-              locale={locale}
-              label={labels.min}
-              value={range.min}
-              field={field}
-              onSubmit={onSubmit}
-              onChange={(min) => {
-                setRange(min, range.max)
-              }}
-            />
-            <NumberBox
-              locale={locale}
-              label={labels.max}
-              value={range.max}
-              field={field}
-              onSubmit={onSubmit}
-              onChange={(max) => {
-                setRange(range.min, max)
-              }}
-            />
-          </div>
-        ) : (
-          <NumberBox
-            locale={locale}
-            label={labels.value}
-            value={single}
-            field={field}
-            onSubmit={onSubmit}
-            onChange={setSingle}
-          />
-        )}
-      </div>
-    </FieldSet>
+    <Field className={className} aria-busy="true">
+      <FieldLabel>{field.label}</FieldLabel>
+      <span className="h-field-control w-full rounded-control border border-input" />
+    </Field>
   )
 }
 
-function dateText(value: unknown) {
-  if (typeof value === "string") return value.slice(0, 10)
-  if (value instanceof Date) return value.toISOString().slice(0, 10)
-  return value === undefined || value === null ? null : stringOf(value).slice(0, 10)
-}
-
-function DateControl({
-  field,
-  value,
-  onValueChange,
-  labels,
-  className,
-  locale,
-}: FilterFieldProps & { labels: FilterFieldLabels }) {
-  if (field.kind === "date") {
+function LoadedControl({ module, props }: { module: LazyModule<FilterControlModule>; props: FilterControlProps }) {
+  const [modules] = useState([module])
+  const status = useLazyModules(modules)
+  if (status === LazyStatus.failed)
     return (
-      <Field className={className}>
-        <FieldLabel>{field.label}</FieldLabel>
-        <DatePicker
-          locale={locale}
-          clearable
-          hint={false}
-          value={dateText(value)}
-          onValueChange={(next) => {
-            onValueChange(typeof next === "string" ? next : undefined)
-          }}
-        />
-      </Field>
-    )
-  }
-  const range = (value ?? {}) as DateRange
-  const set = (patch: DateRange) => {
-    const next = { ...range, ...patch }
-    onValueChange(next.from === undefined && next.to === undefined ? undefined : next)
-  }
-  return (
-    <FieldSet className={cn("@container gap-items", className)}>
-      <FieldLegend className={legendClassName}>{field.label}</FieldLegend>
-      <div className="grid gap-items @sm:grid-cols-2">
-        <Field className="min-w-0">
-          <FieldLabel className={quieterThanLegendClassName}>{labels.from}</FieldLabel>
-          <DatePicker
-            locale={locale}
-            clearable
-            hint={false}
-            value={dateText(range.from)}
-            onValueChange={(next) => {
-              set({ from: typeof next === "string" ? next : undefined })
-            }}
-          />
-        </Field>
-        <Field className="min-w-0">
-          <FieldLabel className={quieterThanLegendClassName}>{labels.to}</FieldLabel>
-          <DatePicker
-            locale={locale}
-            clearable
-            hint={false}
-            value={dateText(range.to)}
-            onValueChange={(next) => {
-              set({ to: typeof next === "string" ? next : undefined })
-            }}
-          />
-        </Field>
+      <div className={props.className}>
+        <LazyRetry modules={modules} labels={props.labels} />
       </div>
-    </FieldSet>
-  )
+    )
+  const Control = status === LazyStatus.ready ? module.loaded()?.default : undefined
+  return Control === undefined ? <PendingControl {...props} /> : <Control {...props} />
 }
 
-function RemoteControl({
-  field,
-  value,
-  onValueChange,
-  onValueLabels,
-  valueLabels,
-  labels,
-  className,
-  locale,
-}: FilterFieldProps & { labels: FilterFieldLabels }) {
-  if (field.kind !== "remoteOption") return null
-  const getValue = field.getValue ? (option: unknown) => field.getValue?.(option) ?? "" : undefined
+function OwnControl({ field, value, onValueChange, className }: FilterControlProps) {
+  const { control: Control } = field
+  if (Control === undefined) return null
   return (
     <Field className={className}>
       <FieldLabel>{field.label}</FieldLabel>
-      {field.multiple ? (
-        <ServerCombobox
-          locale={locale}
-          multiple
-          source={field.source}
-          getLabel={(option) => field.getLabel(option)}
-          getValue={getValue}
-          valueLabels={valueLabels}
-          placeholder={Array.isArray(value) && value.length > 0 ? undefined : labels.any}
-          value={isStringArray(value) ? value : []}
-          onValueChange={(next, change) => {
-            onValueLabels?.(change.labels)
-            onValueChange(next.length === 0 ? undefined : next)
-          }}
-        />
-      ) : (
-        <ServerCombobox
-          locale={locale}
-          source={field.source}
-          getLabel={(option) => field.getLabel(option)}
-          getValue={getValue}
-          valueLabels={valueLabels}
-          placeholder={field.allLabel ?? labels.any}
-          value={typeof value === "string" ? value : null}
-          onValueChange={(next, change) => {
-            onValueLabels?.(change.labels)
-            onValueChange(next ?? undefined)
-          }}
-        />
-      )}
+      <Control value={value} onChange={onValueChange} />
     </Field>
   )
 }
 
 function FilterField({ locale: localeProp, ...rest }: FilterFieldProps) {
-  const props = { ...rest, locale: useLocale(localeProp) }
-  const labels = { ...filterFieldLabels, ...props.labels }
-  let control: ReactNode
+  const locale = useLocale(localeProp)
+  const props = { ...rest, locale, labels: { ...filterFieldLabels, ...rest.labels } }
+  const lazy = lazyControlOf(props.field)
+  if (props.field.control !== undefined) return <OwnControl {...props} />
+  if (lazy !== undefined) return <LoadedControl key={props.field.kind} module={lazy} props={props} />
   switch (props.field.kind) {
-    case "text":
-      control = <TextControl {...props} />
-      break
-    case "options":
-      control = <OptionsControl {...props} labels={labels} />
-      break
-    case "boolean":
-      control = <BooleanControl {...props} labels={labels} />
-      break
-    case "number":
-      control = <NumberControl {...props} labels={labels} />
-      break
-    case "date":
-    case "dateRange":
-      control = <DateControl {...props} labels={labels} />
-      break
+    case FilterFieldKind.options:
+      return <OptionsControl {...props} />
+    case FilterFieldKind.boolean:
+      return <BooleanControl {...props} />
     default:
-      control = <RemoteControl {...props} labels={labels} />
+      return <TextControl {...props} />
   }
-  return control
 }
 
-/** `false` for typed fields (text, number), which apply on Enter or close. */
-function appliesAtOnce(field: FilterFieldDefinition) {
-  return field.kind !== "text" && field.kind !== "number"
+/** Starts loading the controls `schema`'s filters take, for a screen that opens them later. */
+function loadFilterControls(schema: FilterSchema) {
+  for (const field of Object.values(schema)) {
+    // Spec: a load that failed is asked for again, and reported, by the control that needs it.
+    lazyControlOf(field)
+      ?.load()
+      .catch(() => {})
+  }
 }
 
-export { appliesAtOnce, FilterField, filterFieldLabels }
-export type { FilterFieldLabels, FilterFieldProps }
+export { appliesAtOnce, FilterField, filterFieldLabels, loadFilterControls }
+export type { FilterControlProps, FilterFieldLabels, FilterFieldProps }

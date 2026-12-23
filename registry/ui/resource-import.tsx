@@ -1,20 +1,18 @@
 "use client"
 
+import { DecisionKind, importLabelsOf, ResourceAction, type Decision } from "@eskais/app-sdk"
+import { exportMediaType, valueAt } from "@eskais/app-sdk/blocks"
 import {
-  exportMediaType,
-  FileFormat,
-  refusalReason,
-  ResourceAction,
   saveFile,
-  valueAt,
   type CsvTable,
   type Import,
   type ImportDryRun,
   type ImportFile,
   type ImportMapping,
   type ImportSummary,
-} from "@eskais/app-sdk"
-import { invalidateResource as refresh, useFormat, useResourceLayer } from "@eskais/app-sdk/react"
+} from "@eskais/app-sdk/files"
+import { invalidateResource as refresh } from "@eskais/app-sdk/react"
+import { useFormat, useLabels, useResourceLayer } from "@eskais/app-sdk/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { UploadIcon } from "lucide-react"
 import { useState, type ReactNode } from "react"
@@ -31,6 +29,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { importLabel } from "@/components/ui/resource-import-label"
+import { useOpenOnceDrawn } from "@/components/ui/use-lazy-trigger"
 import { frameProps, type DialogButtonsProps } from "@/components/ui/dialog-window"
 import { FileUpload } from "@/components/ui/file-input"
 import { Progress, ProgressLabel, ProgressTrack, ProgressIndicator } from "@/components/ui/progress"
@@ -38,19 +38,29 @@ import { importChecking, ResourceImportAgent } from "@/components/ui/resource-im
 import { Select } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { toast } from "@/components/ui/toast"
-import { previewText } from "@/components/ui/resource-import-preview"
+import { previewText, summaryTexts } from "@/components/ui/resource-import-preview"
+import { permitted } from "@/components/ui/resource-kit"
+
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const ImportStage = { file: "file", map: "map", preview: "preview", run: "run", done: "done" } as const
 type ImportStage = (typeof ImportStage)[keyof typeof ImportStage]
 
 const skip = "$skip"
 const previewRows = 20
-
 type ResourceImportProps<T, Id, F> = {
   importer: Import<T, Id, F>
   /** The trigger's content; "Import file" by default ("Import CSV" when the importer only takes CSV). */
   trigger?: ReactNode
-  onDone?: (summary: ImportSummary) => void
+  /** Opens as it mounts, for the press that brought it. */
+  defaultOpen?: boolean
+  /**
+   * Called with the import's summary once it ends. Not an action's `onSuccess` (`{ action, id, result, is }`): an
+   * import runs no action, so there is none to name or narrow by.
+   */
+  onSuccess?: (summary: ImportSummary) => void
 } & DialogButtonsProps
 
 /**
@@ -61,16 +71,19 @@ type ResourceImportProps<T, Id, F> = {
 function ResourceImport<T, Id, F>({
   importer,
   trigger,
-  onDone,
+  defaultOpen = false,
+  onSuccess,
   closeButton,
   maximizable,
   dialogLabels,
 }: ResourceImportProps<T, Id, F>) {
   const { labels, session, audit, errors, localeCode, locale, resource } = useResourceLayer(importer.resource)
+  const importLabels = useLabels(importLabelsOf, resource)
   const fmt = useFormat()
   const client = useQueryClient()
   const other = resource.label(2)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(defaultOpen)
+  const isOpen = useOpenOnceDrawn(open)
   const [stage, setStage] = useState<ImportStage>(ImportStage.file)
   const [table, setTable] = useState<CsvTable | undefined>()
   const [source, setSource] = useState<{ file: File; read: ImportFile } | undefined>()
@@ -80,10 +93,10 @@ function ResourceImport<T, Id, F>({
   const [summary, setSummary] = useState<ImportSummary | undefined>()
   const [problem, setProblem] = useState<string | undefined>()
   const [controller, setController] = useState<AbortController | undefined>()
-  const refused = refusalReason(
+  const refused = decisionReason(
     resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed }),
   )
-  const fields = importer.fields(locale)
+  const fields = permitted(importer.fields(locale), session)
 
   const reset = () => {
     setStage(ImportStage.file)
@@ -96,12 +109,14 @@ function ResourceImport<T, Id, F>({
 
   const showTable = (read: ImportFile) => {
     if (read.table.rows.length === 0) {
-      setProblem(labels.importNoRows)
+      setProblem(importLabels.importNoRows)
       return false
     }
     setProblem(undefined)
     setTable(read.table)
-    setMapping(importer.match(read.table.header, locale))
+    const known = new Set(fields.map((field) => field.key))
+    const matched = Object.entries(importer.match(read.table.header, locale))
+    setMapping(Object.fromEntries(matched.filter(([, key]) => key === undefined || known.has(key))))
     return true
   }
 
@@ -109,7 +124,7 @@ function ResourceImport<T, Id, F>({
     if (!file) return
     const read = await importer.readFile(file).catch(() => undefined)
     if (!read) {
-      setProblem(labels.importUnreadable)
+      setProblem(importLabels.importUnreadable)
       return
     }
     setSource({ file, read })
@@ -120,7 +135,7 @@ function ResourceImport<T, Id, F>({
     if (!source) return
     const read = await importer.readFile(source.file, { sheet }).catch(() => undefined)
     if (!read) {
-      setProblem(labels.importUnreadable)
+      setProblem(importLabels.importUnreadable)
       return
     }
     setSource({ file: source.file, read })
@@ -151,7 +166,7 @@ function ResourceImport<T, Id, F>({
     setSummary(result)
     setStage(ImportStage.done)
     void refresh(client, resource)
-    onDone?.(result)
+    onSuccess?.(result)
   }
 
   const backToMap = () => {
@@ -165,16 +180,24 @@ function ResourceImport<T, Id, F>({
     if (back) setStage(back)
   }
 
+  const leftOut = preview?.valid.reduce((total, row) => total + (row.leftOut?.length ?? 0), 0) ?? 0
+  const said =
+    summary &&
+    summaryTexts(summary, {
+      labels: importLabels,
+      fieldLabel: (path) => resource.fieldLabel(path),
+      locale: localeCode,
+    })
   const shown = fields.filter((field) => Object.values(mapping).includes(field.key))
   const fieldOptions = [
-    { value: skip, label: labels.skipColumn },
+    { value: skip, label: importLabels.skipColumn },
     ...fields.map((field) => ({ value: field.key, label: field.label })),
   ]
 
   return (
     <>
       <Dialog
-        open={open}
+        open={isOpen}
         onOpenChange={(next) => {
           if (!next && stage === ImportStage.run) return
           setOpen(next)
@@ -191,22 +214,21 @@ function ResourceImport<T, Id, F>({
           {trigger ?? (
             <>
               <UploadIcon />
-              {importer.formats.length === 1 && importer.formats[0] === FileFormat.csv
-                ? labels.importCsv
-                : labels.importFile}
+              {importLabel(labels, importer)}
             </>
           )}
         </DialogTrigger>
         <DialogBackdrop />
         <DialogContent size="lg" {...frameProps({ closeButton, maximizable, dialogLabels })}>
           <DialogHeader>
-            <DialogTitle>{labels.importTitle(other)}</DialogTitle>
+            <DialogTitle>{importLabels.importTitle(other)}</DialogTitle>
             {preview && stage === ImportStage.preview ? (
               <DialogDescription>
-                {labels.importReady(preview.valid.length, preview.invalid.length, localeCode)}
+                {importLabels.importReady(preview.valid.length, preview.invalid.length, localeCode)}
+                {leftOut === 0 ? null : ` · ${importLabels.importLeftOut(leftOut, localeCode)}`}
                 {preview.created === undefined || preview.updated === undefined
                   ? null
-                  : ` · ${labels.importPlanned(preview.created, preview.updated, localeCode)}`}
+                  : ` · ${importLabels.importPlanned(preview.created, preview.updated, localeCode)}`}
               </DialogDescription>
             ) : null}
           </DialogHeader>
@@ -215,7 +237,9 @@ function ResourceImport<T, Id, F>({
               <FileUpload
                 title={labels.dropFile}
                 description={labels.fileColumns(
-                  fields.map((field) => (field.required ? `${field.label}*` : field.label)).join(", "),
+                  fields
+                    .map((field) => (field.required && field.ruled !== true ? `${field.label}*` : field.label))
+                    .join(", "),
                 )}
                 labels={{ browse: labels.browseFiles }}
                 accept={[...importer.accept]}
@@ -225,7 +249,7 @@ function ResourceImport<T, Id, F>({
             ) : null}
             {stage === ImportStage.map && source && source.read.sheets.length > 1 ? (
               <Select
-                aria-label={labels.sheet}
+                aria-label={importLabels.sheet}
                 size="sm"
                 options={source.read.sheets.map((sheet) => ({ value: sheet, label: sheet }))}
                 value={source.read.sheet ?? null}
@@ -249,7 +273,7 @@ function ResourceImport<T, Id, F>({
                       <span className="truncate text-caption text-muted-foreground">{table.rows[0]?.[index]}</span>
                     </span>
                     <Select
-                      aria-label={labels.columnField(column)}
+                      aria-label={importLabels.columnField(column)}
                       size="sm"
                       options={fieldOptions}
                       value={mapping[column] ?? skip}
@@ -266,14 +290,14 @@ function ResourceImport<T, Id, F>({
               </ul>
             ) : null}
             {stage === ImportStage.preview && preview ? (
-              <Table aria-label={labels.importTitle(other)}>
+              <Table aria-label={importLabels.importTitle(other)}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>{labels.line}</TableHead>
+                    <TableHead>{importLabels.line}</TableHead>
                     {shown.map((field) => (
                       <TableHead key={field.key}>{field.label}</TableHead>
                     ))}
-                    <TableHead>{labels.errorColumn}</TableHead>
+                    <TableHead>{importLabels.errorColumn}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -283,9 +307,16 @@ function ResourceImport<T, Id, F>({
                       {shown.map((field) => {
                         const value = valueAt(row.values, field.key)
                         const wrong = row.issues.some((issue) => issue.field === field.key)
+                        const omitted = row.leftOut?.filter((path) => path.split(".")[0] === field.key).length ?? 0
                         return (
                           <TableCell key={field.key} className={wrong ? "text-destructive" : undefined}>
-                            {row.titles?.[field.key] ?? previewText(field, value, row.values, fmt)}
+                            {row.titles?.[field.key] ??
+                              previewText(field, value, { ...row.values, ...row.related }, fmt)}
+                            {omitted === 0 ? null : (
+                              <span className="block text-caption text-muted-foreground">
+                                {importLabels.importLeftOut(omitted, localeCode)}
+                              </span>
+                            )}
                           </TableCell>
                         )
                       })}
@@ -301,30 +332,27 @@ function ResourceImport<T, Id, F>({
             ) : null}
             {stage === ImportStage.run ? (
               <Progress value={progress.total === 0 ? null : Math.round((progress.done / progress.total) * 100)}>
-                <ProgressLabel>{labels.importing(progress.done, progress.total, localeCode)}</ProgressLabel>
+                <ProgressLabel>{importLabels.importing(progress.done, progress.total, localeCode)}</ProgressLabel>
                 <ProgressTrack>
                   <ProgressIndicator />
                 </ProgressTrack>
               </Progress>
             ) : null}
-            {stage === ImportStage.done && summary ? (
+            {stage === ImportStage.done && summary && said ? (
               <div data-slot="resource-import-summary" className="flex flex-col gap-items">
-                <output>
-                  {labels.importSummary(
-                    {
-                      created: summary.created,
-                      updated: summary.updated,
-                      failed: summary.failed.length,
-                      cancelled: summary.cancelled,
-                    },
-                    localeCode,
-                  )}
-                </output>
+                <output>{said.counts}</output>
+                {said.leftOut.length > 0 ? (
+                  <ul data-slot="resource-import-left-out" className="flex flex-col gap-inline text-body-sm">
+                    {said.leftOut.map((text) => (
+                      <li key={text}>{text}</li>
+                    ))}
+                  </ul>
+                ) : null}
                 {summary.failed.length > 0 ? (
                   <ul className="flex flex-col gap-inline text-body-sm text-destructive">
                     {summary.failed.slice(0, 10).map((failure) => (
                       <li key={failure.line}>
-                        {labels.line} {failure.line}: {failure.error.message}
+                        {importLabels.line} {failure.line}: {failure.error.message}
                       </li>
                     ))}
                   </ul>
@@ -350,19 +378,19 @@ function ResourceImport<T, Id, F>({
                   <Button
                     variant="outline"
                     onClick={() => {
-                      const csv = importer.errorsCsv(preview.invalid, labels.errorColumn, labels.line)
+                      const csv = importer.errorsCsv(preview.invalid, importLabels.errorColumn, importLabels.line)
                       saveFile(new Blob([csv], { type: exportMediaType.csv }), `${resource.key}-errors.csv`)
                     }}
                   >
-                    {labels.downloadErrors}
+                    {importLabels.downloadErrors}
                   </Button>
                 ) : null}
                 <Button
                   disabled={preview.valid.length === 0}
-                  data-agent-confirm={labels.importRows(preview.valid.length, localeCode)}
+                  data-agent-confirm={importLabels.importRows(preview.valid.length, localeCode)}
                   onClick={() => void run().catch(failedInPreview)}
                 >
-                  {labels.importRows(preview.valid.length, localeCode)}
+                  {importLabels.importRows(preview.valid.length, localeCode)}
                 </Button>
               </>
             ) : null}

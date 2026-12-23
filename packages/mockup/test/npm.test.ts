@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
@@ -8,15 +8,22 @@ import packageJson from "../package.json"
 import { findBrowser } from "../src/agent-check"
 import { pageProblems } from "../src/checks"
 import { version } from "../src/version"
+import { repo, repoProject } from "./repo-project"
 
 const home = resolve(import.meta.dirname, "..")
-const repo = resolve(home, "../..")
-const cli = join(home, "dist", "cli.js")
-const mockup = join(repo, ".mockups", "zz-test-node")
-const broken = join(repo, ".mockups", "zz-test-node-broken")
+// Spec: a build of its own, which another run of the tests in this checkout or the package check can't rebuild while
+// this one reads it. The build goes where npm puts the package, under node_modules; the mockups go in a project of
+// their own.
+const dist = mkdtempSync(join(home, "node_modules", ".npm-test-"))
+const cli = join(dist, "cli.js")
+const project = repoProject(".mockup-npm-")
+const name = "zz-test-node"
+const brokenName = `${name}-broken`
+const mockup = join(project, ".mockups", name)
+const broken = join(project, ".mockups", brokenName)
 
 function run(args: string[], env: Record<string, string> = {}) {
-  const result = spawnSync("node", [cli, ...args], { cwd: repo, encoding: "utf8", env: { ...process.env, ...env } })
+  const result = spawnSync("node", [cli, ...args], { cwd: project, encoding: "utf8", env: { ...process.env, ...env } })
   return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
 }
 
@@ -39,12 +46,14 @@ describe("the package", () => {
       url: rootPackage.repository.url,
       directory: "packages/mockup",
     })
+    expect(packageJson.publishConfig).toEqual({ access: "public", provenance: true })
   })
 })
 
-describe("the CLI on Node", () => {
+// Perf: each test starts the CLI in a process of its own and the hook builds it: seconds on a loaded machine.
+describe("the CLI on Node", { timeout: 120_000 }, () => {
   beforeAll(() => {
-    const built = spawnSync("node", [join(home, "build.mjs")], { encoding: "utf8" })
+    const built = spawnSync("node", [join(home, "build.mjs"), dist], { encoding: "utf8" })
     if (built.status !== 0) throw new Error(built.stderr)
     mkdirSync(mockup, { recursive: true })
     mkdirSync(broken, { recursive: true })
@@ -64,10 +73,10 @@ describe("the CLI on Node", () => {
       join(broken, "screen.tsx"),
       'import { Button } from "@/components/ui/button"\n\nexport default function Broken() {\n  return (\n    <div>\n      <input />\n      <Button tone="loud">Save</Button>\n    </div>\n  )\n}\n',
     )
-  })
+  }, 120_000)
 
   afterAll(() => {
-    for (const path of [mockup, broken]) rmSync(path, { recursive: true, force: true })
+    for (const path of [project, dist]) rmSync(path, { recursive: true, force: true })
   })
 
   test("prints the release and how npm users run it", () => {
@@ -75,10 +84,10 @@ describe("the CLI on Node", () => {
     expect(run(["--help"]).stdout).toContain("  npx eskais-mockup build <name>")
   })
 
-  test("builds one self-contained page with the gaps and the bundled components", { timeout: 120_000 }, () => {
-    const result = run(["build", "zz-test-node"])
+  test("builds one self-contained page with the gaps and the bundled components", () => {
+    const result = run(["build", name])
     expect(result.stderr).toBe("")
-    expect(result.stdout).toMatch(/^\.mockups\/zz-test-node\/out\.html /)
+    expect(result.stdout.startsWith(`.mockups/${name}/out.html `)).toBe(true)
     expect(result.code).toBe(0)
     const page = readFileSync(join(mockup, "out.html"), "utf8")
     expect(pageProblems(page)).toEqual([])
@@ -92,44 +101,44 @@ describe("the CLI on Node", () => {
     expect(manifest.gaps.map(({ missing }) => missing)).toEqual(["Starter"])
   })
 
-  test("validates every state with the project's TypeScript and a server render", { timeout: 120_000 }, () => {
-    const result = run(["validate", "zz-test-node", "--state", "all"])
-    expect(result.stdout).toMatch(/^ok \.mockups\/zz-test-node\/out-starter-system\.html/)
+  test("validates every state with the project's TypeScript and a server render", () => {
+    const result = run(["validate", name, "--state", "all"])
+    expect(result.stdout.startsWith(`ok .mockups/${name}/out-starter-system.html`)).toBe(true)
     expect(result.stdout).toContain("states 1: starter")
     expect(result.code).toBe(0)
   })
 
-  test.skipIf(findBrowser() === null)("runs the agent check in a headless browser", { timeout: 120_000 }, () => {
-    const result = run(["validate", "zz-test-node-broken"])
+  test.skipIf(findBrowser() === null)("runs the agent check in a headless browser", () => {
+    const result = run(["validate", brokenName])
     expect(result.stdout, result.stderr).toContain(
-      ".mockups/zz-test-node-broken/screen.tsx:1:1 agent <input> isn't in the agent tree: agents can't see or operate it.",
+      `.mockups/${brokenName}/screen.tsx:1:1 agent <input> isn't in the agent tree: agents can't see or operate it.`,
     )
     expect(result.stdout).toMatch(/^agent \d+ components?, 2 controls \(1 page\)$/m)
   })
 
-  test("reports the source rules and the type checker at their places", { timeout: 120_000 }, () => {
-    const result = run(["validate", "zz-test-node-broken"])
+  test("reports the source rules and the type checker at their places", () => {
+    const result = run(["validate", brokenName])
     expect(result.code).toBe(1)
-    expect(result.stdout).toContain(".mockups/zz-test-node-broken/screen.tsx:6:7 bare-control ")
-    expect(result.stdout).toMatch(/\.mockups\/zz-test-node-broken\/screen\.tsx:7:\d+ type TS2322/)
+    expect(result.stdout).toContain(`.mockups/${brokenName}/screen.tsx:6:7 bare-control `)
+    expect(result.stdout).toMatch(new RegExp(`\\.mockups/${brokenName}/screen\\.tsx:7:\\d+ type TS2322`))
   })
 
-  test("a bundle that fails is exit code 2, naming what didn't resolve", { timeout: 120_000 }, () => {
+  test("a bundle that fails is exit code 2, naming what didn't resolve", () => {
     writeFileSync(
       join(broken, "screen.tsx"),
       'import "./nothing"\n\nexport default function Broken() {\n  return <p />\n}\n',
     )
-    const result = run(["build", "zz-test-node-broken"])
+    const result = run(["build", brokenName])
     expect(result.code).toBe(2)
-    expect(result.stderr).toContain("Could not resolve './nothing' in .mockups/zz-test-node-broken/screen.tsx")
+    expect(result.stderr).toContain(`Could not resolve './nothing' in .mockups/${brokenName}/screen.tsx`)
     writeFileSync(
       join(broken, "screen.tsx"),
       'import "https://example.com/a.js"\n\nexport default function Broken() {\n  return <p />\n}\n',
     )
-    expect(run(["build", "zz-test-node-broken"]).stderr).toContain("the page loads nothing from the network")
+    expect(run(["build", brokenName]).stderr).toContain("the page loads nothing from the network")
   })
 
-  test("ignores the store that pnpm's shim puts on NODE_PATH", { timeout: 60_000 }, () => {
+  test("ignores the store that pnpm's shim puts on NODE_PATH", () => {
     expect(run(["inspect", "Button"], { NODE_PATH: join(repo, "nowhere") }).code).toBe(0)
   })
 })

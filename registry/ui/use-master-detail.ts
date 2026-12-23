@@ -59,7 +59,8 @@ function useNarrowerThan(element: HTMLElement | null, rem: number) {
   return narrow
 }
 
-type FocusRequest = "detail" | "row"
+export const FocusRequest = { detail: "detail", row: "row" } as const
+export type FocusRequest = (typeof FocusRequest)[keyof typeof FocusRequest]
 
 type DetailFocusOptions = {
   selected: string | null
@@ -120,12 +121,12 @@ function useDetailFocus({ selected, stacked, list, detail, getRowElement }: Deta
     const lost = active === null || active === document.body
     if (selected !== null) {
       const hidden = isStacked() && active !== null && list?.contains(active) === true
-      if (request === "detail" || lost || hidden) focusHeading(detail)
+      if (request === FocusRequest.detail || lost || hidden) focusHeading(detail)
       return
     }
     if (before === null) return
     const inDetail = active !== null && detail?.contains(active) === true
-    if (request === "row" || lost || inDetail) rowOf(before)?.focus()
+    if (request === FocusRequest.row || lost || inDetail) rowOf(before)?.focus()
   }, [selected, list, detail])
   return useMemo<DetailFocus>(
     () => ({
@@ -202,4 +203,3 @@ function useSyncAfterCommit<T>(value: T, sync: (value: T) => void) {
 }
 
 export { useDetailFocus, useNarrowerThan, useSelectedId, useStoredFlag, useSyncAfterCommit }
-export type { FocusRequest }

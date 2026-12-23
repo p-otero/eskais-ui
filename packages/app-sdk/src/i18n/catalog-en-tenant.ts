@@ -1,3 +1,5 @@
+import { requestTenantEn } from "./catalog-en-refusals.ts"
+
 export const tenantEn = {
   label: "Workspace",
   current: "Workspace: {name}",
@@ -7,6 +9,6 @@ export const tenantEn = {
   cantSwitch: "you can't switch to {name}",
   cantCreate: "you can't create a workspace",
   noCreate: "this app doesn't create workspaces",
-  none: "No workspace is active.",
+  none: requestTenantEn.none,
   failed: "The workspaces couldn't load.",
 }

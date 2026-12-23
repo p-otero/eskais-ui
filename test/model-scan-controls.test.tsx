@@ -4,8 +4,15 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
 import { afterEach, beforeAll, describe, expect, test, vi } from "vitest"
 
-import { ModelScan, type ModelScanProps } from "@/components/ui/model-scan"
-import { landmarkHull, personCells, personMask, sampleMask, type ModelScanMask } from "@/components/ui/model-scan-mask"
+import { ModelScan, ModelScanStage, type ModelScanProps } from "@/components/ui/model-scan"
+import {
+  landmarkHull,
+  personCells,
+  personMask,
+  sampleMask,
+  type ModelScanMask,
+  type MaskSource,
+} from "@/components/ui/model-scan-mask"
 import { pointGroups, poseEdges } from "@/components/ui/model-scan-points"
 import {
   ModelViewer,
@@ -16,6 +23,7 @@ import {
 
 import { axeViolations } from "./axe"
 import { fakeIntro } from "./fixtures/model/fake-intro"
+import { isOnPage } from "./agent-snapshot"
 
 vi.mock("@/components/ui/model-viewer-scene", () => import("./fixtures/model/fake-scene"))
 vi.mock("@/components/ui/model-scan-intro", () => import("./fixtures/model/fake-intro"))
@@ -74,7 +82,7 @@ function Run() {
   return (
     <Scan
       stage={stage}
-      model={stage === "photo" ? undefined : "figure.glb"}
+      model={stage === ModelScanStage.photo ? undefined : "figure.glb"}
       onStart={() => setStage("ready")}
       onStartOver={() => setStage("photo")}
       onDownload={() => {}}
@@ -82,7 +90,7 @@ function Run() {
   )
 }
 
-const mask = (width: number, height: number, source?: "face" | "body"): ModelScanMask => ({
+const mask = (width: number, height: number, source?: MaskSource): ModelScanMask => ({
   source,
   width,
   height,
@@ -273,9 +281,7 @@ describe("agents", () => {
     const ref = "A front photo of a figure"
     expect((await agent.act({ steps: [{ ref, action: "start" }] })).ok).toBe(true)
     await tick()
-    for (const entry of agent
-      .snapshot()
-      .filter((each) => !each.offPage && each.component !== "more" && each.component !== "closed")) {
+    for (const entry of agent.snapshot().filter(isOnPage)) {
       expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     }
     const scan = () => screen.getByRole("group", { name: ref })

@@ -4,17 +4,18 @@ import { Button } from "@ui-sdk/react/button"
 import type { ComponentProps, MouseEvent } from "react"
 import { FileIcon } from "lucide-react"
 
-import type { Attachment } from "@/components/ui/attachments-primitive"
+import { type Attachment, AttachmentKind } from "@/components/ui/attachments-primitive"
 import { Link } from "@/components/ui/link"
 import { ThemedImage } from "@/components/ui/themed-image"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
+import { Size } from "@/lib/size"
 
 function buttonWithOwnSlot(props: ComponentProps<"button">) {
   return <button {...props} data-slot="attachment-thumb" />
 }
 
-type AttachmentSize = "sm" | "md"
+export type AttachmentSize = Exclude<Size, typeof Size.lg>
 
 const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"] as const
 
@@ -60,7 +61,7 @@ function FileTile({ size }: { size: AttachmentSize }) {
       aria-hidden="true"
       className={cn(
         "flex shrink-0 items-center justify-center rounded-control bg-muted text-muted-foreground",
-        size === "sm" ? "size-8 [&_svg]:size-4" : "size-12 [&_svg]:size-5",
+        size === Size.sm ? "size-8 [&_svg]:size-4" : "size-12 [&_svg]:size-5",
       )}
     >
       <FileIcon />
@@ -86,7 +87,7 @@ function AttachmentThumb({
     "data-attachment-id": attachment.id,
   }
 
-  if (attachment.kind === "image") {
+  if (attachment.kind === AttachmentKind.image) {
     const image = (
       <ThemedImage
         src={attachment.thumbnail ?? attachment.src}
@@ -99,7 +100,7 @@ function AttachmentThumb({
     )
     const box = cn(
       "relative shrink-0 overflow-hidden rounded-lg border bg-muted",
-      size === "sm" ? "size-12" : "aspect-4/3 h-20",
+      size === Size.sm ? "size-12" : "aspect-4/3 h-20",
       className,
     )
     if (!onOpen) {
@@ -195,4 +196,4 @@ function AttachmentThumb({
 }
 
 export { AttachmentThumb, formatFileSize }
-export type { AttachmentSize, AttachmentThumbProps }
+export type { AttachmentThumbProps }

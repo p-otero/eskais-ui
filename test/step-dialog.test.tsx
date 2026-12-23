@@ -10,6 +10,7 @@ import { StepDialog, type StepDialogProps } from "@/components/ui/step-dialog"
 import { StepForm, type FormStep } from "@/components/ui/step-form"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -148,9 +149,7 @@ test("an agent goes through the steps with Next and Back", async () => {
   render(<Wizard onSubmit={onSubmit} />)
   const opened = await agent.act({ steps: [{ ref: "New project", action: "press" }] })
   expect(opened.ok, opened.error?.message).toBe(true)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const first = await agent.act({
     steps: [

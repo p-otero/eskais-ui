@@ -1,6 +1,6 @@
 "use client"
 
-import { useSettings } from "@eskais/app-sdk/react"
+import { useSettings } from "@eskais/app-sdk/settings/react"
 import type { ReactNode } from "react"
 
 import { preferences } from "./preferences"

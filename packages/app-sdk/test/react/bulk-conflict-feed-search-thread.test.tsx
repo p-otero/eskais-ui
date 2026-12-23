@@ -5,29 +5,22 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { createControllerScope } from "../../src/controller/controller.ts"
 import {
-  ActionTargetKind,
-  createControllerScope,
-  createSession,
+  data as dataField,
+  defineApp,
   defineBulkAction,
   defineResource,
-  defineSearch,
-  defineThread,
   memoryService,
-  ThreadMessageKind,
-  type ThreadSource,
+  textField,
 } from "../../src/index.ts"
-import {
-  DataLayer,
-  resourceFeedKey,
-  useBulkAction,
-  useEditConflict,
-  useResourceFeed,
-  useSearch,
-  useThread,
-} from "../../src/react/index.ts"
+import { defineSearch, defineThread, ThreadMessageKind, type ThreadSource } from "../../src/entry/features.ts"
+import { DataLayer, useBulkAction, useEditConflict } from "../../src/react/index.ts"
+import { resourceFeedKey } from "../../src/react/keys.ts"
+import { useResourceFeed } from "../../src/react/entry/live.ts"
+import { useSearch, useThread } from "../../src/react/entry/features.ts"
 import { sessionScope } from "../../src/session/scope.ts"
-import { backoffice, type Customer } from "../fixtures.ts"
+import { backoffice } from "../fixtures.ts"
 
 const ticketSchema = z.object({ id: z.number(), status: z.string() })
 type Ticket = z.infer<typeof ticketSchema>
@@ -40,14 +33,22 @@ describe("useBulkAction, useEditConflict, useResourceFeed, useSearch and useThre
   test("register all 5 controllers in DataLayer.scope, survive StrictMode and clean up on unmount", async () => {
     const { customers, countries, customerService } = backoffice({ count: 6, versioned: true })
     const rows = customerService.rows().slice(0, 2)
-    const bulkAction = defineBulkAction<Customer>({
+    const bulkAction = defineBulkAction(customers, {
       id: "customers.touch-ui",
-      resource: customers,
       each: () => Promise.resolve(),
     })
     const search = defineSearch({ resources: [countries], debounce: 10 })
     const ticketService = memoryService<Ticket, number>(ticketSchema, { rows: [{ id: 1, status: "open" }] })
-    const tickets = defineResource<Ticket>()({ key: "reactTickets", schema: ticketSchema, service: ticketService })
+    const tickets = defineResource("reactTickets", {
+      one: "Ticket",
+      other: "Tickets",
+      service: ticketService,
+      title: (row) => row.status,
+      fields: {
+        id: dataField(z.number()),
+        status: textField(),
+      },
+    })
     const threadSource: ThreadSource<Ticket, number> = {
       list: () => Promise.resolve({ items: [{ id: "m1", kind: ThreadMessageKind.reply, body: "Hello", at: 100 }] }),
       post: (_id, input) => Promise.resolve({ message: { id: "m2", kind: input.kind, body: input.body, at: 200 } }),
@@ -55,7 +56,7 @@ describe("useBulkAction, useEditConflict, useResourceFeed, useSearch and useThre
     const thread = defineThread(tickets, { id: "messages", source: threadSource })
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1 }, can: () => true })
+    const user = { id: 1 }
     const scope = createControllerScope()
 
     function Combined() {
@@ -72,7 +73,7 @@ describe("useBulkAction, useEditConflict, useResourceFeed, useSearch and useThre
           <span data-testid="thread">{String(threadState.messages.length)}</span>
           <span data-testid="bulk">{String(bulk.result?.succeeded.length ?? 0)}</span>
           <span data-testid="conflict">{String(edit.conflict !== undefined)}</span>
-          <button type="button" onClick={() => void bulk.run({ kind: ActionTargetKind.rows, rows })}>
+          <button type="button" onClick={() => void bulk.run(rows)}>
             Run bulk
           </button>
           <button type="button" onClick={() => setQuery("Francia")}>
@@ -84,7 +85,7 @@ describe("useBulkAction, useEditConflict, useResourceFeed, useSearch and useThre
 
     const rendered = render(
       <StrictMode>
-        <DataLayer client={client} session={session} scope={scope}>
+        <DataLayer client={client} app={defineApp()} user={user} scope={scope}>
           <Combined />
         </DataLayer>
       </StrictMode>,
@@ -116,8 +117,8 @@ describe("useBulkAction, useEditConflict, useResourceFeed, useSearch and useThre
   test("useResourceFeed renders prefetched pages on SSR with renderToString and leaks zero observers", () => {
     const { customers, customerService } = backoffice({ count: 4 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1 }, can: () => true })
-    const key = resourceFeedKey(customers, sessionScope(session), {
+    const user = { id: 1 }
+    const key = resourceFeedKey(customers, sessionScope({ user }), {
       filter: {},
       search: undefined,
       sort: customers.defaultSort,
@@ -139,7 +140,7 @@ describe("useBulkAction, useEditConflict, useResourceFeed, useSearch and useThre
     }
 
     const html = renderToString(
-      <DataLayer client={client} session={session}>
+      <DataLayer client={client} app={defineApp()} user={user}>
         <ServerFeed />
       </DataLayer>,
     )

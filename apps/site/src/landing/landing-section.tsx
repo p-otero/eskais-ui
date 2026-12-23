@@ -6,6 +6,8 @@ type LandingSectionProps = Omit<ComponentProps<"section">, "title"> & {
   id: string
   /** The section's place on the page, shown above the title as `01`. */
   number?: number
+  /** The name the hero's list gives the numbered section, shown beside its number: `01 · Components`. */
+  chapter?: string
   title: ReactNode
   description?: ReactNode
   actions?: ReactNode
@@ -16,6 +18,7 @@ const sectionNumber = (number: number) => String(number).padStart(2, "0")
 function LandingSection({
   id,
   number,
+  chapter,
   title,
   description,
   actions,
@@ -36,6 +39,7 @@ function LandingSection({
           {number !== undefined && (
             <span className="font-mono text-caption text-muted-foreground tabular-nums" aria-hidden="true">
               {sectionNumber(number)}
+              {chapter !== undefined && ` · ${chapter}`}
             </span>
           )}
           <h2 id={titleId} data-slot="landing-section-title" className="text-balance">

@@ -37,6 +37,7 @@ write(
 write("src/components/ui/button.tsx", `useEffect(() => { fetch("/x") })\n`)
 write("src/components/ui/button-link.tsx", `export {}\n`)
 write("src/components/ui/button-variants.ts", `export {}\n`)
+write("src/components/ui/button-reason-primitive.ts", `export {}\n`)
 const skill = registry.items.find((item) => item.name === "eskais-app-sdk-skill")!
 for (const file of skill.files ?? []) write(file.target!.slice(2), "# skill\n")
 write("transcript.jsonl", `{"tool":"Read","path":"C:\\\\app\\\\.claude\\\\skills\\\\eskais-app-sdk\\\\SKILL.md"}\n`)

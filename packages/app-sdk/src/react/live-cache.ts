@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/query-core"
 
 import { LiveEventType } from "../core/constants.ts"
 import type { Errors } from "../errors/define-errors.ts"
@@ -10,11 +10,9 @@ import { pinTenant } from "../tenant/tenant.ts"
 import { writeRow } from "./resource-cache.ts"
 import { isStaleScope, resourceRecordKey } from "./keys.ts"
 
-/**
- * A row's new values replace it where it shows, and the resource's queries reload as a background refresh would, so
- * held lists keep holding. Never marked as this browser's own change.
- */
-export function applyLiveEvents<T, Id, F>(
+// Spec: a row's new values replace it where it shows, and the resource's queries reload as a background refresh
+// would, so held lists keep holding. Never marked as this browser's own change.
+function applyLiveEvents<T, Id, F>(
   client: QueryClient,
   resource: Resource<T, Id, F>,
   events: readonly LiveEvent<T, Id>[],

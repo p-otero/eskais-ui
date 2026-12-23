@@ -7,8 +7,10 @@ import { List, ListItem } from "@/components/ui/list-item"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { StatusPill } from "@/components/ui/status-pill"
 import type { Tone } from "@/lib/tone"
+import { RequestStatus } from "@/lib/request-status"
 
-const statuses = ["pending", "error", "empty", "success"] as const
+const EMPTY = "empty"
+const statuses = [RequestStatus.pending, RequestStatus.error, EMPTY, RequestStatus.success] as const
 type Status = (typeof statuses)[number]
 
 type Project = { id: string; name: string; deployed: string; state: { label: string; tone: Tone } }
@@ -20,9 +22,10 @@ const projects: Project[] = [
 ]
 
 function query(status: Status): { status: DataStatus; data: Project[] | undefined; error?: Error } {
-  if (status === "pending") return { status: "pending", data: undefined }
-  if (status === "error") return { status: "error", data: undefined, error: new Error("The service answered 503.") }
-  if (status === "empty") return { status: "success", data: [] }
+  if (status === RequestStatus.pending) return { status: "pending", data: undefined }
+  if (status === RequestStatus.error)
+    return { status: "error", data: undefined, error: new Error("The service answered 503.") }
+  if (status === EMPTY) return { status: "success", data: [] }
   return { status: "success", data: projects }
 }
 

@@ -4,17 +4,23 @@ import { QueryClient } from "@tanstack/react-query"
 import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { createControllerScope } from "../../src/controller/controller.ts"
 import {
-  createControllerScope,
+  choiceField,
   createSession,
+  data,
   defineController,
   defineResource,
+  defineValues,
   memoryService,
+  numberField,
+  textField,
   type ControllerScope,
   type Resource,
   type Session,
 } from "../../src/index.ts"
-import { createResourceList } from "../../src/react/index.ts"
+import { createResourceList } from "../../src/react/list-controller.ts"
+import { writesOf } from "../../src/core/service-writes.ts"
 
 const InvoiceStatus = { open: "open", settled: "settled" } as const
 type InvoiceStatus = (typeof InvoiceStatus)[keyof typeof InvoiceStatus]
@@ -76,7 +82,7 @@ function createInvoiceWorkbench(
               const ids = selected.get()
               const signal = new AbortController().signal
               await Promise.all(
-                ids.map((id) => invoices.service.update(id, { status: InvoiceStatus.settled }, { signal })),
+                ids.map((id) => writesOf(invoices.service).update(id, { status: InvoiceStatus.settled }, { signal })),
               )
               selected.set([])
               list.refetch()
@@ -158,10 +164,17 @@ describe("defineController (pure Node, no DOM)", () => {
       { id: 2, code: "INV-02", amount: 80, status: "open" },
       { id: 3, code: "INV-03", amount: 50, status: "open" },
     ]
-    const invoices = defineResource<Invoice>()({
-      key: "invoices",
-      schema: invoiceSchema,
+    const invoices = defineResource("invoices", {
+      one: "Invoice",
+      other: "Invoices",
       service: memoryService<Invoice, number>(invoiceSchema, { rows }),
+      title: (row) => row.code,
+      fields: {
+        id: data(z.number()),
+        code: textField(),
+        amount: numberField({ required: true }),
+        status: choiceField(defineValues({ open: "Open", settled: "Settled" }), { required: true }),
+      },
     })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const session = createSession({ user: { id: 1, name: "Ana" } })

@@ -1,7 +1,7 @@
 import { clamp, decimalsOf, formatNumber, roundTo } from "@ui-sdk/core/number"
 
 import type { SetTableText } from "@/components/ui/set-table-types"
-import { keepsAsTyped, readNumberText } from "@/lib/number-text"
+import { keepsAsTyped, NumberTextStatus, readNumberText } from "@/lib/number-text"
 
 type SetTableValues = Record<string, number | null>
 
@@ -56,8 +56,8 @@ function formatCell(value: number | null | undefined, column: SetTableColumn, lo
  */
 function parseCell(text: string, column: SetTableColumn, locale: string): number | null | undefined {
   const reading = readNumberText(text, locale, formatOf(column))
-  if (reading.status === "empty") return null
-  return reading.status === "number" ? reading.value : undefined
+  if (reading.status === NumberTextStatus.empty) return null
+  return reading.status === NumberTextStatus.number ? reading.value : undefined
 }
 
 /** Whether a cell's text that isn't a number stays as typed and invalid: it could be two, as `1.234` in fr-FR. */

@@ -1,26 +1,21 @@
 import {
-  ActionTargetKind,
   ActorKind,
-  actorsOf,
   AgentAccess,
-  ApprovalStatus,
-  AuditOutcome,
   createSession,
   defineAction,
-  defineApprovals,
-  defineAudit,
+  defineApp,
   defineErrors,
   defineResource,
-  JsonFormat,
-  memoryAuditSink,
+  defineValues,
+  TextFormat,
   memoryRouter,
   memoryService,
-  RevisionKind,
+  PendingError,
   type AgentPermissions,
-  type Approvals,
-  type Audit,
-  type Session,
+  type AnyApp,
 } from "@eskais/app-sdk"
+import { actorsOf } from "@eskais/app-sdk/blocks"
+import { AuditOutcome, defineAudit, memoryAuditSink, type Audit } from "@eskais/app-sdk/history"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -33,9 +28,9 @@ import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { ResourceRowActions } from "@/components/ui/resource-row-actions"
 import { ToastRegion } from "@/components/ui/toast"
-import { ResourceActionButton } from "@/components/ui/resource-actions"
-import { ResourceApprovals } from "@/components/ui/resource-approvals"
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceAuditLog } from "@/components/ui/resource-audit-log"
+import { data, text, choice } from "@/components/ui/fields"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -50,7 +45,7 @@ const order = z.object({
   id: z.number(),
   number: z.string(),
   state: z.enum(OrderState),
-  pin: z.string().meta({ format: JsonFormat.password }),
+  pin: z.string(),
 })
 type Order = z.infer<typeof order>
 
@@ -61,68 +56,62 @@ function shop() {
       { id: 2, number: "A-2", state: OrderState.open, pin: "2222" },
     ],
   })
-  const orders = defineResource<Order>()({
-    key: "orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service,
     title: (row) => `Order ${row.number}`,
+    fields: {
+      id: data(z.number()),
+      number: text(),
+      state: choice(defineValues({ open: "Open", refunded: "Refunded" }), { required: true }),
+      pin: text({ format: TextFormat.password }),
+    },
   })
   const runs = vi.fn<(id: number) => void>()
-  const refund = defineAction<Order, undefined, Order>({
+  const refund = defineAction(orders, {
     id: "orders.refund",
     label: "Refund",
-    resource: orders,
     confirm: { title: "Refund this order?", confirmLabel: "Refund" },
-    preview: (target) => {
-      const row = target.kind === ActionTargetKind.row ? target.row : undefined
-      return Promise.resolve({
-        summary: `Refunds ${row?.number ?? "nothing"} in full`,
-        records: row
-          ? [
-              {
-                id: String(row.id),
-                title: `Order ${row.number}`,
-                kind: RevisionKind.updated,
-                changes: [{ path: "number", before: row.number, after: `${row.number}-R` }],
-              },
-            ]
-          : [],
-      })
-    },
-    run: async (target, _input, context) => {
-      if (target.kind !== ActionTargetKind.row) throw new TypeError("row only")
-      runs(target.row.id)
-      return service.update(target.row.id, { state: OrderState.refunded }, context)
+    run: async (row, _input, context) => {
+      runs(row.id)
+      return service.update(row.id, { state: OrderState.refunded }, context)
     },
   })
   return { service, orders, refund, runs }
 }
 
-const person = (name: string) =>
-  createSession({ user: { id: name.toLowerCase().replace(/\s+/gu, "-"), name }, can: () => true })
+type Person = { id: string; name: string }
+
+const personOf = (name: string): Person => ({ id: name.toLowerCase().replace(/\s+/gu, "-"), name })
+const ana = personOf("Ana Ruiz")
+const person = (name: string) => createSession({ user: personOf(name) })
+const assistant = { id: "assistant", name: "Assistant" }
+
+const open = defineApp()
 
 type LayerProps = {
   children: ReactNode
-  session?: Session
-  approvals?: Approvals
+  app?: AnyApp
+  user?: Person
   audit?: Audit
   permissions?: AgentPermissions
 }
 
-function Layer({ children, session = person("Ana Ruiz"), approvals, audit, permissions }: LayerProps) {
+function Layer({ children, app = open, user = ana, audit, permissions }: LayerProps) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
     <DataLayer
       client={client}
       router={memoryRouter("/orders")}
-      session={session}
+      app={app}
+      user={user}
       errors={defineErrors({ retry: { attempts: 0 } })}
       agent={{ id: "assistant", name: "Assistant", ...(permissions === undefined ? {} : { permissions }) }}
-      {...(approvals ? { approvals } : {})}
       {...(audit ? { audit } : {})}
     >
       {children}
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -135,206 +124,46 @@ function entryOf(component: string, label?: string) {
   return entry
 }
 
-describe("an action's preview", () => {
-  test("the confirm step shows what it would change before anything runs", async () => {
-    const { refund, runs, service } = shop()
-    const row = (await service.get(1, { signal: new AbortController().signal })) as Order
-    render(
-      <Layer>
-        <ResourceActionButton action={refund} target={{ kind: ActionTargetKind.row, row }} />
-      </Layer>,
-    )
-    fireEvent.click(screen.getByRole("button", { name: "Refund" }))
-    const dialog = await screen.findByRole("alertdialog", { name: "Refund this order?" })
-    const preview = await within(dialog).findByRole("region", { name: "What it changes" })
-    expect(within(preview).getByText("Refunds A-1 in full")).toBeTruthy()
-    const change = within(preview).getByText("A-1-R").closest("li")
-    expect(change?.textContent).toBe("NumberA-1A-1-R")
-    expect(runs).not.toHaveBeenCalled()
-  })
-
-  test("an agent reads it from the action's snapshot, nothing committed; a read-only agent can't run it", async () => {
-    const { refund, orders, runs } = shop()
-    const { unmount } = render(
-      <Layer permissions={[refund.id]}>
-        <ResourceActionAgent action={refund} resource={orders} />
-      </Layer>,
-    )
-    const { ref } = entryOf("resource-action", "orders.refund")
-    const step = await agent.act({ steps: [{ ref, action: "preview", args: [{ target: { id: 1 } }] }] })
-    expect(step.ok).toBe(true)
-    await waitFor(() => {
-      expect(entryOf("resource-action", "orders.refund")).toMatchObject({
-        preview: { summary: "Refunds A-1 in full", records: [{ id: "1", kind: RevisionKind.updated }] },
-      })
-    })
-    expect(runs).not.toHaveBeenCalled()
-    unmount()
-
-    render(
-      <Layer permissions={AgentAccess.readOnly}>
-        <ResourceActionAgent action={refund} resource={orders} />
-      </Layer>,
-    )
-    const readOnly = entryOf("resource-action", "orders.refund").ref
-    const refused = await agent.act({ steps: [{ ref: readOnly, action: "run", args: [{ target: { id: 1 } }] }] })
-    expect(refused.ok).toBe(false)
-    expect(refused.error?.message).toContain("Assistant acts for you read-only")
-    expect(runs).not.toHaveBeenCalled()
-  })
-})
-
-test("preview on an action without one fails the step with why", async () => {
-  const { orders } = shop()
-  const archive = defineAction<Order>({
-    id: "orders.archive",
-    label: "Archive",
-    resource: orders,
-    run: () => Promise.resolve(null),
-  })
+test("a read-only agent can't run an action, even when its person says yes", async () => {
+  const { refund, orders, runs } = shop()
+  approve = true
   render(
-    <Layer>
-      <ResourceActionAgent action={archive} resource={orders} />
+    <Layer permissions={AgentAccess.readOnly}>
+      <ResourceActionAgent action={refund} resource={orders} />
     </Layer>,
   )
-  const { ref } = entryOf("resource-action", "orders.archive")
-  const step = await agent.act({ steps: [{ ref, action: "preview", args: [{ target: { id: 1 } }] }] })
-  expect(step.ok).toBe(false)
-  expect(step.error?.message).toContain("preview isn't available: this action has no preview")
-  expect(entryOf("resource-action", "orders.archive")).toMatchObject({ preview: null })
+  const { ref } = entryOf("resource-action", "orders.refund")
+  const refused = await agent.act({ steps: [{ ref, action: "run", args: [{ target: { id: 1 } }] }] })
+  expect(refused.ok).toBe(false)
+  expect(refused.error?.message).toContain("Assistant acts for you read-only")
+  expect(runs).not.toHaveBeenCalled()
 })
 
-function governed(approvers?: (session: Session | undefined) => true | { allowed: false; reason: string }) {
+function governed() {
   const fixtures = shop()
   const sink = memoryAuditSink()
   const audit = defineAudit({ sink, resources: [fixtures.orders] })
-  const approvals = defineApprovals({
-    audit,
-    rules: [
-      {
-        actions: [fixtures.refund],
-        when: ({ agent: byAgent }) => byAgent,
-        reason: "Refunds by an agent need a person",
-        ...(approvers ? { approvers } : {}),
-      },
-    ],
-  })
-  return { ...fixtures, sink, audit, approvals }
+  return { ...fixtures, sink, audit }
 }
-
-describe("ResourceApprovals", () => {
-  test("an agent's run waits; the person sees it with its preview, and approving runs it once", async () => {
-    const { refund, orders, runs, approvals, audit, service } = governed()
-    render(
-      <Layer approvals={approvals} audit={audit}>
-        <ResourceActionAgent action={refund} resource={orders} />
-        <ResourceApprovals />
-      </Layer>,
-    )
-    await screen.findByText("Nothing is waiting for approval.")
-    approve = true
-    const { ref } = entryOf("resource-action", "orders.refund")
-    const waiting = await agent.act({ steps: [{ ref, action: "run", args: [{ target: { id: 1 } }] }] })
-    expect(waiting.ok).toBe(false)
-    expect(waiting.error?.message).toContain("orders.refund isn't available: it's waiting for a person's approval.")
-    approve = false
-
-    const item = await screen.findByRole("listitem", { name: /^Refunds A-[12] in full$/u })
-    expect(within(item).getByText("Asked by Assistant for Ana Ruiz")).toBeTruthy()
-    expect(within(item).getByText("Why: Refunds by an agent need a person")).toBeTruthy()
-    expect(within(item).getByRole("heading", { name: "Refunds A-1 in full" })).toBeTruthy()
-    expect(within(item).getByText("A-1-R").tagName).toBe("INS")
-
-    const approveButton = entryOf("button", "Approve Refund Order A-1")
-    const unapproved = await agent.act({ steps: [{ ref: approveButton.ref, action: "press" }] })
-    expect(unapproved.ok).toBe(false)
-    expect(runs).not.toHaveBeenCalled()
-
-    fireEvent.click(within(item).getByRole("button", { name: "Approve Refund Order A-1" }))
-    await screen.findByText("Nothing is waiting for approval.")
-    expect(runs).toHaveBeenCalledTimes(1)
-    expect((await service.get(1, { signal: new AbortController().signal })).state).toBe(OrderState.refunded)
-  })
-
-  test("a run that fails after the approval says why, at once and in the approved ones", async () => {
-    const { refund, orders, runs, approvals } = governed()
-    runs.mockImplementation(() => {
-      throw new Error("The bank is closed")
-    })
-    const row = { id: 2, number: "A-2", state: OrderState.open, pin: "2222" }
-    const asking = { session: person("Ana Ruiz").actAs!({ id: "assistant", name: "Assistant" }) }
-    await approvals.execute(refund, { kind: ActionTargetKind.row, row }, undefined, asking).catch(() => undefined)
-    render(
-      <Layer approvals={approvals}>
-        <ResourceApprovals resources={[orders]} />
-        <ResourceApprovals resources={[orders]} status={ApprovalStatus.approved} />
-        <ToastRegion />
-      </Layer>,
-    )
-    fireEvent.click(await screen.findByRole("button", { name: "Approve Refund Order A-2" }))
-    expect(await screen.findByText(/^Something went wrong: The bank is closed/u)).toBeTruthy()
-    expect((await screen.findAllByText(/The bank is closed/u)).length).toBe(2)
-    expect(runs).toHaveBeenCalledTimes(1)
-  })
-
-  test("Reject needs no say-so; a person the rule doesn't name sees why on disabled buttons", async () => {
-    const { refund, orders, approvals, runs } = governed((session) =>
-      actorsOf(session)[0]?.id === "bea-gil" ? true : { allowed: false, reason: "only Bea approves refunds" },
-    )
-    await approvals
-      .execute(
-        refund,
-        { kind: ActionTargetKind.row, row: { id: 2, number: "A-2", state: OrderState.open, pin: "2222" } },
-        undefined,
-        { session: person("Ana Ruiz").actAs!({ id: "assistant", name: "Assistant" }) },
-      )
-      .catch(() => undefined)
-    const { unmount } = render(
-      <Layer approvals={approvals}>
-        <ResourceApprovals resources={[orders]} />
-      </Layer>,
-    )
-    const item = await screen.findByRole("listitem", { name: /^Refunds A-[12] in full$/u })
-    const button = within(item).getByRole("button", { name: "Approve Refund Order A-2" })
-    expect(button.getAttribute("aria-disabled")).toBe("true")
-    expect(
-      agent.snapshot().some((entry) => entry.label === "Reject Refund Order A-2" && entry.confirm !== undefined),
-    ).toBe(false)
-    unmount()
-
-    render(
-      <Layer approvals={approvals} session={person("Bea Gil")}>
-        <ResourceApprovals />
-      </Layer>,
-    )
-    await screen.findByRole("listitem", { name: /^Refunds A-[12] in full$/u })
-    const rejecting = await agent.act({
-      steps: [{ ref: entryOf("button", "Reject Refund Order A-2").ref, action: "press" }],
-    })
-    expect(rejecting.ok).toBe(true)
-    await screen.findByText("Nothing is waiting for approval.")
-    expect(runs).not.toHaveBeenCalled()
-  })
-})
 
 async function filled() {
   const { orders } = shop()
   const sink = memoryAuditSink()
   const audit = defineAudit({ sink, resources: [orders] })
-  const ana = person("Ana Ruiz")
+  const asAna = person("Ana Ruiz")
   await audit.record({
-    session: ana,
+    session: asAna,
     resource: "orders",
     operation: "update",
     input: { pin: "9", number: "A-9" },
     outcome: AuditOutcome.done,
   })
   await audit.record({
-    session: ana.actAs!({ id: "assistant", name: "Assistant" }),
+    session: asAna.actAs!(assistant),
     resource: "orders",
     operation: "orders.refund",
     label: "Refund",
-    outcome: AuditOutcome.awaitingApproval,
+    outcome: AuditOutcome.pending,
   })
   return audit
 }
@@ -387,7 +216,7 @@ async function entriesOf(sink: ReturnType<typeof memoryAuditSink>) {
   return page?.items.map((entry) => [entry.operation, actorsOf(entry).map((actor) => actor.name), entry.outcome])
 }
 
-describe("every way to write goes through the layer's audit and approvals", () => {
+describe("every way to write goes through the layer's audit", () => {
   test("a record tool writes as the agent for the person, named in the log", async () => {
     const { orders, sink, audit, service } = governed()
     render(
@@ -417,32 +246,29 @@ describe("every way to write goes through the layer's audit and approvals", () =
     expect(service.rows()[0]!.number).toBe("A-1")
   })
 
-  test("a row menu's action that needs approval asks for it instead of running, and the log says so", async () => {
+  test("a row menu's action the backend holds for a person says why, and the log says so", async () => {
     const fixtures = shop()
-    const ship = defineAction<Order, undefined, Order>({
+    const ship = defineAction(fixtures.orders, {
       id: "orders.ship",
       label: "Ship",
-      resource: fixtures.orders,
-      run: (target, _input, context) => {
-        if (target.kind !== ActionTargetKind.row) throw new TypeError("row only")
-        fixtures.runs(target.row.id)
-        return fixtures.service.update(target.row.id, { number: "shipped" }, context)
+      run: (row): Promise<Order> => {
+        fixtures.runs(row.id)
+        return Promise.reject(new PendingError("A manager ships orders over 1,000."))
       },
     })
     const sink = memoryAuditSink()
     const audit = defineAudit({ sink, resources: [fixtures.orders] })
-    const approvals = defineApprovals({ audit, rules: [{ actions: [ship], when: () => true }] })
     const [row] = fixtures.service.rows()
     render(
-      <Layer audit={audit} approvals={approvals}>
+      <Layer audit={audit} app={defineApp({ resources: [fixtures.orders], actions: [ship], audit })}>
         <ResourceRowActions resource={fixtures.orders} row={row!} actions={[ship]} />
         <ToastRegion />
       </Layer>,
     )
     fireEvent.click(screen.getByRole("button", { name: "Actions for Order A-1" }))
     fireEvent.click(await screen.findByRole("menuitem", { name: "Ship" }))
-    expect(await screen.findByText("it's waiting for a person's approval")).toBeTruthy()
-    expect(fixtures.runs).not.toHaveBeenCalled()
-    expect(await entriesOf(sink)).toEqual([["orders.ship", ["Ana Ruiz"], AuditOutcome.awaitingApproval]])
+    expect(await screen.findByText(/A manager ships orders over 1,000\./u)).toBeTruthy()
+    expect(fixtures.service.rows()[0]!.number).toBe("A-1")
+    expect(await entriesOf(sink)).toEqual([["orders.ship", ["Ana Ruiz"], AuditOutcome.pending]])
   })
 })

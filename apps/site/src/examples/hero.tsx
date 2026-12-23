@@ -2,6 +2,8 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Hero } from "@/components/ui/hero"
 
+import { shadcn } from "../release"
+
 export default function HeroDemo() {
   return (
     <Hero
@@ -16,7 +18,7 @@ export default function HeroDemo() {
           <Button variant="outline">Read the docs</Button>
         </>
       }
-      install="npx shadcn@latest add @eskais/hero"
+      install={`npx ${shadcn} add @eskais/hero`}
       aside={
         <div className="flex flex-col gap-items rounded-surface border bg-card p-inset-surface shadow-surface">
           <p className="text-title-sm">Any node goes here</p>

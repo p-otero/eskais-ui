@@ -9,7 +9,7 @@ import { createPortal } from "react-dom"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { MarkdownEditorLabels } from "@/components/ui/markdown-editor-labels"
-import type { PortalEntry, PortalStore } from "@/components/ui/markdown-editor-widgets"
+import { PortalKind, type PortalEntry, type PortalStore } from "@/components/ui/markdown-editor-widgets"
 import { MarkdownView, type MarkdownViewProps } from "@/components/ui/markdown-view"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useRequestMeasure } from "@/components/ui/use-markdown-editor"
@@ -37,7 +37,7 @@ function CodeLanguage({
   entry,
   labels,
 }: {
-  entry: Extract<PortalEntry, { kind: "code-language" }>
+  entry: Extract<PortalEntry, { kind: typeof PortalKind.codeLanguage }>
   labels: MarkdownEditorLabels
 }) {
   const [open, setOpen] = useState(false)
@@ -79,7 +79,13 @@ function CodeLanguage({
   )
 }
 
-function EmbedPreview({ entry, options }: { entry: Extract<PortalEntry, { kind: "embed" }>; options: ViewOptions }) {
+function EmbedPreview({
+  entry,
+  options,
+}: {
+  entry: Extract<PortalEntry, { kind: typeof PortalKind.embed }>
+  options: ViewOptions
+}) {
   useRequestMeasure(entry.view)
   if (options.renderEmbed) return options.renderEmbed(entry.target, entry.alias)
   const exists = options.resolveWikilink?.(entry.target).exists ?? true
@@ -90,7 +96,13 @@ function EmbedPreview({ entry, options }: { entry: Extract<PortalEntry, { kind: 
   )
 }
 
-function TableBlock({ entry, options }: { entry: Extract<PortalEntry, { kind: "table" }>; options: ViewOptions }) {
+function TableBlock({
+  entry,
+  options,
+}: {
+  entry: Extract<PortalEntry, { kind: typeof PortalKind.table }>
+  options: ViewOptions
+}) {
   useRequestMeasure(entry.view)
   return (
     // oxlint-disable-next-line eskais/scroll-area -- a table widget inside the editor's text, where a focusable viewport would add a tab stop
@@ -120,9 +132,9 @@ function MarkdownEditorPortals({
   const entries = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   return entries.map((entry) =>
     createPortal(
-      entry.kind === "table" ? (
+      entry.kind === PortalKind.table ? (
         <TableBlock entry={entry} options={options} />
-      ) : entry.kind === "embed" ? (
+      ) : entry.kind === PortalKind.embed ? (
         <EmbedPreview entry={entry} options={options} />
       ) : (
         <CodeLanguage entry={entry} labels={labels} />

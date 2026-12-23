@@ -46,7 +46,7 @@ export const flowExamples: readonly Example[] = [
       fields: ["name", "email"],
       guard: async ({ email }, { signal }) =>
         (await members.service.list({ filter: { email }, sort: [], size: 1, position: { page: 1 } }, { signal })).items
-          .length === 0 || { allowed: false, reason: msg("members.emailTaken") },
+          .length === 0 || { allowed: false, reason: "This person is already a member." },
     },
     { id: "access", fields: ["role", "teams"] },
     { id: "review" },
@@ -89,39 +89,46 @@ const flow = useFlow(supplierOnboarding, { key: session.user.id })`,
   },
 ]
 
-export const capabilityExamples: readonly Example[] = [
+export const conditionExamples: readonly Example[] = [
   {
     title: "ship-order.ts",
     lead: "An order ships only with a delivery address; the button says so, and so does an agent's failed step.",
-    code: `export const shippable = defineCapability<Order>({
-  id: "orders.shippable",
-  can: (order) => order.shipping !== undefined,
-  reason: msg("orders.noAddress"),
-  requires: Op.write,
-})
-
-export const ship = defineAction<Order>({ id: "orders.ship", resource: orders, capabilities: [shippable], run: shipOrders })`,
+    code: `export const ship = defineAction(orders, {
+  id: "orders.ship",
+  label: "Ship",
+  can: ({ row }) => row?.shipping !== undefined || { allowed: false, reason: "The order has no delivery address." },
+  run: shipOrders,
+})`,
   },
   {
     title: "billing-ready.ts",
     lead: "Sending invoices needs the company's billing details set up, a state of the app rather than of a row.",
-    code: `export const billingReady = defineCapability({
-  id: "billing.ready",
-  can: () => company.billing.taxId !== "" && company.billing.iban !== "",
-  reason: msg("billing.setUpFirst"),
+    code: `export const sendInvoices = defineAction(invoices, {
+  id: "invoices.send",
+  label: "Send the invoices",
+  scope: ActionScope.global,
+  can: () =>
+    (company.billing.taxId !== "" && company.billing.iban !== "") || { allowed: false, reason: "Set up your billing details first." },
+  run: (_input, context) => api.sendInvoices(context),
 })
 
-const { allowed, reason } = useCapability(billingReady, undefined)
-<Button disabled={allowed !== true} focusableWhenDisabled tooltip={reason}>{t("sendInvoices")}</Button>`,
+const { decision, submit } = useAction(sendInvoices)
+const refused = decision.kind === DecisionKind.denied ? decision.reason : undefined
+<Button disabled={refused !== undefined} focusableWhenDisabled tooltip={refused} onClick={() => submit()}>
+  Send the invoices
+</Button>`,
   },
   {
     title: "approve-limit.ts",
     lead: "Approving a purchase order needs a budget line with enough left, checked per row in the table.",
-    code: `export const withinBudget = defineCapability<PurchaseOrder>({
-  id: "purchaseOrders.withinBudget",
-  can: (po) => po.amount <= po.budget.remaining,
-  reason: msg("purchaseOrders.overBudget"),
-  requires: Op.approve,
+    code: `export const approvePurchaseOrder = defineAction(purchaseOrders, {
+  id: "purchaseOrders.approve",
+  label: "Approve",
+  // who may approve at all comes from GET /me; the row says whether this one can go
+  can: ({ has, row }) =>
+    has(Permission.purchaseOrdersApprove) &&
+    ((row !== undefined && row.amount <= row.budget.remaining) || { allowed: false, reason: "It's over what the budget has left." }),
+  run: (po, _input, context) => api.approve([po.id], context),
 })`,
   },
 ]
@@ -130,10 +137,10 @@ export const consentExamples: readonly Example[] = [
   {
     title: "dpa.tsx",
     lead: "A data processing agreement a company admin accepts before inviting their team.",
-    code: `const dpa = defineConsent({ document: "dpa", version: "2026-09", href: "/legal/dpa", title: msg("consents.dpa") })
+    code: `const dpa = defineConsent({ document: "dpa", version: "2026-09", href: "/legal/dpa", title: "Data processing agreement" })
 
 <Form schema={withConsents(workspaceSchema, [dpa])} onSubmit={createWorkspace}>
-  <FormField name="name" label={t("workspace")}><Input /></FormField>
+  <FormField name="name" label="Workspace"><Input /></FormField>
   <ConsentField consent={dpa} showVersion />
 </Form>`,
   },

@@ -3,6 +3,8 @@ import { expect, test } from "vitest"
 
 import { eskaisLinter } from "./helpers/eskais-lint"
 
+const ERROR = "error"
+
 const { lint } = eskaisLinter("eskais-scroll-area-rule-", "tooling/oxlint-plugin-eskais/index.js")
 const flaggedLines = (source: string) => {
   const diagnostics = lint({ "eskais/scroll-area": "error" }, source)
@@ -57,7 +59,7 @@ test("the repo runs it on the registry except scroll-area.tsx and on every page 
   const config = JSON.parse(readFileSync(".oxlintrc.json", "utf8")) as {
     overrides: { files: string[]; rules: Record<string, unknown> }[]
   }
-  const on = config.overrides.filter((override) => override.rules["eskais/scroll-area"] === "error")
+  const on = config.overrides.filter((override) => override.rules["eskais/scroll-area"] === ERROR)
   expect(on.flatMap((override) => override.files)).toEqual(["registry/**", "apps/**"])
   const off = config.overrides.filter((override) => override.rules["eskais/scroll-area"] === "off")
   expect(off.flatMap((override) => override.files)).toEqual([

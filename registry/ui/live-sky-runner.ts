@@ -26,7 +26,8 @@ type RunnerInput = {
 type RunnerView = { width: number; height: number; pixelRatio: number; visible: boolean; reduced: boolean }
 
 /** What the sky is doing, for tests and checks: drawing every frame, holding a still, or idle while hidden. */
-type EngineMode = "running" | "still" | "paused" | "unsupported"
+export const EngineMode = { running: "running", still: "still", paused: "paused", unsupported: "unsupported" } as const
+export type EngineMode = (typeof EngineMode)[keyof typeof EngineMode]
 
 /** A repaint of the static layers, as the runner saw it. */
 type StaticPaint = {
@@ -62,22 +63,34 @@ type SkyRunner = {
   dispose: () => void
 }
 
+export const SkyRunnerCommand = {
+  start: "start",
+  view: "view",
+  update: "update",
+  photo: "photo",
+  input: "input",
+} as const
+export type SkyRunnerCommand = (typeof SkyRunnerCommand)[keyof typeof SkyRunnerCommand]
+
 /** The page's side of a runner, wherever it runs: on the page, or in a worker. */
 type ToRunner =
-  | { type: "start"; canvas: OffscreenCanvas; palette: SkyPalette }
-  | { type: "view"; view: RunnerView }
-  | { type: "update"; input: RunnerInput }
-  | { type: "photo"; id: string; layers: PhotoLayers | null }
-  | { type: "input" }
+  | { type: typeof SkyRunnerCommand.start; canvas: OffscreenCanvas; palette: SkyPalette }
+  | { type: typeof SkyRunnerCommand.view; view: RunnerView }
+  | { type: typeof SkyRunnerCommand.update; input: RunnerInput }
+  | { type: typeof SkyRunnerCommand.photo; id: string; layers: PhotoLayers | null }
+  | { type: typeof SkyRunnerCommand.input }
+
+export const SkyRunnerEvent = { ready: "ready", frame: "frame", painted: "painted", mode: "mode" } as const
+export type SkyRunnerEvent = (typeof SkyRunnerEvent)[keyof typeof SkyRunnerEvent]
 
 /** A runner's side, from a worker. */
 type FromRunner =
-  | { type: "ready"; renderer: string }
-  | { type: "unsupported" }
-  | { type: "frame"; milliseconds: number }
-  | { type: "painted"; paint: StaticPaint }
-  | { type: "mode"; mode: EngineMode }
-  | { type: "still"; bitmap: ImageBitmap }
+  | { type: typeof SkyRunnerEvent.ready; renderer: string }
+  | { type: typeof EngineMode.unsupported }
+  | { type: typeof SkyRunnerEvent.frame; milliseconds: number }
+  | { type: typeof SkyRunnerEvent.painted; paint: StaticPaint }
+  | { type: typeof SkyRunnerEvent.mode; mode: EngineMode }
+  | { type: typeof EngineMode.still; bitmap: ImageBitmap }
 
 const stillEveryMs = 9000
 const stillSettleSeconds = 6
@@ -218,7 +231,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
       if (unshown === background) unshown = null
       countStaticPaint(background.kind)
     }
-    if (mode === "still") showStill()
+    if (mode === EngineMode.still) showStill()
   }
 
   function rainOnGlass() {
@@ -236,7 +249,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
     if (!input || !scene) return
     renderer.setMotion(sceneMotion(scene, input.conditions, budget))
     rainOnGlass()
-    if (mode === "still") showStill()
+    if (mode === EngineMode.still) showStill()
   }
 
   const composeWhenSettled = () => {
@@ -305,7 +318,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
     }
     setMode(view.reduced ? "still" : "running")
     traceFrame = requestAnimationFrame(trace)
-    if (mode === "still") {
+    if (mode === EngineMode.still) {
       showStill()
       stillTimer = self.setInterval(showStill, stillEveryMs)
       return
@@ -328,7 +341,7 @@ function createSkyRunner(canvas: Surface, palette: SkyPalette, events: RunnerEve
       input = next
       if (key === shownKey) return
       shownKey = key
-      const showing = scene !== null && (mode === "running" || mode === "still")
+      const showing = scene !== null && (mode === EngineMode.running || mode === EngineMode.still)
       if (!showing) refresh()
       else if (staticKey(next) === composedKey) moveOnly()
       else composeWhenSettled()
@@ -380,19 +393,19 @@ function serveSkyRunner() {
   }
   self.addEventListener("message", (event: MessageEvent<ToRunner>) => {
     const message = event.data
-    if (message.type === "start") {
+    if (message.type === SkyRunnerCommand.start) {
       runner =
         typeof requestAnimationFrame === "function" ? createSkyRunner(message.canvas, message.palette, events) : null
       if (!runner) send({ type: "unsupported" })
       return
     }
     if (!runner) return
-    if (message.type === "view") runner.setView(message.view)
-    else if (message.type === "update") runner.update(message.input)
-    else if (message.type === "photo") runner.setPhoto(message.id, message.layers)
+    if (message.type === SkyRunnerCommand.view) runner.setView(message.view)
+    else if (message.type === SkyRunnerCommand.update) runner.update(message.input)
+    else if (message.type === SkyRunnerCommand.photo) runner.setPhoto(message.id, message.layers)
     else runner.noteInput()
   })
 }
 
 export { createSkyRunner, serveSkyRunner }
-export type { EngineMode, FromRunner, RunnerEvents, RunnerInput, RunnerView, SkyRunner, StaticPaint, ToRunner }
+export type { FromRunner, RunnerEvents, RunnerInput, RunnerView, SkyRunner, StaticPaint, ToRunner }

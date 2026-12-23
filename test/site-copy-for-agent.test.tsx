@@ -7,6 +7,7 @@ import { CopyForAgent } from "../apps/site/src/docs/copy-for-agent"
 import type { ItemDetails } from "../apps/site/src/docs/item-details"
 import { itemBrief } from "../apps/site/src/docs/item-markdown"
 import { findItem } from "../apps/site/src/registry"
+import { shadcn } from "../apps/site/src/release"
 
 vi.mock("../apps/site/src/docs/agent-brief", () => ({
   agentBrief: async (route: string) => `# Brief\n\nFull docs as Markdown: https://ui.eskais.com${route}.md\n`,
@@ -65,7 +66,7 @@ describe("the brief", () => {
       agentActions: [{ primitive: "search-field", actions: ["submit"] }],
     }
     const brief = itemBrief(findItem("search-field")!, details)
-    expect(brief).toContain("npx shadcn@latest add @eskais/search-field")
+    expect(brief).toContain(`npx ${shadcn} add @eskais/search-field`)
     expect(brief).toContain("- SearchField: label, onSearch?")
     expect(brief).toContain("- `search-field`: `submit`")
     expect(brief).toContain("Exposes a submit action to agents")

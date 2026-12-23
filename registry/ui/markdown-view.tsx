@@ -1,11 +1,12 @@
 import { memo, useDeferredValue, useMemo, useState, type ComponentProps, type ReactNode } from "react"
 
 import { markdownBlocks, type MarkdownBlock, type Parsed } from "@/components/ui/markdown-view-blocks"
-import type {
-  FrontmatterDisplay,
-  MarkdownImage,
-  MarkdownLink,
-  RenderOptions,
+import {
+  WikilinkDisplay,
+  type FrontmatterDisplay,
+  type MarkdownImage,
+  type MarkdownLink,
+  type RenderOptions,
 } from "@/components/ui/markdown-view-render"
 import type { CodeBlockLabels } from "@/components/ui/code-block"
 import { parseFrontmatter, type Frontmatter, type FrontmatterProperty } from "@/components/ui/markdown-frontmatter"
@@ -57,7 +58,7 @@ type MarkdownViewProps = Omit<ComponentProps<"div">, "children"> & {
   /** Renders every image in place of the image element, with its source as written, unchecked. Keep it stable. */
   renderImage?: (image: MarkdownImage) => ReactNode
   /** `"text"` shows wikilinks and embeds as the text they were written as. */
-  wikilinks?: "link" | "text"
+  wikilinks?: typeof WikilinkDisplay.link | typeof WikilinkDisplay.text
   /**
    * The text only grows at its end, like a streamed reply: each block keeps its place as its key, so a growing block
    * keeps its elements, and list items stay loose so an item that arrives doesn't reflow the ones above.

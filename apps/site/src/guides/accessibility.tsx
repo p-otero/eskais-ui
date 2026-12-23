@@ -21,8 +21,9 @@ export default function Accessibility() {
           <A to="/docs/components/form">Form</A>).
         </li>
         <li>
-          Text reaches 4.5:1 and control edges, focus rings and state fills 3:1, in every palette, theme and mode. CI
-          checks it with axe and pixel sampling in Chrome.
+          Text reaches 4.5:1 and control edges, focus rings and state fills 3:1, in every palette and mode. CI checks it
+          with axe and pixel sampling in Chrome in the default and compact themes; the glass and liquid themes have a
+          check of their own, which I run by hand.
         </li>
         <li>On a coarse pointer, controls reach a 44px hit area.</li>
         <li>

@@ -28,7 +28,8 @@ const sidePanelLabels: SidePanelLabels = { close: "Close" }
  * Where the panel goes at the `narrow:` breakpoint. `stack` keeps it in the page flow, full width below the list;
  * `overlay` covers its positioned parent; `sheet` opens it as a modal bottom sheet.
  */
-type SidePanelNarrow = "stack" | "overlay" | "sheet"
+export const SidePanelNarrow = { stack: "stack", overlay: "overlay", sheet: "sheet" } as const
+export type SidePanelNarrow = (typeof SidePanelNarrow)[keyof typeof SidePanelNarrow]
 
 const sidePanelVariants = cva(
   "flex min-h-0 w-(--side-panel-width,24rem) shrink-0 flex-col border-s bg-card/(--glass-opacity) text-card-foreground backdrop-surface",
@@ -89,7 +90,7 @@ function SidePanel({
   // Workaround: the drawer asks for finalFocus after onOpenChange, when the caller may already have cleared what
   // returnFocus reads.
   const sheetReturn = useRef<HTMLElement | null>(null)
-  const sheet = useMediaQuery(narrowQuery) && narrow === "sheet"
+  const sheet = useMediaQuery(narrowQuery) && narrow === SidePanelNarrow.sheet
 
   const close = () => {
     const active = document.activeElement
@@ -226,4 +227,4 @@ function SidePanelHeader({ title, description, actions, close }: SidePanelHeader
 }
 
 export { SidePanel, sidePanelLabels }
-export type { SidePanelLabels, SidePanelNarrow, SidePanelProps }
+export type { SidePanelLabels, SidePanelProps }

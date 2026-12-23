@@ -1,40 +1,30 @@
 import {
-  ActionScope,
-  ActionTargetKind,
   Align,
-  ColumnKind,
   ConflictMode,
+  data,
   defineAction,
-  defineCapability,
+  defineBulkAction,
   defineResource,
   ErrorFormat,
-  FilterKind,
+  Filter,
+  hasMany,
+  httpServiceError,
   Idempotency,
   MobileSlot,
-  ResourceAction,
-  belongsTo,
-  embeds,
-  LinesLayout,
-  hasMany,
-  HttpMethod,
   msg,
-  quantityTimes,
   restService,
   RowsMode,
-  SortDirection,
-  httpServiceError,
   ServiceFailure,
-  defineUpload,
-  UploadIssueCode,
-  defineWorkflow,
-  defineAssignee,
-  UploadTransportKind,
-  type ActionTarget,
+  SortDirection,
+  TextFormat,
   type Resource,
 } from "@eskais/app-sdk"
-import { BoxIcon, ClipboardListIcon, PackageIcon, UsersIcon } from "lucide-react"
+import { assigneeTokens, defineAssignee, defineWorkflow, unassigned } from "@eskais/app-sdk/features"
+import { defineUpload, UploadIssueCode, UploadTransportKind } from "@eskais/app-sdk/files"
+import { BoxIcon, PackageIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
+import { choice, datetime, file, money, number, relation, text } from "@/components/ui/fields"
 import { ActionForm } from "@/components/ui/resource-action-form"
 import { Tone } from "@/lib/tone"
 
@@ -44,99 +34,127 @@ import { callJson } from "./http"
 import { exportOrders } from "./jobs"
 import { NewCustomerScreen } from "./new-customer"
 import { OrderAside } from "./order-aside"
+import { Permission, writersOnly, writing } from "./permissions"
 import { ProductImage } from "./product-image"
-import { Op } from "./permissions"
 import { RecentOrders } from "./recent-orders"
-import { customerService, productService } from "./services"
-import { memberName, teamOptions } from "./team"
-import { orderStatus } from "./values"
-
 import {
   customer,
-  CustomerStatus,
+  customerStatus,
   order,
-  orderLine,
-  OrderStatus,
+  orderStatus,
   product,
   productImageMaxSize,
   productImageTypes,
-  purchaseOrder,
-  purchaseOrderInput,
-  purchaseOrderLine,
-  PurchaseOrderStatus,
   type Customer,
   type Order,
-  type OrderLine,
   type Product,
-  type PurchaseOrder,
-  type PurchaseOrderInput,
 } from "./schemas"
+import { customerService, productService } from "./services"
+import { team } from "./team"
 import { invoicePdf } from "./uploads"
 
 export { countries }
 
 // Spec: the definitions load on the server (pages, metadata, route handlers) and in the browser. Their services call
 // the route handlers in `app/api`; on the server, `navPage` and `resourceHandler` use the backend in `backend.ts`.
-export const customers = defineResource<Customer>()({
-  key: "customers",
+export const customers = defineResource<Customer>()("customers", {
+  one: "Customer",
+  other: "Customers",
   icon: UsersIcon,
   schema: customer,
   service: customerService,
   title: (row) => row.name,
   description: (row) => row.email,
-  relations: {
-    country: belongsTo(() => countries, { key: "countryId" }),
-    orders: hasMany("orders", { foreignKey: "customerId" }),
+  fields: {
+    id: number(),
+    name: text({
+      label: "Name",
+      required: true,
+      maxLength: 120,
+      sortable: true,
+      column: { mobile: MobileSlot.title, link: true },
+    }),
+    email: text({
+      label: "Email",
+      required: true,
+      format: TextFormat.email,
+      column: { mobile: MobileSlot.description },
+    }),
+    countryId: relation(() => countries, {
+      label: "Country",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.meta },
+    }),
+    taxId: text({ label: "Tax id", maxLength: 20, column: false }),
+    status: choice(customerStatus, { label: "Status", required: true, filter: true }),
+    createdAt: datetime({ label: "Joined", readOnly: true, relative: true, sortable: true }),
+    updatedAt: data(z.iso.datetime()),
   },
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title, link: true },
-    { key: "email", mobile: MobileSlot.description },
-    { key: "country.name", mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: { [CustomerStatus.active]: Tone.success, [CustomerStatus.blocked]: Tone.destructive },
-    },
-    { key: "createdAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  fields: [{ key: "name" }, { key: "email" }, { key: "country" }, { key: "taxId" }, { key: "status" }],
-  filters: [{ key: "status", as: FilterKind.select }, { key: "country" }],
-  routes: { create: NewCustomerScreen },
+  related: { orders: hasMany("orders", { foreignKey: "customerId" }) },
+  can: {
+    ...writersOnly,
+    remove: ({ has, row }) =>
+      writing(
+        has,
+        row?.status !== customerStatus.values.active || { allowed: false, reason: msg("customers.blockFirst") },
+      ),
+  },
   defaultSort: [{ field: "name", direction: SortDirection.asc }],
+  routes: { create: NewCustomerScreen },
   audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-  actions: (): readonly unknown[] => [blockCustomer, issueInvoice],
+  actions: () => [blockCustomer, issueInvoice],
   detail: { aside: (row) => <RecentOrders resource={orders} customerId={row.id} /> },
-  can: (action, row) =>
-    action === ResourceAction.remove && row?.status === CustomerStatus.active
-      ? { allowed: false, reason: msg("customers.blockFirst") }
-      : true,
 })
 
-export const products = defineResource<Product>()({
-  key: "products",
+export const products = defineResource("products", {
+  one: "Product",
+  other: "Products",
   icon: BoxIcon,
-  schema: product,
   service: productService,
   title: (row) => row.name,
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "price", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    { key: "updatedAt", as: ColumnKind.relativeTime },
-  ],
-  fields: [{ key: "name" }, { key: "price" }],
+  fields: {
+    id: number(),
+    name: text({ label: "Product", required: true, sortable: true, column: { mobile: MobileSlot.title } }),
+    price: money({
+      label: "Price",
+      required: true,
+      min: 0,
+      sortable: true,
+      column: { align: Align.end, mobile: MobileSlot.meta },
+    }),
+    updatedAt: datetime({ label: "Updated", readOnly: true, relative: true }),
+    imageUrl: data(product.shape.imageUrl),
+  },
+  can: writersOnly,
   detail: { aside: (row) => <ProductImage product={row} upload={productImage} /> },
   audit: { updatedAt: "updatedAt" },
   concurrency: { version: (row) => row.updatedAt, mode: ConflictMode.alert, saveAnyway: true },
-  actions: (): readonly unknown[] => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
+  actions: () => (process.env.NODE_ENV === "production" ? [] : [simulateConcurrentEdit]),
 })
 
-export const orderLines = defineResource<OrderLine>()({
-  key: "order-lines",
-  schema: orderLine,
-  service: restService<OrderLine, number>("/api/order-lines", { batch: true }),
+export const orderLines = defineResource("order-lines", {
+  one: "Line",
+  other: "Lines",
+  service: restService("/api/order-lines", { batch: true }),
   title: (row) => `#${String(row.id)}`,
-  relations: { product: belongsTo(() => products, { key: "productId" }) },
-  columns: [{ key: "product" }, { key: "product.price" }, { key: "quantity", align: Align.end }],
+  fields: {
+    id: number(),
+    orderId: number({ label: "Order", required: true, column: false }),
+    productId: relation(() => products, { label: "Product", required: true, show: "name", load: true }),
+    price: money({ label: "Price", readOnly: true, nullable: true, column: { align: Align.end } }),
+    quantity: number({
+      label: "Quantity",
+      required: true,
+      integer: true,
+      min: 1,
+      max: 99,
+      column: { align: Align.end },
+    }),
+  },
+  can: writersOnly,
   scope: { parent: (): Resource<Order, number> => orders, key: "orderId" },
 })
 
@@ -144,41 +162,59 @@ export const orderAssignee = defineAssignee<Order>()({
   resource: (): Resource<Order, number> => orders,
   key: "assigneeId",
   parse: Number,
-  requires: Op.write,
+  can: ({ has }) => writing(has),
 })
 
-export const orders = defineResource<Order>()({
-  key: "orders",
+export const orders = defineResource<Order>()("orders", {
+  one: "Order",
+  other: "Orders",
   icon: PackageIcon,
   schema: order,
   service: restService<Order, number>("/api/orders", { batch: true }),
   idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
   title: (row) => row.number,
-  relations: {
-    customer: belongsTo(() => customers, { key: "customerId" }),
-    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
+  fields: {
+    id: number(),
+    number: text({
+      label: "Number",
+      required: true,
+      sortable: true,
+      column: { mobile: MobileSlot.title, link: true },
+    }),
+    customerId: relation(() => customers, {
+      label: "Customer",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.description },
+    }),
+    country: text({ label: "Country", readOnly: true, nullable: true }),
+    total: money({
+      label: "Total",
+      required: true,
+      min: 0,
+      sortable: true,
+      column: { align: Align.end, mobile: MobileSlot.meta },
+    }),
+    status: choice(orderStatus, { label: "Status", required: true, filter: Filter.multiple }),
+    assigneeId: relation(() => team, {
+      label: "Assignee",
+      nullable: true,
+      show: "name",
+      load: true,
+      filter: { tokens: assigneeTokens },
+      column: { empty: unassigned, link: false },
+      form: false,
+    }),
+    placedAt: datetime({ label: "Placed", required: true, relative: true, sortable: true }),
+    invoice: file({ label: "Invoice (PDF)", upload: invoicePdf, column: false }),
+    cancelReason: text({ label: "Cancellation reason", readOnly: true, column: false }),
   },
-  columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title, link: true },
-    { key: "customer", mobile: MobileSlot.description },
-    { key: "customer.country.name" },
-    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    { key: "status", values: orderStatus },
-    orderAssignee.column({ cell: (row) => memberName(row.assigneeId) }),
-    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }, orderAssignee.filter(teamOptions)],
-  fields: [
-    { key: "number" },
-    { key: "customer" },
-    { key: "total" },
-    { key: "status" },
-    { key: "placedAt" },
-    { key: "invoice", upload: invoicePdf },
-    { key: "lines" },
-  ],
+  related: { lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }) },
+  can: writersOnly,
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
-  actions: (): readonly unknown[] => [...orderWorkflow.all(), orderAssignee.assignToMe, exportSelectedOrders],
+  actions: () => [...orderWorkflow.all(), orderAssignee.assignToMe, exportSelectedOrders],
   detail: {
     aside: (row) => (
       <>
@@ -187,8 +223,9 @@ export const orders = defineResource<Order>()({
           linesPath={orderLines.at(row.id).paths.list()}
           workflow={orderWorkflow}
           assignee={orderAssignee}
+          remind={remindOrder}
         />
-        <ActionForm action={refundOrder} target={{ kind: ActionTargetKind.row, row }} defaults={{ reason: "" }} />
+        <ActionForm action={refundOrder} on={row} defaults={{ reason: "" }} />
       </>
     ),
   },
@@ -196,37 +233,45 @@ export const orders = defineResource<Order>()({
   refresh: { interval: 20_000, onFocus: true, staleTime: 10_000 },
 })
 
-const cancelReason = z.object({ reason: z.string().trim().min(3).max(200) })
-
-// Spec: an order moves pending → paid → shipped, and is cancelled, with a reason, before it ships. Approving needs
-// `Op.approve`, and the permissions refuse it over the approval limit.
+// Spec: an order moves pending → paid → shipped, and is cancelled, with a reason, before it ships. A manager's approval
+// of an order over `approvalLimit` waits for an administrator: the backend takes it with a 202 (`app/api/orders`).
 export const orderWorkflow = defineWorkflow({
   resource: orders,
   field: "status",
   states: orderStatus,
-  final: [OrderStatus.shipped, OrderStatus.cancelled],
+  final: [orderStatus.values.shipped, orderStatus.values.cancelled],
   transitions: {
     approve: {
-      from: [OrderStatus.pending],
-      to: OrderStatus.paid,
-      requires: Op.approve,
-      scope: [ActionScope.row, ActionScope.bulk],
+      label: "Approve",
+      from: [orderStatus.values.pending],
+      to: orderStatus.values.paid,
+      bulk: true,
       confirm: { title: msg("orders.approveTitle"), description: msg("orders.approveDescription") },
+      can: ({ has }) => has(Permission.ordersApprove),
       success: msg("orders.approved"),
     },
-    ship: { from: [OrderStatus.paid], to: OrderStatus.shipped, requires: Op.write, success: msg("orders.shipped") },
+    ship: {
+      label: "Mark as shipped",
+      from: [orderStatus.values.paid],
+      to: orderStatus.values.shipped,
+      can: ({ has }) => writing(has),
+      success: msg("orders.shipped"),
+    },
     cancel: {
-      from: [OrderStatus.pending, OrderStatus.paid],
-      to: OrderStatus.cancelled,
-      requires: Op.write,
-      input: cancelReason,
+      label: "Cancel order",
+      from: [orderStatus.values.pending, orderStatus.values.paid],
+      to: orderStatus.values.cancelled,
+      input: {
+        reason: text({ label: "Reason", required: true, minLength: 3, maxLength: 200 }),
+      },
+      can: ({ has }) => writing(has),
       confirm: {
         tone: Tone.destructive,
         title: msg("orders.cancelTitle"),
         description: msg("orders.cancelDescription"),
       },
       run: (row, input, context) =>
-        orders.service.update(row.id, { status: OrderStatus.cancelled, cancelReason: input.reason }, context),
+        orders.service.update(row.id, { status: orderStatus.values.cancelled, cancelReason: input.reason }, context),
       success: msg("orders.cancelled"),
     },
   },
@@ -248,115 +293,64 @@ export const productImage = defineUpload<Product>({
   },
 })
 
-// Spec: an order is created with its lines in one body, `{ supplier, lines: [{ productId, quantity, unitCost }] }`,
-// so the service's create and update take `PurchaseOrderInput`, not a partial row.
-export const purchaseOrders = defineResource<PurchaseOrder>()({
-  key: "purchase-orders",
-  icon: ClipboardListIcon,
-  schema: purchaseOrder,
-  createSchema: purchaseOrderInput,
-  updateSchema: purchaseOrderInput,
-  service: restService<PurchaseOrder, number, Record<string, unknown>, PurchaseOrderInput, PurchaseOrderInput>(
-    "/api/purchase-orders",
-    { updateMethod: HttpMethod.put },
-  ),
-  title: (row) => row.number,
-  description: (row) => row.supplier,
-  relations: { lines: embeds(z.array(purchaseOrderLine)) },
-  columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
-    { key: "supplier", mobile: MobileSlot.description },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: {
-        [PurchaseOrderStatus.draft]: Tone.neutral,
-        [PurchaseOrderStatus.submitted]: Tone.info,
-        [PurchaseOrderStatus.received]: Tone.success,
-      },
-    },
-    { key: "expectedDate", as: ColumnKind.date },
-    { key: "total", as: ColumnKind.currency, align: Align.end, mobile: MobileSlot.meta },
-  ],
-  fields: [
-    { key: "supplier" },
-    { key: "expectedDate" },
-    {
-      key: "lines",
-      layout: LinesLayout.groups,
-      fields: [{ key: "productId", resource: () => products }],
-      total: { amount: quantityTimes("unitCost"), currency: "EUR" },
-    },
-  ],
-  can: (action, row) =>
-    action === ResourceAction.update && row !== undefined && row.status !== PurchaseOrderStatus.draft
-      ? { allowed: false, reason: msg("purchaseOrders.onlyDrafts") }
-      : true,
-  defaultSort: [{ field: "number", direction: SortDirection.desc }],
-})
-
 const signal = () => new AbortController().signal
 
 const invoiceSchema = z.object({ number: z.string() })
 
-function customerIds(target: ActionTarget<Customer>) {
-  if (target.kind === ActionTargetKind.row) return [target.row.id]
-  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
-  return []
+const setStatus = (status: Customer["status"]) => async (rows: readonly Customer[]) => {
+  await Promise.all(rows.map((row) => customers.service.update(row.id, { status }, { signal: signal() })))
 }
 
-const setStatus = (status: Customer["status"]) => async (target: ActionTarget<Customer>) => {
-  await Promise.all(customerIds(target).map((id) => customers.service.update(id, { status }, { signal: signal() })))
-}
-
-export const blockCustomer = defineAction<Customer>({
+export const blockCustomer = defineBulkAction(customers, {
   id: "customers.block",
-  resource: customers,
-  scope: [ActionScope.row, ActionScope.bulk],
+  label: "Block",
   confirm: {
     tone: Tone.destructive,
     title: msg("customers.blockTitle"),
     description: msg("customers.blockDescription"),
   },
-  can: (row) =>
-    row?.status === CustomerStatus.blocked ? { allowed: false, reason: msg("customers.alreadyBlocked") } : true,
-  run: setStatus(CustomerStatus.blocked),
-  optimistic: (row) => ({ ...row, status: CustomerStatus.blocked }),
-  undo: setStatus(CustomerStatus.active),
+  can: ({ has, row }) =>
+    writing(
+      has,
+      row?.status !== customerStatus.values.blocked || { allowed: false, reason: msg("customers.alreadyBlocked") },
+    ),
+  batch: setStatus(customerStatus.values.blocked),
+  optimistic: (row) => ({ ...row, status: customerStatus.values.blocked }),
+  undo: setStatus(customerStatus.values.active),
   invalidates: [orders],
   success: msg("customers.blocked"),
 })
 
 const unversionedProducts = restService<Product, number>("/api/products", { errorFormat: ErrorFormat.spring })
 
-export const simulateConcurrentEdit = defineAction<Product>({
+export const simulateConcurrentEdit = defineAction(products, {
   id: "products.simulateEdit",
-  scope: ActionScope.row,
-  requires: Op.write,
+  label: "Simulate a concurrent edit",
   description: msg("products.simulateEditDescription"),
-  label: msg("resources.products.actions.simulateEdit"),
+  can: ({ has }) => writing(has),
   // Spec: a dev helper. It changes the product on the server without this tab's cache knowing, so the next save here
   // sends an old `updatedAt` and shows the "changed by someone else" alert, as a colleague's save in another tab would.
-  run: async (target, _input, context) => {
-    if (target.kind !== ActionTargetKind.row) return
-    await unversionedProducts.update(target.row.id, { price: target.row.price + 1 }, context)
+  run: async (row, _input, context) => {
+    await unversionedProducts.update(row.id, { price: row.price + 1 }, context)
   },
   success: msg("products.simulatedEdit"),
 })
 
-const refundInput = z.object({ amount: z.number().positive(), reason: z.string() })
 const refundAnswer = z.object({ amount: z.number(), left: z.number() })
 
 // Spec: the server checks the reason's length and the amount left to refund; its 422 names each field with a code and
 // the values to word it with (`resources.orders.errors.amount.exceeds_refundable`, `{max}`).
-export const refundOrder = defineAction<Order, z.infer<typeof refundInput>, z.infer<typeof refundAnswer>>({
+export const refundOrder = defineAction(orders, {
   id: "orders.refund",
-  resource: orders,
-  requires: Op.write,
-  input: refundInput,
-  can: (row) => (row?.status === OrderStatus.pending ? { allowed: false, reason: msg("orders.refundUnpaid") } : true),
-  run: (target, input, context) =>
-    callJson(refundAnswer, `/api/order-refunds/${String(orderIds(target)[0])}`, {
+  label: "Refund",
+  input: {
+    amount: money({ label: "Refund amount", required: true, schema: z.number().positive() }),
+    reason: text({ label: "Reason" }),
+  },
+  can: ({ has, row }) =>
+    writing(has, row?.status !== orderStatus.values.pending || { allowed: false, reason: msg("orders.refundUnpaid") }),
+  run: (row, input, context) =>
+    callJson(refundAnswer, `/api/order-refunds/${String(row.id)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
@@ -365,37 +359,39 @@ export const refundOrder = defineAction<Order, z.infer<typeof refundInput>, z.in
   success: (result) => msg("orders.refunded", { amount: result.amount, left: result.left }),
 })
 
-function orderIds(target: ActionTarget<Order>) {
-  if (target.kind === ActionTargetKind.row) return [target.row.id]
-  if (target.kind === ActionTargetKind.rows) return target.rows.map((row) => row.id)
-  return []
-}
+const reminderSent = z.object({ sentAt: z.number(), nextAvailableAt: z.number() })
 
-export const exportSelectedOrders = defineAction<Order>({
+export const remindOrder = defineAction(orders, {
+  id: "orders.remind",
+  label: "Send invoice reminder",
+  can: ({ has, row }) =>
+    writing(
+      has,
+      row?.status === orderStatus.values.pending || { allowed: false, reason: msg("orders.onlyPendingReminder") },
+    ),
+  run: (row, _input, { signal: aborted }) =>
+    callJson(reminderSent, `/api/order-reminders/${String(row.id)}`, { method: "POST", signal: aborted }),
+})
+
+export const exportSelectedOrders = defineBulkAction(orders, {
   id: "orders.export",
-  resource: orders,
-  scope: ActionScope.bulk,
-  requires: Op.read,
-  run: (target, _input, context) => exportOrders.start({ ids: orderIds(target) }, context),
+  label: "Export",
+  batch: async (rows, _input, context) => {
+    await exportOrders.start({ ids: rows.map((row) => row.id) }, context)
+  },
   success: msg("orders.exportStarted"),
 })
 
-export const invoiceable = defineCapability<Customer>({
-  id: "customers.invoiceable",
-  can: (row) => (row.taxId ?? "") !== "",
-  reason: msg("customers.taxIdMissing"),
-  requires: Op.write,
-})
-
-export const issueInvoice = defineAction<Customer, void, { number: string }>({
+export const issueInvoice = defineAction(customers, {
   id: "customers.issueInvoice",
-  resource: customers,
-  capabilities: [invoiceable],
-  run: async (target, _input, context) => {
+  label: "Issue invoice",
+  can: ({ has, row }) =>
+    writing(has, (row?.taxId ?? "") !== "" || { allowed: false, reason: msg("customers.taxIdMissing") }),
+  run: async (row, _input, context) => {
     const response = await fetch("/api/invoices", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ customerId: customerIds(target)[0] }),
+      body: JSON.stringify({ customerId: row.id }),
       signal: context.signal,
     })
     const body: unknown = await response.json()

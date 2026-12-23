@@ -104,6 +104,8 @@ type DatePickerProps = ComponentProps<typeof DatePickerPrimitive> & {
   placeholder?: string
 }
 
+const RANGE_MODE: NonNullable<DatePickerProps["mode"]> = "range"
+
 function DatePicker({
   label,
   labels,
@@ -115,7 +117,7 @@ function DatePicker({
   ...props
 }: DatePickerProps) {
   const text = { ...defaultLabels, ...labels }
-  const range = props.mode === "range"
+  const range = props.mode === RANGE_MODE
   return (
     <DatePickerPrimitive className={cnState("flex w-full flex-col gap-inline", className)} {...props}>
       {children ?? (

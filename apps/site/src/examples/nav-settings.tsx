@@ -1,22 +1,28 @@
-import { defineNotificationPreferences, defineSettings, memoryPreferences } from "@eskais/app-sdk"
-import { z } from "zod"
+import { defineValues, TextFormat } from "@eskais/app-sdk"
+import { defineNotificationPreferences } from "@eskais/app-sdk/live"
+import { defineSettings, memoryPreferences } from "@eskais/app-sdk/settings"
 
+import { choice, number, text } from "@/components/ui/fields"
 import { NavSettings } from "@/components/ui/nav-settings"
 import { SettingsSection } from "@/components/ui/settings-page"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
-const Density = { comfortable: "comfortable", compact: "compact" } as const
+const density = defineValues({ comfortable: "Comfortable", compact: "Compact" })
 
 const preferences = defineSettings({
   id: "preferences",
   label: "Preferences",
-  schema: z.object({
-    density: z.enum(Density).meta({ title: "Density" }),
-    pageSize: z.number().int().min(10).max(100).meta({ title: "Rows per page" }),
-    email: z.email().or(z.literal("")).meta({ title: "Notification email", description: "Where order alerts go." }),
-  }),
-  defaults: { density: Density.comfortable, pageSize: 25, email: "" },
+  fields: {
+    density: choice(density, { label: "Density", required: true }),
+    pageSize: number({ label: "Rows per page", required: true, integer: true, min: 10, max: 100 }),
+    email: text({
+      label: "Notification email",
+      description: "Where order alerts go.",
+      format: TextFormat.email,
+    }),
+  },
+  defaults: { density: density.values.comfortable, pageSize: 25, email: "" },
   storage: memoryPreferences(),
   crossTab: false,
 })

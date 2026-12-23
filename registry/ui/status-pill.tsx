@@ -2,10 +2,12 @@ import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
 import { cva } from "class-variance-authority"
 import type { ReactNode } from "react"
 
-import type { Tone } from "@/lib/tone"
+import { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
-type StatusTone = Tone | "muted"
+/** A tone, or `muted` for an inactive state. */
+const StatusTone = { ...Tone, muted: "muted" } as const
+type StatusTone = (typeof StatusTone)[keyof typeof StatusTone]
 
 const statusPillVariants = cva(
   "inline-flex w-fit max-w-full shrink-0 items-center gap-inline rounded-control border px-inset-chip py-inset-chip text-xs font-medium whitespace-nowrap [&_svg]:size-3 [&_svg]:shrink-0",
@@ -36,8 +38,9 @@ const dotToneClassNames = {
   muted: "text-input-strong",
 } satisfies Record<StatusTone, string>
 
+const PULSE_ALWAYS = "always"
 /** `true` pings three times whenever the status changes, then rests; `"always"` pings until it is turned off. */
-type StatusPulse = boolean | "always"
+type StatusPulse = boolean | typeof PULSE_ALWAYS
 
 // Perf: a running ping is a transform animation, and Chrome promotes everything painted after one to its own layer in
 // case they overlap: twenty pinging cards on a board cost ~15 ms of layerizing on every repaint. So it stops.
@@ -54,7 +57,7 @@ function StatusPing({ pulse, restartKey }: { pulse?: StatusPulse; restartKey?: s
       key={restartKey}
       data-slot="status-ping"
       className="absolute inset-0 rounded-full bg-current opacity-60 motion-safe:animate-ping motion-reduce:hidden"
-      style={pulse === "always" ? undefined : pulseThrice}
+      style={pulse === PULSE_ALWAYS ? undefined : pulseThrice}
     />
   )
 }
@@ -68,7 +71,8 @@ function Dot({ pulse, restartKey }: { pulse?: StatusPulse; restartKey?: string }
   )
 }
 
-const pulseAttribute = (pulse: StatusPulse | undefined) => (pulse === "always" ? "always" : pulse ? "" : undefined)
+const pulseAttribute = (pulse: StatusPulse | undefined) =>
+  pulse === PULSE_ALWAYS ? PULSE_ALWAYS : pulse ? "" : undefined
 
 type StatusDotProps = Omit<PartProps<"span">, "children"> & {
   /** What the dot means, read by screen readers and agents in place of the colour. */
@@ -132,5 +136,5 @@ function StatusPill({ className, tone, dot, pulse, render, children, ...props }:
   )
 }
 
-export { StatusDot, StatusPill, StatusPing, statusPillVariants }
-export type { StatusDotProps, StatusPillProps, StatusPulse, StatusTone }
+export { StatusDot, StatusPill, StatusPing, statusPillVariants, StatusTone }
+export type { StatusDotProps, StatusPillProps, StatusPulse }

@@ -3,7 +3,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { CommitHistory } from "@/components/ui/commit-history"
 import { useNow } from "@/components/ui/use-now"
-import type { Commit } from "@/lib/commit-graph"
+import { type Commit, CommitStatus } from "@/lib/commit-graph"
 
 import { pendingCommit, trailCommits } from "./git-fixtures"
 
@@ -14,7 +14,7 @@ export default function CommitHistoryDemo() {
   const now = useNow()
   const [commits, setCommits] = useState<Commit[]>(() => [pendingCommit(NOW, trail[0]?.id ?? ""), ...trail])
   const [branch, setBranch] = useState("main")
-  const pending = commits[0]?.status === "pending"
+  const pending = commits[0]?.status === CommitStatus.pending
   return (
     <div className="flex w-full max-w-xl flex-col gap-items">
       <CommitHistory

@@ -5,22 +5,43 @@ import { describe, expect, test } from "vitest"
 
 import en from "../../locales/en.json"
 import es from "../../locales/es.json"
+import { checkMessage } from "../../src/i18n/format.ts"
+import { dataLabelsEn, dataLabelsEs, featureLabelsEn, featureLabelsEs } from "../../src/testing/index.ts"
+import { valuesOf } from "../../src/entry/blocks.ts"
 import {
-  checkMessage,
-  dataLabelsEn,
-  dataLabelsEs,
+  appearanceScreenLabelsOf,
+  assigneeLabelsOf,
+  boardLabelsOf,
+  consentLabelsOf,
+  dashboardLabelsOf,
   dataLabelsOf,
-  defineLocale,
-  flattenCatalog,
-  Gender,
-  IssueCode,
-  std,
-  stdField,
-  stdState,
-  valuesOf,
-  type DataLabels,
-  type Messages,
+  editConflictLabelsOf,
+  flowLabelsOf,
+  governanceLabelsOf,
+  handlerLabelsOf,
+  historyLabelsOf,
+  importLabelsOf,
+  languageLabelsOf,
+  linesLabelsOf,
+  notificationsScreenLabelsOf,
+  paletteLabelsOf,
+  scheduleLabelsOf,
+  seriesLabelsOf,
+  sessionLabelsOf,
+  settingsScreenLabelsOf,
+  tenantLabelsOf,
+  threadLabelsOf,
+  uploadLabelsOf,
+  viewLabelsOf,
+  viewSharingLabelsOf,
+  workflowLabelsOf,
+  workLabelsOf,
+  type LabelsOf,
 } from "../../src/index.ts"
+import { defineLocale, std, stdField, type FeatureLabels, type Locale, type Messages } from "../../src/index.ts"
+import { flattenCatalog } from "../../src/i18n/define-locale.ts"
+import { Gender, IssueCode } from "../../src/i18n/messages.ts"
+import { stdState } from "../../src/i18n/standard.ts"
 import { isFunction, isRecord } from "../../src/core/guards.ts"
 
 const typedEn: Messages = en
@@ -36,18 +57,58 @@ function leaves(value: Record<string, unknown>, prefix = ""): Map<string, unknow
   return found
 }
 
-function labelKeys(labels: DataLabels) {
+const featureParts: { [K in keyof FeatureLabels]: LabelsOf<FeatureLabels[K]> } = {
+  flow: flowLabelsOf,
+  consent: consentLabelsOf,
+  palette: paletteLabelsOf,
+  upload: uploadLabelsOf,
+  lines: linesLabelsOf,
+  board: boardLabelsOf,
+  dashboard: dashboardLabelsOf,
+  schedule: scheduleLabelsOf,
+  history: historyLabelsOf,
+  thread: threadLabelsOf,
+  series: seriesLabelsOf,
+  workflow: workflowLabelsOf,
+  assignee: assigneeLabelsOf,
+  governance: governanceLabelsOf,
+  work: workLabelsOf,
+  editConflict: editConflictLabelsOf,
+  session: sessionLabelsOf,
+  language: languageLabelsOf,
+  tenant: tenantLabelsOf,
+  viewSharing: viewSharingLabelsOf,
+  handler: handlerLabelsOf,
+  settingsScreen: settingsScreenLabelsOf,
+  notificationsScreen: notificationsScreenLabelsOf,
+  appearanceScreen: appearanceScreenLabelsOf,
+}
+
+const allLabelsOf = (locale: Locale): Record<string, unknown> => ({
+  ...dataLabelsOf(locale),
+  ...viewLabelsOf(locale),
+  ...importLabelsOf(locale),
+  ...Object.fromEntries(Object.entries(featureParts).map(([name, part]) => [name, part(locale)])),
+})
+
+const allEn: Record<string, unknown> = { ...dataLabelsEn, ...featureLabelsEn }
+const allEs: Record<string, unknown> = { ...dataLabelsEs, ...featureLabelsEs }
+
+function labelKeys(labels: Record<string, unknown>) {
   const keys = [...leaves(labels).keys()].filter((key) => key !== "issues")
   return [...keys, ...valuesOf(IssueCode).map((code) => `issues.${code}`)].toSorted()
 }
 
 const sourceRoot = join(import.meta.dirname, "../../src")
 
-const sourceWithoutCatalogs = () =>
+// Perf: every quoted word once, since searching the whole source for each key took over 5 seconds.
+const quotedOutsideCatalogs = new Set(
   readdirSync(sourceRoot, { recursive: true, encoding: "utf8" })
     .filter((file) => /\.tsx?$/u.test(file) && !/^i18n[\\/]catalog|labels/u.test(file))
-    .map((file) => readFileSync(join(sourceRoot, file), "utf8"))
-    .join("\n")
+    .flatMap((file) => [...readFileSync(join(sourceRoot, file), "utf8").matchAll(/"(?=([\w.-]+)")/gu)])
+    .map((match) => match[1]),
+)
+const worded = (key: string) => quotedOutsideCatalogs.has(key) || quotedOutsideCatalogs.has(key.split(".").at(-1))
 
 const isShared = (key: string) => key.startsWith("fields.") || key.startsWith("states.")
 const ownKeys = (catalog: Messages) => Object.keys(flattenCatalog(catalog)).filter((key) => !isShared(key))
@@ -56,7 +117,9 @@ const date = new Date(2026, 0, 5, 10, 30)
 
 const samples: Record<string, readonly (readonly unknown[])[]> = {
   create: [["Pedido"], ["País"]],
+  createRecord: [["Pedido"], ["País"]],
   editRecord: [["Acme"]],
+  inStateFor: [["Paid", "3 days"]],
   records: [["Pedidos"]],
   listTool: [["Pedidos"]],
   removeRecords: [["Pedidos"]],
@@ -102,6 +165,11 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [{ created: 1, updated: 2, failed: 0, cancelled: true }],
     [{ created: 1200, updated: 0, failed: 3, cancelled: false }],
   ],
+  importLeftOut: [[1], [1200]],
+  importLeftOutOf: [
+    ["Motivo", 1, "3"],
+    ["Motivo", 2, "3, 5"],
+  ],
   exportTooLarge: [[23_410, 10_000]],
   confirmRemove: [["Acme"]],
   removeAgentConfirm: [["Acme"]],
@@ -121,6 +189,7 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
   ],
   "lines.moved": [[1, 2]],
   "board.wip": [[2, 3]],
+  "dashboard.limit": [["50", "84%"]],
   "board.moveTo": [["Acme"]],
   "board.loadedTotal": [["Importe"]],
   "schedule.free": [[{ start: "9:00", end: "9:30", column: "Sala A" }], [{ start: "9:00", end: "9:30" }]],
@@ -130,17 +199,9 @@ const samples: Record<string, readonly (readonly unknown[])[]> = {
     [{ title: "Revisión", start: "9:00", end: "10:00" }],
   ],
   "governance.onBehalf": [["Asistente", "Ana"]],
-  "governance.approveItem": [["Reembolso"]],
-  "governance.rejectItem": [["Reembolso"]],
-  "governance.requestedBy": [["Asistente"]],
-  "governance.status": [["pending"], ["approved"], ["rejected"], ["expired"]],
-  "governance.approvalReason": [["Importe alto"]],
-  "governance.outcome": [["done"], ["refused"], ["failed"], ["awaiting-approval"], ["approved"], ["rejected"]],
+  "governance.outcome": [["done"], ["refused"], ["failed"], ["pending"], ["rejected"]],
   "governance.readOnlyAgent": [["Asistente"]],
   "governance.notGranted": [["Asistente", "remove"]],
-  "governance.rejectedNote": [["demasiado"]],
-  "governance.noApproval": [["a1"]],
-  "governance.decided": [["approved"], ["rejected"], ["expired"]],
   "history.of": [["Acme"]],
   "history.entry": [
     ["created", "Ana", ""],
@@ -259,6 +320,8 @@ const takesLocale = new Set([
   "importRows",
   "importing",
   "importSummary",
+  "importLeftOut",
+  "importLeftOutOf",
   "exportTooLarge",
   "refusals.exportTooLarge",
   "removed",
@@ -284,7 +347,7 @@ const takesLocale = new Set([
   "notificationsScreen.removeTitle",
 ])
 
-function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
+function mismatches(code: string, dictionary: Record<string, unknown>, catalog: Record<string, unknown>) {
   const actual = leaves(catalog)
   const found: string[] = []
   for (const [key, value] of leaves(dictionary)) {
@@ -304,9 +367,7 @@ function mismatches(code: string, dictionary: DataLabels, catalog: DataLabels) {
 
 describe("the shipped catalogs", () => {
   test("have every DataLabels text, and beyond them only the refusals the core words itself", () => {
-    const keys = labelKeys(dataLabelsEn)
-    const source = sourceWithoutCatalogs()
-    const worded = (key: string) => source.includes(`"${key}"`) || source.includes(`"${key.split(".").at(-1)!}"`)
+    const keys = labelKeys(allEn)
     for (const catalog of [typedEn, typedEs]) {
       const own = ownKeys(catalog)
       expect(keys.filter((key) => !own.includes(key))).toEqual([])
@@ -330,12 +391,12 @@ describe("the shipped catalogs", () => {
   })
 
   test("say what dataLabelsEn says", () => {
-    expect(mismatches("en", dataLabelsEn, dataLabelsOf(defineLocale("en", { messages: en })))).toEqual([])
+    expect(mismatches("en", allEn, allLabelsOf(defineLocale("en", { messages: en })))).toEqual([])
   })
 
   test("say what dataLabelsEs says, and agree with a feminine resource", () => {
     const locale = defineLocale("es", { messages: es })
-    expect(mismatches("es", dataLabelsEs, dataLabelsOf(locale))).toEqual([])
+    expect(mismatches("es", allEs, allLabelsOf(locale))).toEqual([])
     const feminine = dataLabelsOf(locale, Gender.feminine)
     expect(feminine.create("Línea")).toBe("Nueva línea")
     expect(feminine.notFound("Línea")).toBe("Esta línea no existe.")
@@ -350,7 +411,7 @@ describe("the shipped catalogs", () => {
     expect(english.issues({ code: "unknown", params: {} })).toBeUndefined()
     const spanish = dataLabelsOf(defineLocale("es", { messages: es }))
     for (const code of valuesOf(IssueCode)) {
-      const issue = { code, params: { min: 1, max: 5, multipleOf: 5 } }
+      const issue = { code, params: { min: 1, max: 5, multipleOf: 5, field: "Divisa" } }
       expect(spanish.issues(issue)).toBe(dataLabelsEs.issues(issue))
     }
   })

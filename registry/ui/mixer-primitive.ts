@@ -1,6 +1,14 @@
 import { definePrimitive } from "@ui-sdk/core"
 
-import { blocked, rebalance, sumOf, unitsOf, type Balance, type MixerValues } from "@/components/ui/mixer-balance"
+import {
+  type Balance,
+  blocked,
+  BlockedKind,
+  type MixerValues,
+  rebalance,
+  sumOf,
+  unitsOf,
+} from "@/components/ui/mixer-balance"
 import { settled, unavailable } from "@/lib/action-refusal"
 
 type MixerChannelInfo = { id: string; label: string }
@@ -83,21 +91,22 @@ const mixer = definePrimitive({
       const { balance, channels, commit } = mixerReady
       const name = nameOf(channels, id)
       const why = blocked(balance, id, value)
-      if (why?.kind === "unknown")
+      if (why?.kind === BlockedKind.unknown)
         return unavailable("setChannel", `has no channel ${JSON.stringify(id)}; the channels are ${known(channels)}`, {
           event,
         })
-      if (why?.kind === "range")
+      if (why?.kind === BlockedKind.range)
         return unavailable("setChannel", `takes 0 to ${String(balance.total)}, not ${String(value)}`, { event })
-      if (why?.kind === "locked") return unavailable("setChannel", `can't move ${name}: it is locked`, { event })
-      if (why?.kind === "alone") {
+      if (why?.kind === BlockedKind.locked)
+        return unavailable("setChannel", `can't move ${name}: it is locked`, { event })
+      if (why?.kind === BlockedKind.alone) {
         return unavailable(
           "setChannel",
           `can't move ${name}: every other channel is locked, so nothing can make up the difference`,
           { event },
         )
       }
-      if (why?.kind === "over") {
+      if (why?.kind === BlockedKind.over) {
         return unavailable(
           "setChannel",
           `can't set ${name} to ${String(value)}: locked channels hold ${String(why.held)} of ${String(balance.total)}, so it can take at most ${String(why.most)}`,

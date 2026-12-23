@@ -1,5 +1,0 @@
-{
-  "extends": "../../../tsconfig.json",
-  "include": ["./register-operations.ts"],
-  "exclude": []
-}

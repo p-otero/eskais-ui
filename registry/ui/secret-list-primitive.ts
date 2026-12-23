@@ -1,10 +1,14 @@
 import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 type SecretListItem = { value: string; label: string }
 
-type SecretListSelectionChangeReason = "press" | "select-all" | "imperative"
+type SecretListSelectionChangeReason =
+  | typeof ChangeReason.press
+  | typeof ChangeReason.selectAll
+  | typeof ChangeReason.imperative
 
 /** A secret that can't be selected, with why; `reason` is `null` when the list gives none. */
 type SecretListUnselectable = { id: string; reason: string | null }

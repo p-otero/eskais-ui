@@ -1,16 +1,18 @@
-import { Granularity, stdField } from "@eskais/app-sdk"
+import { Granularity } from "@eskais/app-sdk/live"
+import { dataLabelsOf, type ListFilter } from "@eskais/app-sdk"
 import {
   useDataLayer,
   useFormat,
   useLabels,
-  useNow,
+  useLocalized,
   useResource,
-  useResourceFeed,
   useResourceList,
-  useSettings,
   useUrlState,
   useView,
+  useText,
 } from "@eskais/app-sdk/react"
+import { useNow, useResourceFeed } from "@eskais/app-sdk/live/react"
+import { useSettings } from "@eskais/app-sdk/settings/react"
 import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -18,18 +20,17 @@ import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/
 import { Link } from "@/components/ui/link"
 import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
+import { ValueBadge } from "@/components/ui/resource-status"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Select } from "@/components/ui/select"
 import { Stat, StatDelta, StatGroup, StatGroupNarrow, StatLabel, StatValue } from "@/components/ui/stat"
-import { StatusPill } from "@/components/ui/status-pill"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
 import { customers } from "./customers"
-import { orders, orderTones } from "./orders"
-import { OrderStatus, type Order } from "./schemas"
+import { orders } from "./orders"
+import { orderStatus, type Order } from "./schemas"
 import { preferences } from "./settings"
 import { dashboardFilter, DashboardStatus, Period } from "./url-state"
-import { useText } from "./use-text"
 
 const hour = 60 * 60_000
 const day = 24 * hour
@@ -40,12 +41,12 @@ const barsByPeriod = {
   [Period.month]: { count: 10, length: 3 * day },
 }
 
+type OrdersFilter = ListFilter<typeof orders>
+
 const statuses = Object.values(DashboardStatus)
 const periods = Object.values(Period)
 
-type StatusFilter = { status?: readonly Order["status"][] }
-
-function statusFilter(status: (typeof DashboardStatus)[keyof typeof DashboardStatus]): StatusFilter {
+function statusFilter(status: (typeof DashboardStatus)[keyof typeof DashboardStatus]): OrdersFilter {
   return status === DashboardStatus.all ? {} : { status: [status] }
 }
 
@@ -54,14 +55,14 @@ function between(rows: readonly Order[], from: number, to: number) {
 }
 
 function revenueOf(rows: readonly Order[]) {
-  return rows.reduce((total, row) => (row.status === OrderStatus.cancelled ? total : total + row.total), 0)
+  return rows.reduce((total, row) => (row.status === orderStatus.values.cancelled ? total : total + row.total), 0)
 }
 
 function pendingOf(rows: readonly Order[]) {
-  return rows.filter((row) => row.status === OrderStatus.pending).length
+  return rows.filter((row) => row.status === orderStatus.values.pending).length
 }
 
-function usePeriodOrders(filter: StatusFilter) {
+function usePeriodOrders(filter: OrdersFilter) {
   const { view } = useView(orders, undefined, { size: 200, url: false })
   return useResourceList(orders, { view, filter }).rows
 }
@@ -85,6 +86,7 @@ function Delta({ value, before, invert }: { value: number; before: number; inver
 
 function Stats({ rows, period, now }: PeriodProps) {
   const text = useText()
+  const { label } = useLocalized(orders)
   const format = useFormat({ currency: "EUR" })
   const length = barsByPeriod[period].count * barsByPeriod[period].length
   const current = between(rows, now - length, now)
@@ -92,7 +94,7 @@ function Stats({ rows, period, now }: PeriodProps) {
   return (
     <StatGroup narrow={StatGroupNarrow.rows} aria-label={text("demo.dashboard.summary")}>
       <Stat>
-        <StatLabel>{text("resources.orders.other")}</StatLabel>
+        <StatLabel>{label(2)}</StatLabel>
         <StatValue value={current.length} locale={format.locale} />
         <Delta value={current.length} before={previous.length} />
       </Stat>
@@ -166,7 +168,6 @@ function CustomerName({ id }: { id: number }) {
 }
 
 function OrderRow({ order }: { order: Order }) {
-  const text = useText()
   const { router } = useDataLayer()
   const format = useFormat({ currency: "EUR" })
   const path = orders.paths.detail(order.id)
@@ -186,18 +187,16 @@ function OrderRow({ order }: { order: Order }) {
         <CustomerName id={order.customerId} />
       </TableCell>
       <TableCell>
-        <StatusPill tone={orderTones[order.status]}>
-          {text(`resources.orders.values.status.${order.status}`)}
-        </StatusPill>
+        <ValueBadge values={orderStatus} value={order.status} />
       </TableCell>
       <TableCell className="pe-0 text-end tabular-nums">{format.currency(order.total)}</TableCell>
     </TableRow>
   )
 }
 
-function LatestOrders({ filter }: { filter: StatusFilter }) {
+function LatestOrders({ filter }: { filter: OrdersFilter }) {
   const text = useText()
-  const labels = useLabels()
+  const labels = useLabels(dataLabelsOf)
   const { router } = useDataLayer()
   const { values } = useSettings(preferences)
   const feed = useResourceFeed(orders, { filter, size: values.pageSize })
@@ -233,6 +232,8 @@ function LatestOrders({ filter }: { filter: StatusFilter }) {
 export function Dashboard() {
   const text = useText()
   const [state, setState] = useUrlState(dashboardFilter)
+  const words = useLocalized(orderStatus)
+  const { fieldLabel } = useLocalized(orders)
   const now = useNow(Granularity.minute) ?? 0
   const filter = statusFilter(state.status)
   const rows = usePeriodOrders(filter)
@@ -244,15 +245,12 @@ export function Dashboard() {
           actions={
             <>
               <Select
-                aria-label={text(stdField.status)}
+                aria-label={fieldLabel("status")}
                 value={state.status}
                 triggerProps={{ className: "w-40 narrow:hidden" }}
                 options={statuses.map((status) => ({
                   value: status,
-                  label:
-                    status === DashboardStatus.all
-                      ? text("demo.dashboard.all")
-                      : text(`resources.orders.values.status.${status}`),
+                  label: status === DashboardStatus.all ? text("demo.dashboard.all") : words.label(status),
                 }))}
                 onValueChange={(next) => {
                   if (next !== null) setState({ status: next })

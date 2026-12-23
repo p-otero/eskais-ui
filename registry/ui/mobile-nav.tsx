@@ -45,8 +45,10 @@ type MobileNavAction = {
   href?: string
 }
 
-type MobileNavVariant = "bar" | "floating"
-type MobileNavMaterial = "surface" | "liquid"
+export const MobileNavVariant = { bar: "bar", floating: "floating" } as const
+export type MobileNavVariant = (typeof MobileNavVariant)[keyof typeof MobileNavVariant]
+export const MobileNavMaterial = { surface: "surface", liquid: "liquid" } as const
+export type MobileNavMaterial = (typeof MobileNavMaterial)[keyof typeof MobileNavMaterial]
 
 type MobileNavProps = Omit<ComponentProps<"nav">, "children" | "defaultValue"> & {
   /** Names the `<nav>` landmark. */
@@ -294,7 +296,7 @@ function MobileNav({
   className,
   ...props
 }: MobileNavProps) {
-  const floating = variant === "floating"
+  const floating = variant === MobileNavVariant.floating
   const { shown, more } = slotsFor(items, overflow, floating && !action ? maxSlots : maxSlots - 1)
   const moreCurrent = more.some((item) => item.current)
   const slots = shown.length + (more.length > 0 ? 1 : 0)
@@ -352,7 +354,7 @@ function MobileNav({
       {floating ? (
         <>
           <style>{floatingOffsetCss}</style>
-          {material === "liquid" && <LiquidLens />}
+          {material === MobileNavMaterial.liquid && <LiquidLens />}
           <div
             data-slot="mobile-nav-pill"
             className="group/mobile-nav-pill pointer-events-auto relative isolate flex w-full max-w-md min-w-0 border border-transparent p-control-inset"
@@ -380,4 +382,4 @@ function MobileNav({
 }
 
 export { MobileNav }
-export type { MobileNavAction, MobileNavItem, MobileNavMaterial, MobileNavProps, MobileNavVariant }
+export type { MobileNavAction, MobileNavItem, MobileNavProps }

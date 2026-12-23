@@ -1,6 +1,8 @@
 import { CodeBlock } from "@/components/ui/code-block"
 import { Step, Steps } from "@/components/ui/steps"
 
+import { shadcn } from "../release"
+
 export default function StepsDemo() {
   return (
     <Steps aria-label="Set up the theme">
@@ -11,7 +13,7 @@ export default function StepsDemo() {
         <CodeBlock code={'@layer ui-sdk;\n@import "tailwindcss";'} language="css" title="app.css" />
       </Step>
       <Step title="Add components" description="Dependencies come along.">
-        <CodeBlock code="npx shadcn@latest add @eskais/theme" language="bash" title="Terminal" />
+        <CodeBlock code={`npx ${shadcn} add @eskais/theme`} language="bash" title="Terminal" />
       </Step>
     </Steps>
   )

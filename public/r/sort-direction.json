@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "sort-direction",
+  "title": "Sort direction",
+  "description": "SortDirection: ascending and descending, the words of aria-sort, as one constant for every sortable table and board.",
+  "files": [
+    {
+      "path": "registry/lib/sort-direction.ts",
+      "content": "/** Which way a sorted column runs, in the words of `aria-sort`, so a header can pass it straight through. */\nexport const SortDirection = {\n  ascending: \"ascending\",\n  descending: \"descending\",\n} as const\nexport type SortDirection = (typeof SortDirection)[keyof typeof SortDirection]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

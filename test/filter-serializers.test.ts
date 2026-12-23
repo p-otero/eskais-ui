@@ -8,6 +8,8 @@ import { defineFilters, schemaFields, toFilterAst } from "@/lib/filter-schema"
 import { jsonAst, queryParams, searchOnly } from "@/lib/filter-serializers"
 import { springFilter } from "@/lib/filter-spring"
 
+const STATUS_FIELD = "status"
+
 const schema = defineFilters({
   q: { kind: "text", label: "Search" },
   status: {
@@ -104,7 +106,9 @@ describe("queryParams", () => {
       "ownerNameNotIn=a",
     )
     expect(
-      queryParams(flat, { name: (field, op) => (field === "status" ? `filter.${op}` : undefined) }).get("filter.in"),
+      queryParams(flat, { name: (field, op) => (field === STATUS_FIELD ? `filter.${op}` : undefined) }).get(
+        "filter.in",
+      ),
     ).toBe("open")
   })
 

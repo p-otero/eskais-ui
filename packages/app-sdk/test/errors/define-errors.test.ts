@@ -8,12 +8,10 @@ import {
   defineLocale,
   ErrorMessage,
   ErrorReason,
-  Feedback,
-  firebaseErrors,
+  FeedbackPlace,
   httpServiceError,
   Idempotency,
   msg,
-  Operation,
   responseErrors,
   restService,
   ServiceErrorKind,
@@ -21,6 +19,8 @@ import {
   serviceError,
   type CallContext,
 } from "../../src/index.ts"
+import { firebaseErrors } from "../../src/entry/auth.ts"
+import { Operation } from "../../src/index.ts"
 import { failure } from "../fixtures.ts"
 
 const quick = { retry: { delay: () => 0 } }
@@ -101,23 +101,24 @@ describe("defineErrors: classification", () => {
     expect(errors.text(errors.classify(offline), defineLocale("en", { messages: en }))).toBe(en.errors.network)
   })
 
-  test("decides the feedback: the action's, then the code's, the reason's and the mutation default", () => {
+  test("decides the place: the code's, the reason's, an edit conflict's dialog, then the app's, then a toast", () => {
     const policy = defineErrors({
-      reasons: { [ErrorReason.conflict]: { feedback: Feedback.dialog } },
-      mutations: { error: Feedback.toast },
+      codes: { card_declined: { reason: ErrorReason.validation, place: FeedbackPlace.page } },
+      reasons: { [ErrorReason.conflict]: { place: FeedbackPlace.dialog } },
     })
     const validation = policy.classify(httpServiceError(422, {}))
-    expect(policy.feedback(validation)).toBe(Feedback.inline)
-    expect(policy.feedback(validation, { operation: Operation.mutation })).toBe(Feedback.toast)
-    expect(policy.feedback(validation, { operation: Operation.mutation, feedback: Feedback.silent })).toBe(
-      Feedback.silent,
+    expect(policy.place(validation)).toBe(FeedbackPlace.inline)
+    expect(policy.place(validation, { operation: Operation.mutation })).toBe(FeedbackPlace.toast)
+    expect(policy.place(validation, { operation: Operation.mutation, place: FeedbackPlace.page })).toBe(
+      FeedbackPlace.page,
     )
-    expect(policy.feedback(policy.classify({ status: 409 }), { operation: Operation.mutation })).toBe(Feedback.dialog)
-    expect(
-      policy.feedback(policy.classify(new DOMException("", "AbortError")), { operation: Operation.mutation }),
-    ).toBe(Feedback.silent)
-    expect(policy.successFeedback()).toBe(Feedback.toast)
-    expect(policy.successFeedback(Feedback.silent)).toBe(Feedback.silent)
+    expect(policy.place(policy.classify(httpServiceError(400, { code: "card_declined" })))).toBe(FeedbackPlace.page)
+    expect(policy.place(policy.classify({ status: 409 }), { operation: Operation.mutation })).toBe(FeedbackPlace.dialog)
+    const stale = policy.classify(httpServiceError(412, {}))
+    expect(policy.place(stale, { operation: Operation.mutation, place: FeedbackPlace.page })).toBe(FeedbackPlace.dialog)
+    expect(policy.place(policy.classify(new DOMException("", "AbortError")), { operation: Operation.mutation })).toBe(
+      FeedbackPlace.silent,
+    )
   })
 })
 
@@ -144,9 +145,11 @@ describe("defineErrors: the server's message", () => {
     expect(errors.classify({ status: 409, body: { message: "Name taken." } }).serverMessage).toBe("Name taken.")
   })
 
-  test("shows the catalog's words by default", () => {
+  test("shows the server's sentence by default, and the catalog's words with messageSource catalog", () => {
     const errors = defineErrors()
-    expect(errors.text(errors.classify(lastAdmin), english)).toBe(en.errors.conflict)
+    expect(errors.text(errors.classify(lastAdmin), english)).toBe("You can't deactivate the last admin.")
+    const catalog = defineErrors({ messageSource: ErrorMessage.catalog })
+    expect(catalog.text(catalog.classify(lastAdmin), english)).toBe(en.errors.conflict)
   })
 
   test("shows the server's words where the app opts in, and the catalog's when none came", () => {
@@ -173,7 +176,10 @@ describe("defineErrors: the server's message", () => {
   })
 
   test("per reason, only that reason shows the server's words", () => {
-    const errors = defineErrors({ reasons: { [ErrorReason.conflict]: { messageSource: ErrorMessage.server } } })
+    const errors = defineErrors({
+      messageSource: ErrorMessage.catalog,
+      reasons: { [ErrorReason.conflict]: { messageSource: ErrorMessage.server } },
+    })
     expect(errors.text(errors.classify(lastAdmin), english)).toBe("You can't deactivate the last admin.")
     expect(errors.text(errors.classify(crash), english)).toBe(en.errors.server)
   })

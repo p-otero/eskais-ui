@@ -8,7 +8,7 @@ import {
   readHeadings,
   type DocumentEditor,
   type DocumentHeading,
-  type DocumentWorkspaceMode,
+  DocumentWorkspaceMode,
 } from "@/components/ui/document-workspace-context"
 
 type StoredPanels = { explorer?: boolean; aside?: boolean; explorerSize?: number; asideSize?: number }
@@ -208,7 +208,7 @@ function useModeScroll({ mode, headings, editorRef, documentRef }: ModeScrollOpt
   const pending = useRef<number | null>(null)
 
   const capture = () => {
-    if (mode === "edit") {
+    if (mode === DocumentWorkspaceMode.edit) {
       const line = editorRef?.current?.getScrollLine() ?? 1
       pending.current = headings.findLastIndex((heading) => heading.line <= line)
       return
@@ -225,7 +225,7 @@ function useModeScroll({ mode, headings, editorRef, documentRef }: ModeScrollOpt
 
   const restore = useEffectEvent((index: number, to: DocumentWorkspaceMode) => {
     return eachFrame(() => {
-      if (to === "read") {
+      if (to === DocumentWorkspaceMode.read) {
         const container = documentRef.current
         const target = index >= 0 ? findHeading(container, headings[index] ?? index) : undefined
         if (!container || (!target && index >= 0)) return false

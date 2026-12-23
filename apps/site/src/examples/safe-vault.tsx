@@ -2,13 +2,13 @@ import { CopyIcon, KeyRoundIcon, LockIcon } from "lucide-react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { SafeVault, type SafeVaultStatus } from "@/components/ui/safe-vault"
+import { SafeVault, SafeVaultStatus } from "@/components/ui/safe-vault"
 
 const combination = "27461333"
 
 export default function SafeVaultDemo() {
   const [status, setStatus] = useState<SafeVaultStatus>("locked")
-  const open = status === "unlocked"
+  const open = status === SafeVaultStatus.unlocked
   const [code, setCode] = useState("")
   const [missed, setMissed] = useState(false)
 
@@ -32,7 +32,7 @@ export default function SafeVaultDemo() {
         <Button
           size="sm"
           variant="outline"
-          disabled={status === "denied"}
+          disabled={status === SafeVaultStatus.denied}
           onClick={open ? () => setStatus("locked") : unlock}
         >
           {open ? <LockIcon /> : <KeyRoundIcon />}

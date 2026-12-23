@@ -1,12 +1,5 @@
-import {
-  CreateMode,
-  createSession,
-  defineResource,
-  memoryRouter,
-  memoryService,
-  ResourceAction,
-  type Session,
-} from "@eskais/app-sdk"
+import { CreateMode } from "@eskais/app-sdk"
+import { defineResource, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -16,6 +9,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text, relation } from "@/components/ui/fields"
 import { ResourceCombobox } from "@/components/ui/resource-combobox"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { parseActionRefusal } from "@/lib/action-refusal"
@@ -25,34 +19,40 @@ const agent = createAgent()
 
 afterEach(cleanup)
 
-const tag = z.object({ id: z.number(), name: z.string().min(2).meta({ title: "Nombre" }) })
-type Tag = z.infer<typeof tag>
-const note = z.object({ id: z.number(), title: z.string().meta({ title: "Título" }), tagId: z.number().optional() })
-type Note = z.infer<typeof note>
+const tag = z.object({ id: z.number(), name: z.string().min(2) })
+const note = z.object({ id: z.number(), title: z.string(), tagId: z.number().optional() })
 
-function setup() {
+function setup(readOnly = false) {
   const tagService = memoryService(tag, { rows: [{ id: 1, name: "Urgente" }] })
-  const tags = defineResource<Tag>()({
-    key: "tags",
-    label: { one: "Etiqueta", other: "Etiquetas" },
-    schema: tag,
+  const tags = defineResource("tags", {
+    one: "Etiqueta",
+    other: "Etiquetas",
     service: tagService,
     title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre", required: true, minLength: 2 }),
+    },
+    can: { create: () => !readOnly || { allowed: false, reason: "Solo lectura." } },
   })
-  const notes = defineResource<Note>()({
-    key: "notes",
-    label: { one: "Nota", other: "Notas" },
-    schema: note,
+  const notes = defineResource("notes", {
+    one: "Nota",
+    other: "Notas",
     service: memoryService(note, { rows: [] }),
-    fields: [{ key: "title" }, { key: "tagId", label: "Etiqueta", resource: () => tags, create: CreateMode.form }],
+    title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      title: text({ label: "Título" }),
+      tagId: relation(() => tags, { label: "Etiqueta", show: "name", load: true, create: CreateMode.form }),
+    },
   })
   return { tags, tagService, notes }
 }
 
-function Layer({ children, session }: { children: ReactNode; session?: Session }) {
+function Layer({ children }: { children: ReactNode }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={memoryRouter("/")} session={session} locale={spanish}>
+    <DataLayer client={client} router={memoryRouter("/")} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -123,13 +123,9 @@ describe("ResourceCombobox create", () => {
 
   test("a session that can't create gets no option, and agents get its reason", async () => {
     const user = userEvent.setup({ delay: null })
-    const { tags } = setup()
-    const session = createSession({
-      user: null,
-      can: (action) => (action === ResourceAction.create ? { allowed: false, reason: "Solo lectura." } : true),
-    })
+    const { tags } = setup(true)
     render(
-      <Layer session={session}>
+      <Layer>
         <Picker resource={tags} create />
       </Layer>,
     )
@@ -156,7 +152,7 @@ describe("ResourceCombobox create", () => {
     const dialog = await screen.findByRole("dialog", { name: "Nuevo etiqueta" })
     const name = within(dialog).getByRole("textbox", { name: /Nombre/u })
     expect((name as HTMLInputElement).value).toBe("Idea")
-    await user.click(within(dialog).getByRole("button", { name: "Guardar" }))
+    await user.click(within(dialog).getByRole("button", { name: "Crear etiqueta" }))
     await waitFor(() => expect(tagService.rows().some((row) => row.name === "Idea")).toBe(true))
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Nuevo etiqueta" })).toBeNull())
     await waitFor(() =>

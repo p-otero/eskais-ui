@@ -1,4 +1,4 @@
-import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query"
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/query-core"
 
 import { NewRows } from "../core/constants.ts"
 import type { Page } from "../core/contracts.ts"

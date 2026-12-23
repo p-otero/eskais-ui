@@ -4,6 +4,7 @@ import { expect, test, vi } from "vitest"
 
 import { DocumentQuickOpen, DocumentWorkspace, type DocumentQuickOpenItem } from "@/components/ui/document-workspace"
 import type { PageSource } from "@/lib/page-source"
+import { isComponent } from "./agent-snapshot"
 
 type Note = { slug: string; title: string; folder?: string; body: string }
 
@@ -91,7 +92,7 @@ test("agents read the label, the folder and the snippet as the item, and open it
   await agent.act({ steps: [{ ref: "Quick open", action: "press" }] })
   const dialog = await screen.findByRole("dialog", { name: "Quick open" })
   await waitFor(() => expect(within(dialog).getAllByRole("option")).toHaveLength(3))
-  const command = agent.snapshot().find((entry) => entry.component === "command" && !entry.offPage)
+  const command = agent.snapshot().find((entry) => isComponent("command")(entry) && !entry.offPage)
   expect(command?.items?.[0]).toEqual({
     value: "plan",
     label: "Launch plan, Projects, The budget for the launch, and the Budget review",

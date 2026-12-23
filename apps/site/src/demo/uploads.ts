@@ -1,4 +1,5 @@
-import { defineUpload, msg, UploadTransportKind, type UploadSendContext } from "@eskais/app-sdk"
+import { defineUpload, UploadTransportKind, type UploadSendContext } from "@eskais/app-sdk/files"
+import { msg } from "@eskais/app-sdk"
 
 const tick = 80
 const smallestPhoto = 1_024

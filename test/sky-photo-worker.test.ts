@@ -4,6 +4,8 @@ import { analyzeSkyPhoto, closeSkyPhotoReader } from "@/lib/sky-photo"
 import { findSky, type Pixels } from "@/lib/sky-photo-mask"
 import { serveSkyPhotoReader, type FromReader, type SkyPhotoRead, type ToReader } from "@/lib/sky-photo-reader"
 
+const READ = "read"
+
 function skyOverStreet(): Pixels {
   const width = 64
   const height = 48
@@ -131,7 +133,7 @@ class FakeWorker extends EventTarget {
   }
   postMessage(message: ToReader) {
     this.posted.push(message)
-    if (message.type !== "read") return
+    if (message.type !== READ) return
     const answer = FakeWorker.answer?.(message)
     if (answer) {
       const data: FromReader = { ...answer, id: message.id }
@@ -318,7 +320,7 @@ describe("the reader worker", () => {
       clouds: true,
       windows: true,
     })
-    if (message.type !== "read") throw new Error(`The worker should read the photo, not answer ${message.type}`)
+    if (message.type !== READ) throw new Error(`The worker should read the photo, not answer ${message.type}`)
     const { read } = message
     expect(read.mask.alpha).toEqual(findSky(photoPixels).alpha)
     expect(read.sky).toBeInstanceOf(FakeBitmap)

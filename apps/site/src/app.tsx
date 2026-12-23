@@ -10,10 +10,12 @@ import { appearance } from "./appearance"
 import { SiteTopbar } from "./header"
 import { usePageHead } from "./hooks/use-page-head"
 import { isDocs, loadDocs, loadLanding, loadNotFound, loadViewport } from "./preload"
-import { useRoute } from "./router"
+import { useCommitRoute, useRoute } from "./hooks/use-route"
 
 const LazySiteTestHarness = lazy(() => import("./harness").then((module) => ({ default: module.SiteTestHarness })))
-const harnessEnabled = typeof location !== "undefined" && new URLSearchParams(location.search).get("harness") === "1"
+const HARNESS_ON = "1"
+const harnessEnabled =
+  typeof location !== "undefined" && new URLSearchParams(location.search).get("harness") === HARNESS_ON
 
 function Loading() {
   return (
@@ -33,6 +35,7 @@ function Page({ route }: { route: string }) {
 function SiteShell() {
   const route = useRoute()
   usePageHead(route)
+  useCommitRoute(route)
   return (
     <Appearance appearance={appearance} script={false}>
       <SkipLink>Skip to content</SkipLink>

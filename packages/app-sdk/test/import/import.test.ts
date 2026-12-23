@@ -1,7 +1,11 @@
 import { describe, expect, test } from "vitest"
 
-import { defineImport, FileFormat, ImportMode, invalidRowsText, parseCsv, ServiceErrorKind } from "../../src/index.ts"
+import { defineImport, FileFormat, ImportMode } from "../../src/entry/files.ts"
+import { invalidRowsText } from "../../src/entry/blocks.ts"
+import { parseCsv } from "../../src/import/csv-parse.ts"
+import { ServiceErrorKind } from "../../src/index.ts"
 import { backoffice, CustomerStatus, signal } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const file = [
   "﻿Nombre;E-mail;countryId;Estado;Notes",
@@ -99,11 +103,10 @@ describe("defineImport", () => {
       [2, ServiceErrorKind.server],
       [3, ServiceErrorKind.server],
     ])
-    expect(importer.checkFormat(FileFormat.xlsx)).toBe(true)
-    expect(defineImport(customers, { formats: [FileFormat.csv] }).checkFormat(FileFormat.xlsx)).toEqual({
-      allowed: false,
-      reason: "this import takes csv files",
-    })
-    expect(importer.checkFormat(FileFormat.csv)).toBe(true)
+    expect(importer.checkFormat(FileFormat.xlsx)).toEqual(allowed)
+    expect(defineImport(customers, { formats: [FileFormat.csv] }).checkFormat(FileFormat.xlsx)).toEqual(
+      denied("this import takes csv files"),
+    )
+    expect(importer.checkFormat(FileFormat.csv)).toEqual(allowed)
   })
 })

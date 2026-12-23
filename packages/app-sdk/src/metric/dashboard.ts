@@ -1,5 +1,6 @@
 import type { CheckContext } from "../core/contracts.ts"
-import { RefusalSubject, refuseUnknown, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuseUnknown } from "../core/refusal.ts"
+import { type Decision, isAllowed } from "../core/decision.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyMetric, MetricLoadOptions, MetricValue } from "./metric.ts"
 
@@ -38,7 +39,7 @@ export type Dashboard = {
   /** The layout's tiles whose resource the session may list; the others leave the dashboard. */
   tiles(context?: CheckContext): readonly ResolvedTile[]
   /** An unknown metric, or one the session can't read, with why. */
-  checkMetric(id: string, context?: CheckContext): Allowed
+  checkMetric(id: string, context?: CheckContext): Decision
   /** Every tile's value, by metric id, loaded together; a metric that fails rejects the whole load. */
   load(options?: MetricLoadOptions): Promise<Readonly<Record<string, MetricValue>>>
 }
@@ -72,7 +73,7 @@ export function defineDashboard(options: DashboardOptions): Dashboard {
       const kind = tile.kind ?? defaultKind(found)
       return [{ metric: found, kind, span: tile.span ?? (kind === TileKind.stat ? 1 : 2) }]
     })
-    const tiles = (context: CheckContext = {}) => resolved.filter((tile) => tile.metric.check(context) === true)
+    const tiles = (context: CheckContext = {}) => resolved.filter((tile) => isAllowed(tile.metric.check(context)))
     return {
       id: options.id,
       options,

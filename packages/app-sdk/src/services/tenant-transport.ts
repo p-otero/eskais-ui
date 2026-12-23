@@ -2,11 +2,14 @@ import type { CallContext } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import { ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { requestTenantEn } from "../i18n/catalog-en-parts.ts"
 import { tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import { isTenantId, TenantTransport, type AnyTenant } from "../tenant/tenant.ts"
 import { pathSegment } from "./path-template.ts"
+
+const english = { tenant: requestTenantEn }
 
 // Spec: a mark `fillPath` doesn't read as a placeholder, swapped for the session's tenant when the request goes.
 const tenantMark = "\u0000tenant\u0000"
@@ -22,7 +25,7 @@ function marked(path: unknown, token: string): unknown {
 export function requestTenantId(session: Session | undefined): string {
   const id = tenantOf(session)
   if (id === undefined || !isTenantId(id))
-    throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, packageText("tenant.none")))
+    throw new ServiceFailure(serviceError(ServiceErrorKind.forbidden, ownText(english, "tenant.none")))
   return id
 }
 

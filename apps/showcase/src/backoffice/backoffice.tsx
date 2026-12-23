@@ -1,14 +1,6 @@
-import {
-  count,
-  defineCommand,
-  defineNav,
-  defineSearch,
-  localPreferences,
-  msg,
-  navItem,
-  tanstackRouter,
-  type Nav,
-} from "@eskais/app-sdk"
+import { count, defineApp, defineNav, MoneyUnits, msg, navItem, tanstackRouter, type Nav } from "@eskais/app-sdk"
+import { defineCommand, defineSearch } from "@eskais/app-sdk/features"
+import { localPreferences } from "@eskais/app-sdk/settings"
 import { DataLayer } from "@eskais/app-sdk/react"
 import {
   createHashHistory,
@@ -27,14 +19,15 @@ import { PageHeader } from "@/components/ui/page-header"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceBoard } from "@/components/ui/resource-board"
 import { ResourceImport } from "@/components/ui/resource-import"
-import { NarrowLayout, ResourcePage } from "@/components/ui/resource-page"
 import { tanstackRoutes } from "@/components/ui/resource-routes"
 import { createDataClient } from "@/components/ui/server-data"
+import { ServerDataTableFilterUi } from "@/components/ui/server-data-table"
 import { ToastStack } from "@/components/ui/toast"
 
 import { locale } from "./locale"
-import { countries, customerImport, customers, orderBoard, orders, products, session, tags } from "./resources"
-import { OrderStatus } from "./schemas"
+import { countries, customerImport, customers, orderBoard, orders, products, tags, user } from "./resources"
+import { orderStatus } from "./schemas"
+import { CustomersList, OrdersList, OrdersTable } from "./screens"
 import { shellLabels } from "./shell-labels"
 
 const client = createDataClient()
@@ -48,9 +41,13 @@ const nav: Nav<AnyRoute> = defineNav({
       group: "operations",
       label: msg("nav.operations"),
       items: [
-        navItem(orders, { mobile: true, badge: count(orders, { status: [OrderStatus.pending] }) }),
+        navItem(orders, {
+          mobile: true,
+          badge: count(orders, { status: [orderStatus.values.pending] }),
+          screens: { list: OrdersList },
+        }),
         { id: "orders-board", label: msg("nav.board"), to: "/orders-board", icon: SquareKanbanIcon },
-        navItem(customers, { mobile: true }),
+        navItem(customers, { mobile: true, screens: { list: CustomersList } }),
       ],
     },
     { group: "catalog", label: msg("nav.catalog"), items: [navItem(products)] },
@@ -97,9 +94,11 @@ const commands = [
   }),
 ]
 
+const app = defineApp({ money: { currency: "EUR", units: MoneyUnits.major } })
+
 function Root() {
   return (
-    <DataLayer client={client} session={session} router={nav.router} locale={locale}>
+    <DataLayer client={client} app={app} user={user} router={nav.router} locale={locale}>
       <NavShell
         nav={nav}
         commands={commands}
@@ -128,13 +127,9 @@ function Home() {
 function OrdersBoard() {
   return (
     <PageLayout header={<PageHeader title={locale.t("nav.board")} />}>
-      <ResourceBoard board={orderBoard} />
+      <ResourceBoard board={orderBoard} filterUi={ServerDataTableFilterUi.chips} savedViews />
     </PageLayout>
   )
-}
-
-function OrdersTable() {
-  return <ResourcePage resource={orders} narrow={NarrowLayout.table} />
 }
 
 const rootRoute = createRootRoute({ component: Root })

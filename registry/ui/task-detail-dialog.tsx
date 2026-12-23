@@ -13,13 +13,18 @@ import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle } from 
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { TaskDetailContent, type TaskDetailContentProps } from "@/components/ui/task-detail-content"
 import type { CloseReason } from "@/components/ui/task-detail-panel"
+import { ChangeReason } from "@/lib/change-reason"
+
+/** Whether the task opens in a centred dialog or a drawer from the side. */
+export const TaskDetailPresentation = { dialog: "dialog", drawer: "drawer" } as const
+export type TaskDetailPresentation = (typeof TaskDetailPresentation)[keyof typeof TaskDetailPresentation]
 
 type TaskDetailDialogProps = Omit<TaskDetailContentProps, "task" | "headingLevel" | "layout" | "showStatus"> & {
   /** The task to show; `undefined` closes the dialog. */
   task: TaskView | undefined
-  presentation?: "dialog" | "drawer"
+  presentation?: typeof TaskDetailPresentation.dialog | typeof TaskDetailPresentation.drawer
   /** Runs when a person or an agent closes it; clear the task to close it, or keep it to refuse. */
-  onClose: (reason: CloseReason | "imperative") => void
+  onClose: (reason: CloseReason | typeof ChangeReason.imperative) => void
   /** Where focus goes once it closes; the element focused before it opened by default. */
   finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"]
   /** Under the title, inside the fixed header: a stats strip, a git line. */
@@ -71,8 +76,10 @@ const shapes = {
   drawer: "gap-0 overflow-hidden p-0 data-[side=right]:max-w-xl",
 }
 
-function closeReason(reason: string): CloseReason | "imperative" {
-  return reason === "close-press" || reason === "escape-key" || reason === "outside-press" ? reason : "imperative"
+function closeReason(reason: string): CloseReason | typeof ChangeReason.imperative {
+  return reason === ChangeReason.closePress || reason === ChangeReason.escapeKey || reason === ChangeReason.outsidePress
+    ? reason
+    : "imperative"
 }
 
 function TaskDetailDialog({
@@ -104,7 +111,7 @@ function TaskDetailDialog({
       onOpenChange={(open, details) => {
         if (!open) onClose(closeReason(details.reason))
       }}
-      {...(presentation === "drawer" ? { side: "right" as const } : {})}
+      {...(presentation === TaskDetailPresentation.drawer ? { side: "right" as const } : {})}
     >
       <Backdrop />
       <Content
@@ -113,7 +120,7 @@ function TaskDetailDialog({
         data-task-id={current?.id}
         initialFocus="content"
         finalFocus={finalFocus}
-        {...(presentation === "dialog"
+        {...(presentation === TaskDetailPresentation.dialog
           ? {
               size: "xl" as const,
               ...frameProps({
@@ -138,7 +145,7 @@ function TaskDetailDialog({
                 <Title data-slot="task-detail-title" className="min-w-0 flex-1 text-title-sm leading-snug">
                   <span className="font-mono text-muted-foreground">{current.id}</span> {current.title}
                 </Title>
-                {presentation === "drawer" && (
+                {presentation === TaskDetailPresentation.drawer && (
                   <Close variant="ghost" size="icon" aria-label={labels.panel.close}>
                     <XIcon />
                   </Close>
@@ -152,7 +159,7 @@ function TaskDetailDialog({
                 task={current}
                 labels={labels}
                 {...content}
-                layout={presentation === "dialog" ? "split" : "stack"}
+                layout={presentation === TaskDetailPresentation.dialog ? "split" : "stack"}
                 headingLevel={3}
               />
               {renderAfterBody?.(current)}

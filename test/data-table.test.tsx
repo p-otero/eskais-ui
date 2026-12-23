@@ -13,6 +13,8 @@ import {
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+import { ChangeSource } from "@/lib/change-reason"
 
 const agent = createAgent()
 
@@ -75,7 +77,9 @@ test("sorts by a column, toggles the direction and marks the header with aria-so
 
 function Controlled() {
   const [sort, setSort] = useState<DataTableSort | null>({ columnId: "name", direction: "descending" })
-  return <Deployments sort={sort} onSortChange={(next, details) => details.source !== "agent" && setSort(next)} />
+  return (
+    <Deployments sort={sort} onSortChange={(next, details) => details.source !== ChangeSource.agent && setSort(next)} />
+  )
 }
 
 test("a controlled sort follows the app, and a canceled change keeps it", async () => {
@@ -177,9 +181,7 @@ test("has no axe violations sorted, selected and paginated", async () => {
 test("an agent sorts the table, selects rows and changes page", async () => {
   render(<Deployments selectable pageSize={2} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

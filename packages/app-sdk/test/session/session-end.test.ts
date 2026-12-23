@@ -1,16 +1,11 @@
 import { expect, test, vi } from "vitest"
 
-import {
-  createIdleTimeout,
-  createLease,
-  createSession,
-  defineDraft,
-  endSession,
-  FlushOn,
-  LeaseStatus,
-  memoryPreferences,
-  SessionEndReason,
-} from "../../src/index.ts"
+import { createIdleTimeout } from "../../src/session/idle-timeout.ts"
+import { createLease } from "../../src/async/lease.ts"
+import { createSession, endSession, SessionEndReason } from "../../src/index.ts"
+import { defineDraft, FlushOn } from "../../src/entry/features.ts"
+import { LeaseStatus } from "../../src/entry/live.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
 
 function lockServer() {
   const ended = Promise.withResolvers<void>()

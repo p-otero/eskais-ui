@@ -3,7 +3,7 @@ import { basename, join, relative } from "node:path"
 
 import { importsOf, type Problem } from "./checks"
 import { engine } from "./engine"
-import { extractType, readExports } from "./inspect"
+import { ExportKind, extractType, readExports } from "./inspect"
 import { displayPath, EnvironmentError, toPosix, type MockupProject } from "./project"
 import { kebab } from "./words"
 
@@ -83,7 +83,7 @@ function sdkReason(source: string): string | null {
 
 function primaryPart(source: string, file: string): string | null {
   const values = readExports(source)
-    .filter((entry) => entry.kind === "value")
+    .filter((entry) => entry.kind === ExportKind.value)
     .map((entry) => entry.name)
     .filter((name) => /^[A-Z]/.test(name))
   if (values.length === 0) return null
@@ -131,7 +131,7 @@ export async function readMockupParts(project: MockupProject, mockup: string, cw
     const source = readFileSync(file, "utf8")
     const shown = toPosix(relative(mockup, file))
     for (const entry of readExports(source)) {
-      if (entry.kind !== "value" || !/^[A-Z]/.test(entry.name)) continue
+      if (entry.kind !== ExportKind.value || !/^[A-Z]/.test(entry.name)) continue
       const type = extractType(source, `${entry.name}Props`)
       if (type === null && !new RegExp(`\\bexport\\s+function\\s+${entry.name}\\b`).test(source)) continue
       proposed.push({
@@ -140,7 +140,7 @@ export async function readMockupParts(project: MockupProject, mockup: string, cw
         props: type === null ? [] : typeMembers(type),
       })
     }
-    const sdkImports = importsOf(source).filter(({ specifier }) => specifier.startsWith("@ui-sdk/"))
+    const sdkImports = importsOf(source, file).filter(({ specifier }) => specifier.startsWith("@ui-sdk/"))
     if (sdkImports.length === 0) continue
     const part = primaryPart(source, file)
     const reason = sdkReason(source)

@@ -365,7 +365,7 @@
       "--glass-sheen-highlight": "oklch(1 0 0 / 0.06)",
       "--glass-edge": "oklch(1 0 0 / 0.14)",
       "--glass-floating-lift": "40%",
-      "--floating-shadow": "inset 0 1px 0 oklch(1 0 0 / 0.05), 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 20px -4px oklch(0 0 0 / 0.4), 0 24px 48px -12px oklch(0 0 0 / 0.55)",
+      "--floating-shadow": "var( --theme-floating-shadow, inset 0 1px 0 oklch(1 0 0 / 0.05), 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 20px -4px oklch(0 0 0 / 0.4), 0 24px 48px -12px oklch(0 0 0 / 0.55) )",
       "--ansi-lightness-min": "0.76",
       "--ansi-lightness-max": "1",
       "--primary-foreground": "color( from var(--primary) xyz-d65 calc( 0.95047 * clamp(min(0.008615, max(0, (y - 0.179) * 0.2)), (0.179 - y) * 1e6, max(0.955672, 1 - (0.179 - y) * 4.5)) ) clamp(min(0.008615, max(0, (y - 0.179) * 0.2)), (0.179 - y) * 1e6, max(0.955672, 1 - (0.179 - y) * 4.5)) calc( 1.08883 * clamp(min(0.008615, max(0, (y - 0.179) * 0.2)), (0.179 - y) * 1e6, max(0.955672, 1 - (0.179 - y) * 4.5)) ) )",
@@ -639,7 +639,7 @@
         "--glass-sheen-highlight": "oklch(1 0 0 / 0.06)",
         "--glass-edge": "oklch(1 0 0 / 0.14)",
         "--glass-floating-lift": "40%",
-        "--floating-shadow": "inset 0 1px 0 oklch(1 0 0 / 0.05), 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 20px -4px oklch(0 0 0 / 0.4), 0 24px 48px -12px oklch(0 0 0 / 0.55)",
+        "--floating-shadow": "var( --theme-floating-shadow, inset 0 1px 0 oklch(1 0 0 / 0.05), 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 20px -4px oklch(0 0 0 / 0.4), 0 24px 48px -12px oklch(0 0 0 / 0.55) )",
         "--chart-1": "#3987e5",
         "--chart-2": "#d95926",
         "--chart-3": "#199e70",
@@ -1862,6 +1862,6 @@
       }
     }
   },
-  "docs": "Add `@layer ui-sdk;` as the first line of your global stylesheet, above `@import \"tailwindcss\"`, so your styles win over UI SDK's behavior CSS. The theme asks for Geist Variable and falls back to the system font: `shadcn@latest add @eskais/font-geist` installs it, run with `npx`, `pnpm dlx` or `bunx` (or add `@fontsource-variable/geist` and `@import \"@fontsource-variable/geist\";` yourself). It brings `@eskais/utils`, whose `cn` knows the theme's utilities (`text-meta`, `gap-items`, `rounded-surface`…); with another `cn`, `cn(\"text-meta\", \"text-muted-foreground\")` drops the size. If `shadcn init` already wrote `lib/utils.ts`, add with `--overwrite` so ours replaces it.",
+  "docs": "Add `@layer ui-sdk;` as the first line of your global stylesheet, above `@import \"tailwindcss\"`, so your styles win over UI SDK's behavior CSS. The theme asks for Geist Variable and falls back to the system font: `shadcn@4.23.0 add @eskais/font-geist` installs it, run with `npx`, `pnpm dlx` or `bunx` (or add `@fontsource-variable/geist` and `@import \"@fontsource-variable/geist\";` yourself). It brings `@eskais/utils`, whose `cn` knows the theme's utilities (`text-meta`, `gap-items`, `rounded-surface`…); with another `cn`, `cn(\"text-meta\", \"text-muted-foreground\")` drops the size. If `shadcn init` already wrote `lib/utils.ts`, add with `--overwrite` so ours replaces it.",
   "type": "registry:theme"
 }

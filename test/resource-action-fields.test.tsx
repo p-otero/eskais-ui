@@ -1,20 +1,17 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
-  ActionScope,
-  ActionTargetKind,
-  createSession,
+  ChoiceControl,
   defineAction,
   defineErrors,
   defineLocale,
   defineResource,
-  FieldKind,
-  matches,
+  Hidden,
   memoryRouter,
   memoryService,
   msg,
-  type ActionTarget,
+  ResourceAction,
+  TextFormat,
   type CallContext,
-  type Session,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -24,6 +21,7 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { choice, data as dataField, flag, relation, text } from "@/components/ui/fields"
 import { FormField } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { ActionForm, ActionFormDialog } from "@/components/ui/resource-action-form"
@@ -31,13 +29,12 @@ import { ResourceActionButton } from "@/components/ui/resource-actions"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { ToastStack } from "@/components/ui/toast"
+import { Tone } from "@/lib/tone"
 
 import { axeViolations } from "./axe"
-import { backoffice, CustomerStatus, type Customer } from "./fixtures/backoffice"
+import { backoffice, CustomerStatus } from "./fixtures/backoffice"
 
 const agent = createAgent({ allow: () => true })
-
-const rowTarget = (row: Customer): ActionTarget<Customer> => ({ kind: ActionTargetKind.row, row })
 
 afterEach(cleanup)
 
@@ -48,7 +45,7 @@ const spanish = defineLocale("es", {
   },
 })
 
-function Layer({ children, session }: { children: ReactNode; session?: Session }) {
+function Layer({ children, user, tenant }: { children: ReactNode; user?: unknown; tenant?: string }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
     <DataLayer
@@ -56,7 +53,8 @@ function Layer({ children, session }: { children: ReactNode; session?: Session }
       router={memoryRouter("/members")}
       locale={spanish}
       errors={defineErrors({ retry: { attempts: 0 } })}
-      {...(session ? { session } : {})}
+      user={user}
+      tenant={tenant}
     >
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
@@ -64,31 +62,27 @@ function Layer({ children, session }: { children: ReactNode; session?: Session }
   )
 }
 
-const inviteInput = z.object({
-  email: z.email().meta({ title: "Correo" }),
-  role: z.string().meta({ title: "Rol" }),
-  password: z.string().min(8).meta({ title: "Contraseña" }),
-})
-type Invite = z.infer<typeof inviteInput>
+type Invite = { email: string; role: string; password: string }
 
 function inviteAction(sent: Invite[]) {
-  return defineAction<unknown, Invite>({
+  return defineAction({
     id: "members.invite",
     label: "Invitar",
-    input: inviteInput,
-    fields: {
-      role: {
-        as: FieldKind.radio,
-        options: () =>
+    input: {
+      email: text({ label: "Correo", required: true, format: TextFormat.email }),
+      role: choice(
+        () =>
           Promise.resolve([
             { value: "admin", label: "Administración" },
             { value: "member", label: "Miembro" },
           ]),
-      },
-      password: { as: FieldKind.password },
-      repeat: { label: "Repite la contraseña", as: FieldKind.password, transient: true, validate: matches("password") },
+        { label: "Rol", required: true, control: ChoiceControl.radio },
+      ),
+      password: text({ label: "Contraseña", required: true, format: TextFormat.password, minLength: 8 }),
+      repeat: text({ label: "Repite la contraseña", format: TextFormat.password, transient: true }),
     },
-    run: (_target, input) => {
+    check: (values) => ({ repeat: values.repeat === values.password ? undefined : msg("issues.mismatch") }),
+    run: (input) => {
       sent.push(input)
       return Promise.resolve()
     },
@@ -155,11 +149,14 @@ describe("an action's declared fields", () => {
 
   test("ResourceActionButton passes the fields to show and fields of its own to its form", async () => {
     const sent: unknown[] = []
-    const note = defineAction<unknown, { body: string; internal?: boolean | undefined }>({
+    const note = defineAction({
       id: "tickets.note",
       label: "Nota",
-      input: z.object({ body: z.string().min(1).meta({ title: "Texto" }), internal: z.boolean().optional() }),
-      run: (_target, input) => {
+      input: {
+        body: text({ label: "Texto", required: true }),
+        internal: flag(),
+      },
+      run: (input) => {
         sent.push(input)
         return Promise.resolve()
       },
@@ -194,22 +191,21 @@ describe("an action's declared fields", () => {
 })
 
 describe("transient resource fields", () => {
-  const account = z.object({ id: z.number(), email: z.email().meta({ title: "Correo" }) })
-  type Account = z.infer<typeof account>
+  const account = z.object({ id: z.number(), email: z.email() })
 
   function accounts() {
     const service = memoryService(account, { rows: [] })
-    const resource = defineResource<Account>()({
-      key: "accounts",
-      label: { one: "Cuenta", other: "Cuentas" },
-      schema: account,
-      createSchema: z.strictObject({ email: z.email() }),
+    const resource = defineResource("accounts", {
+      one: "Cuenta",
+      other: "Cuentas",
       service,
       title: (row) => row.email,
-      fields: [
-        { key: "email" },
-        { key: "emailAgain", label: "Repite el correo", transient: true, validate: matches("email") },
-      ],
+      fields: {
+        id: dataField(z.number()),
+        email: text({ label: "Correo", required: true, format: TextFormat.email }),
+        emailAgain: text({ label: "Repite el correo", transient: true }),
+      },
+      check: (values) => ({ emailAgain: values.emailAgain === values.email ? undefined : msg("issues.mismatch") }),
     })
     return { resource, service }
   }
@@ -230,11 +226,11 @@ describe("transient resource fields", () => {
     fireEvent.blur(again)
     await waitFor(() => expect(screen.queryByText("Los dos valores no coinciden.")).toBeNull())
     fireEvent.input(again, { target: { value: "otra@example.test" } })
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }))
     await waitFor(() => expect(again.getAttribute("aria-invalid")).toBe("true"))
     expect(service.rows()).toEqual([])
     fireEvent.input(again, { target: { value: "ana@example.test" } })
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Crear cuenta" }))
     await waitFor(() => expect(service.rows()).toHaveLength(1))
     expect(service.rows()[0]).not.toHaveProperty("emailAgain")
     expect(service.rows()[0]?.email).toBe("ana@example.test")
@@ -243,20 +239,17 @@ describe("transient resource fields", () => {
 
 function toggles(office: ReturnType<typeof backoffice>) {
   const ran: number[] = []
-  const unblock = defineAction<Customer>({
+  const unblock = defineAction(office.customers, {
     id: "customers.unblock",
     label: "Desbloquear",
-    resource: office.customers,
-    scope: [ActionScope.row],
-    visible: (row) => row?.status === CustomerStatus.blocked,
-    run: (target) => {
-      if (target.kind === ActionTargetKind.row) ran.push(target.row.id)
+    can: ({ row }) => row?.status === CustomerStatus.blocked || Hidden,
+    run: (row) => {
+      ran.push(row.id)
       return Promise.resolve()
     },
   })
-  const toggle = defineAction<Customer>({
+  const toggle = defineAction(office.customers, {
     id: "customers.toggle",
-    resource: office.customers,
     label: (row) => (row?.status === CustomerStatus.active ? msg("members.deactivate") : msg("members.activate")),
     confirm: { title: (row) => msg("members.sure", { name: row?.name ?? "" }) },
     run: () => Promise.resolve(),
@@ -270,7 +263,7 @@ describe("row-dependent actions", () => {
     const { unblock, toggle } = toggles(office)
     render(
       <Layer>
-        <ResourceTable resource={office.customers} actions={[unblock, toggle]} />
+        <ResourceTable resource={office.customers} rowActions={[unblock, toggle]} bulkActions={[unblock, toggle]} />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -297,12 +290,16 @@ describe("row-dependent actions", () => {
     const rows = office.customerService.rows()
     const active = rows.find((row) => row.status === CustomerStatus.active)!
     const blocked = rows.find((row) => row.status === CustomerStatus.blocked)!
-    const target: ActionTarget<Customer> = { kind: ActionTargetKind.row, row: active }
     render(
       <Layer>
-        <ResourceTable resource={office.customers} actions={[unblock]} inlineActions />
+        <ResourceTable
+          resource={office.customers}
+          rowActions={[unblock, ResourceAction.update, ResourceAction.remove]}
+          bulkActions={[unblock]}
+          inlineActions
+        />
         <div data-testid="lone">
-          <ResourceActionButton action={unblock} target={target} />
+          <ResourceActionButton action={unblock} on={active} />
         </div>
       </Layer>,
     )
@@ -325,19 +322,26 @@ describe("row-dependent actions", () => {
   test("a row action carries its form's fields through the table", async () => {
     const office = backoffice({ count: 12 })
     const sent: unknown[] = []
-    const note = defineAction<Customer, { body: string; internal?: boolean | undefined }>({
+    const note = defineAction(office.customers, {
       id: "customers.note",
       label: "Anotar",
-      resource: office.customers,
-      input: z.object({ body: z.string().min(1).meta({ title: "Texto" }), internal: z.boolean().optional() }),
-      run: (_target, input) => {
+      input: {
+        body: text({ label: "Texto", required: true }),
+        internal: flag(),
+      },
+      run: (_row, input) => {
         sent.push(input)
         return Promise.resolve()
       },
     })
     render(
       <Layer>
-        <ResourceTable resource={office.customers} actions={[{ action: note, fields: ["body"] }]} inlineActions />
+        <ResourceTable
+          resource={office.customers}
+          rowActions={[{ action: note, fields: ["body"] }]}
+          bulkActions={[{ action: note, fields: ["body"] }]}
+          inlineActions
+        />
       </Layer>,
     )
     await screen.findByRole("table", { name: "Clientes" })
@@ -352,12 +356,14 @@ describe("row-dependent actions", () => {
 
   test("a field's hidden sees the row the form acts on", async () => {
     const office = backoffice({ count: 12 })
-    const note = defineAction<Customer, { body: string; internal?: boolean | undefined }>({
+    const note = defineAction(office.customers, {
       id: "customers.note",
       label: "Anotar",
-      resource: office.customers,
-      input: z.object({ body: z.string().min(1).meta({ title: "Texto" }), internal: z.boolean().optional() }),
-      fields: { internal: { hidden: (_values, { row }) => row?.status === CustomerStatus.blocked } },
+      input: {
+        body: text({ label: "Texto", required: true }),
+        internal: flag(),
+      },
+      hidden: { internal: (_values, { row }) => row?.status === CustomerStatus.blocked },
       run: () => Promise.resolve(),
     })
     const rows = office.customerService.rows()
@@ -365,14 +371,14 @@ describe("row-dependent actions", () => {
     const active = rows.find((row) => row.status !== CustomerStatus.blocked)!
     const { rerender } = render(
       <Layer>
-        <ActionForm key="blocked" action={note} target={rowTarget(blocked)} defaults={{ body: "", internal: false }} />
+        <ActionForm key="blocked" action={note} on={blocked} defaults={{ body: "", internal: false }} />
       </Layer>,
     )
     await screen.findByRole("textbox", { name: /Texto/u })
     expect(screen.queryByRole("switch")).toBeNull()
     rerender(
       <Layer>
-        <ActionForm key="active" action={note} target={rowTarget(active)} defaults={{ body: "", internal: false }} />
+        <ActionForm key="active" action={note} on={active} defaults={{ body: "", internal: false }} />
       </Layer>,
     )
     expect(await screen.findByRole("switch")).toBeTruthy()
@@ -382,19 +388,17 @@ describe("row-dependent actions", () => {
 describe("an action's form", () => {
   const office = backoffice({ count: 4 })
   const customer = office.customerService.rows()[0]!
-  const target: ActionTarget<Customer> = { kind: ActionTargetKind.row, row: customer }
-  const renameInput = z.object({ name: z.string().min(1).meta({ title: "Nombre" }) })
 
   function rename(options: { visible?: boolean; can?: boolean } = {}, ran: unknown[] = []) {
-    return defineAction({
+    return defineAction(office.customers, {
       id: "customers.rename",
       label: "Renombrar",
-      resource: office.customers,
-      input: renameInput,
+      input: {
+        name: text({ label: "Nombre", required: true }),
+      },
       defaults: (row) => ({ name: row?.name }),
-      visible: () => options.visible ?? true,
-      can: () => options.can ?? { allowed: false, reason: "Solo lectura." },
-      run: (_target, input) => {
+      can: () => (options.visible === false ? Hidden : (options.can ?? { allowed: false, reason: "Solo lectura." })),
+      run: (_row, input) => {
         ran.push(input)
         return Promise.resolve()
       },
@@ -405,12 +409,12 @@ describe("an action's form", () => {
     const ran: unknown[] = []
     render(
       <Layer>
-        <ResourceActionButton action={rename({ can: true }, ran)} target={target}>
+        <ResourceActionButton action={rename({ can: true }, ran)} on={customer}>
           Uno
         </ResourceActionButton>
         <ResourceActionButton
           action={rename({ can: true }, ran)}
-          target={target}
+          on={customer}
           defaults={{ name: "Otro" }}
           title="Nuevo nombre"
           description="Se ve en las facturas."
@@ -432,13 +436,36 @@ describe("an action's form", () => {
     await waitFor(() => expect(ran).toEqual([{ name: "Otro" }]))
   })
 
+  test("its dialog names the record it confirms, and its close button is in the app's language", async () => {
+    const remove = defineAction(office.customers, {
+      id: "customers.erase",
+      label: "Borrar",
+      input: {
+        name: text({ label: "Nombre", required: true }),
+      },
+      confirm: { tone: Tone.destructive },
+      run: () => Promise.resolve(),
+    })
+    render(
+      <Layer>
+        <ActionFormDialog action={remove} on={customer} trigger="Borrar" />
+      </Layer>,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Borrar" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog.querySelector("[data-agent-confirm]")?.getAttribute("data-agent-confirm")).toBe(
+      `Borrar: ${office.customers.title(customer)}`,
+    )
+    expect(within(dialog).getByRole("button", { name: "Cerrar" })).toBeTruthy()
+  })
+
   test("its dialog has no button where the action isn't visible, and one that says why where it's refused", () => {
     render(
       <Layer>
         <div data-testid="hidden">
-          <ActionFormDialog action={rename({ visible: false, can: true })} target={target} trigger="Oculta" />
+          <ActionFormDialog action={rename({ visible: false, can: true })} on={customer} trigger="Oculta" />
         </div>
-        <ActionFormDialog action={rename()} target={target} trigger="Renombrar" />
+        <ActionFormDialog action={rename()} on={customer} trigger="Renombrar" />
       </Layer>,
     )
     expect(screen.getByTestId("hidden").childElementCount).toBe(0)
@@ -452,28 +479,24 @@ describe("an action's form", () => {
 
   test("a field's options loader gets the session and a signal, and a record is chosen by its name", async () => {
     const asked: CallContext[] = []
-    const assign = defineAction({
+    const assign = defineAction(office.customers, {
       id: "customers.assign",
       label: "Asignar",
-      resource: office.customers,
-      input: z.object({ team: z.string(), countryId: z.number() }),
-      fields: {
-        team: {
-          label: "Equipo",
-          as: FieldKind.radio,
-          options: (context) => {
+      input: {
+        team: choice(
+          (context) => {
             asked.push(context)
             return Promise.resolve([{ value: "north", label: "Norte" }])
           },
-        },
-        countryId: { label: "País", resource: () => office.countries },
+          { label: "Equipo", required: true, control: ChoiceControl.radio },
+        ),
+        countryId: relation(() => office.countries, { label: "País", required: true, show: "name", load: true }),
       },
       run: () => Promise.resolve(),
     })
-    const session = createSession({ user: { id: "ana" }, tenant: "acme", can: () => true })
     render(
-      <Layer session={session}>
-        <ActionForm action={assign} target={target} />
+      <Layer user={{ id: "ana" }} tenant="acme">
+        <ActionForm action={assign} on={customer} />
       </Layer>,
     )
     expect(await screen.findByRole("radio", { name: "Norte" })).toBeTruthy()

@@ -1,16 +1,12 @@
 "use client"
 
-import {
-  flowRefusalError,
-  FlowStatus,
-  unavailableError,
-  type Flow,
-  type FlowMove,
-  type FlowRefusal,
-  type FlowRun,
-  type FlowSnapshot,
-} from "@eskais/app-sdk"
-import { useDataLayer, useFlow } from "@eskais/app-sdk/react"
+import { ActionRefusedError } from "@eskais/app-sdk"
+import { flowRefusalError, FlowStatus } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf, flowLabelsOf } from "@eskais/app-sdk"
+import { DecisionKind, RefusalKind } from "@eskais/app-sdk"
+import { type Flow, type FlowMove, type FlowRefusal, type FlowRun, type FlowSnapshot } from "@eskais/app-sdk/features"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
+import { useFlow } from "@eskais/app-sdk/features/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -20,7 +16,7 @@ import { ConsentField } from "@/components/ui/resource-consent"
 import { Form, FormActions, FormRootError, FormServerError, useFormInstance } from "@/components/ui/form"
 import { resourceFlow, type ResourceFlowHandle } from "@/components/ui/resource-flow-primitive"
 import { StepFormProgress } from "@/components/ui/step-form-progress"
-import { useHeadingFocus } from "@/components/ui/use-step-form"
+import { StepDirection, useHeadingFocus } from "@/components/ui/use-step-form"
 import { useResourceFlowSync } from "@/components/ui/use-resource-flow"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
@@ -46,7 +42,7 @@ function formError(move: FlowRefusal) {
   return new FormServerError(move.issues.length === 0 ? move.reason : "", fields)
 }
 
-type StepMove = { direction: "next" | "back" }
+type StepMove = { direction: typeof StepDirection.next | typeof StepDirection.back }
 
 type ContentProps<V> = {
   flow: Flow<V>
@@ -60,7 +56,9 @@ type ContentProps<V> = {
 }
 
 function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, steps, headingLevel }: ContentProps<V>) {
-  const { labels, localeCode: locale } = useDataLayer()
+  const { localeCode: locale } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const flowLabels = useLabels(flowLabelsOf)
   const form = useFormInstance()
   const heading = useRef<HTMLHeadingElement>(null)
   const [restarted, setRestarted] = useState(0)
@@ -77,12 +75,18 @@ function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, step
     throw flowRefusalError(action, moved)
   }
   const handle: ResourceFlowHandle = {
-    next: () => run.next().then(settle("next")),
-    back: () => settle("back")(run.back()),
+    next: () => run.next().then(settle(StepDirection.next)),
+    back: () => settle(StepDirection.back)(run.back()),
     goTo: (step) =>
       typeof step === "string"
         ? run.goTo(step).then(settle("goTo"))
-        : Promise.reject(unavailableError("goTo", labels.flow.unknownStep(String(step)))),
+        : Promise.reject(
+            new ActionRefusedError("goTo", {
+              kind: DecisionKind.denied,
+              code: RefusalKind.unavailable,
+              reason: flowLabels.unknownStep(String(step)),
+            }),
+          ),
     complete: () => run.complete().then(settle("complete")),
   }
   const restart = () => {
@@ -95,14 +99,14 @@ function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, step
       <StepFormProgress
         steps={snapshot.steps.map((step) => ({ id: step.id, title: step.label }))}
         current={snapshot.index}
-        label={labels.flow.progress(snapshot.index + 1, snapshot.steps.length, locale)}
+        label={flowLabels.progress(snapshot.index + 1, snapshot.steps.length, locale)}
       />
       {snapshot.resumed === undefined ? null : (
         <Alert tone="info">
           <AlertDescription className="flex flex-wrap items-center gap-items">
-            {labels.flow.resumed(snapshot.resumed, locale)}
-            <Button size="sm" variant="ghost" data-agent-confirm={labels.flow.restart} onClick={restart}>
-              {labels.flow.restart}
+            {flowLabels.resumed(snapshot.resumed, locale)}
+            <Button size="sm" variant="ghost" data-agent-confirm={flowLabels.restart} onClick={restart}>
+              {flowLabels.restart}
             </Button>
           </AlertDescription>
         </Alert>
@@ -128,7 +132,7 @@ function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, step
       </section>
       <FormRootError />
       <FormActions
-        labels={{ submit: snapshot.last ? labels.flow.finish : labels.next }}
+        labels={{ submit: snapshot.last ? flowLabels.finish : labels.next }}
         pending={snapshot.status === FlowStatus.checking}
         secondaryAction={
           snapshot.first ? null : (
@@ -136,7 +140,7 @@ function ResourceFlowContent<V>({ flow, move, onMove, run, snapshot, label, step
               type="button"
               variant="ghost"
               onClick={() => {
-                if (run.back() === true) onMove({ direction: "back" })
+                if (run.back() === true) onMove({ direction: StepDirection.back })
               }}
             >
               {labels.back}
@@ -162,7 +166,7 @@ function ResourceFlow<V>({
   headingLevel = 2,
   className,
 }: ResourceFlowProps<V>) {
-  const { labels } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const [move, setMove] = useState<StepMove | null>(null)
   const state = useFlow(flow, progressKey === undefined ? {} : { key: progressKey })
   const { run } = state
@@ -179,7 +183,7 @@ function ResourceFlow<V>({
     const last = run.getSnapshot().last
     const moved = last ? await run.complete() : await run.next()
     if (moved !== true) throw formError(moved)
-    if (!last) setMove({ direction: "next" })
+    if (!last) setMove({ direction: StepDirection.next })
   }
 
   return (

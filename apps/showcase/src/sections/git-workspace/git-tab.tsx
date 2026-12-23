@@ -21,7 +21,11 @@ import { BranchField, RepositoryField } from "./selects"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-type HistoryView = "trail" | "branches"
+export const HistoryView = {
+  trail: "trail",
+  branches: "branches",
+} as const
+export type HistoryView = (typeof HistoryView)[keyof typeof HistoryView]
 
 function GitTabDemo({ repositoryMenuOpen }: { repositoryMenuOpen?: boolean }) {
   const [repoId, setRepoId] = useState("api")
@@ -32,7 +36,7 @@ function GitTabDemo({ repositoryMenuOpen }: { repositoryMenuOpen?: boolean }) {
   const [refreshing, setRefreshing] = useState(false)
   const [open, setOpen] = useState<Commit | null>(null)
   const repo = repos.find((entry) => entry.id === repoId) ?? repos[0]!
-  const base = view === "branches" ? allCommits : commitsFor(branch)
+  const base = view === HistoryView.branches ? allCommits : commitsFor(branch)
   const commits = [...base, ...pages.flat()]
   const changeBranch = (next: string) => {
     setBranch(next)
@@ -70,8 +74,8 @@ function GitTabDemo({ repositoryMenuOpen }: { repositoryMenuOpen?: boolean }) {
       <CommitHistory
         aria-label={`Commits in ${repo.path}`}
         commits={commits}
-        branch={view === "branches" ? "main" : undefined}
-        branches={view === "branches" ? branchHeadsList : undefined}
+        branch={view === HistoryView.branches ? "main" : undefined}
+        branches={view === HistoryView.branches ? branchHeadsList : undefined}
         view={view}
         count={repo.commits}
         hasMore

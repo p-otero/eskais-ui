@@ -1,11 +1,9 @@
-import { ApprovalStatus, defineView, memoryRouter, type Approval, type ApprovalSource } from "@eskais/app-sdk"
+import { defineView, memoryRouter } from "@eskais/app-sdk"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, test } from "vitest"
 
 import { ActionForm } from "@/components/ui/resource-action-form"
-import { ActionPreviewPanel } from "@/components/ui/resource-action-preview"
-import { ResourceApprovals } from "@/components/ui/resource-approvals"
 import { ResourceAuditLog } from "@/components/ui/resource-audit-log"
 import { ResourceDashboard } from "@/components/ui/resource-dashboard"
 import { ResourceDetail } from "@/components/ui/resource-detail"
@@ -30,7 +28,7 @@ async function retype(name: string | RegExp, text: string) {
   await person.type(box(name), text)
 }
 
-const save = () => user().click(screen.getByRole("button", { name: "Save" }))
+const save = () => user().click(screen.getByRole("button", { name: "Save changes" }))
 
 describe("a form over amounts in minor units", () => {
   test("shows 12.34 for 1234 and stores what a person types, to the cent", async () => {
@@ -113,7 +111,7 @@ describe("records with amounts in minor units", () => {
     const { orders } = amountShop()
     render(
       <AmountLayer>
-        <ResourceTable resource={orders} actions={false} />
+        <ResourceTable resource={orders} rowActions={false} />
       </AmountLayer>,
     )
     const table = await screen.findByRole("table", { name: "Orders" })
@@ -146,7 +144,7 @@ describe("records with amounts in minor units", () => {
     const { orders, rowOf } = amountShop()
     render(
       <AmountLayer>
-        <ResourceTable resource={orders} actions={false} />
+        <ResourceTable resource={orders} rowActions={false} />
       </AmountLayer>,
     )
     const cell = await screen.findByRole("group", { name: "Total, A-1" })
@@ -189,7 +187,7 @@ describe("a filter over amounts in minor units", () => {
     await person.tab()
     await person.type(screen.getByRole("textbox", { name: "Maximum" }), "20{Enter}")
     await waitFor(() => expect(view.getState().filter).toEqual({ total: { op: "between", min: 1050, max: 2000 } }))
-    expect(await screen.findByText(/€10\.50–€20\.00/u)).toBeTruthy()
+    expect(await screen.findByText(/(?<!€)10\.50–20\.00/u)).toBeTruthy()
     expect(view.url(view.getState())).toContain("1050")
   })
 
@@ -268,44 +266,6 @@ describe("changes of amounts in minor units", () => {
     expect(within(table).getByRole("cell", { name: "€12.34" })).toBeTruthy()
   })
 
-  test("an action's preview and an approval's read in the record's currency", async () => {
-    const { refund, rowOf, orders } = amountShop()
-    const target = { kind: "row", row: rowOf(3)! } as const
-    const { unmount } = render(
-      <AmountLayer>
-        <ActionPreviewPanel action={refund} target={target} input={{ total: 5 * 1000 }} />
-      </AmountLayer>,
-    )
-    expect(plain((await screen.findByText(/1,005\.005/u)).closest("li"))).toContain("BHD 1,000.005")
-    unmount()
-    const approval: Approval = {
-      id: "a1",
-      key: "a1",
-      ids: ["3"],
-      target,
-      action: refund.id,
-      label: "Refund",
-      status: ApprovalStatus.pending,
-      requestedBy: [{ kind: "agent", id: "assistant", name: "Assistant" }],
-      requestedAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 60_000).toISOString(),
-      resource: orders.key,
-      preview: await refund.preview(target, { total: 5000 }),
-    }
-    const source: ApprovalSource = {
-      id: "approvals",
-      list: () => Promise.resolve([approval]),
-      decide: () => Promise.resolve(approval),
-      checkDecision: () => true,
-    }
-    render(
-      <AmountLayer>
-        <ResourceApprovals source={source} resources={[orders]} />
-      </AmountLayer>,
-    )
-    expect(plain((await screen.findByText(/1,005\.005/u)).closest("li"))).toContain("BHD 1,000.005")
-  })
-
   test("an edit conflict shows both versions as money", async () => {
     const { orders, service } = amountShop()
     render(
@@ -349,7 +309,7 @@ describe("an action's form over an amount in minor units", () => {
     const { refund, refunds, rowOf } = amountShop()
     render(
       <AmountLayer>
-        <ActionForm action={refund} target={{ kind: "row", row: rowOf(1)! }} />
+        <ActionForm action={refund} on={rowOf(1)!} />
       </AmountLayer>,
     )
     fireEvent.input(await screen.findByRole("textbox", { name: /^Total/u }), { target: { value: "5.555" } })

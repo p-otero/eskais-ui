@@ -4,8 +4,8 @@ import type { Resource, View } from "@eskais/app-sdk"
 import { useResourceLayer } from "@eskais/app-sdk/react"
 import { useState } from "react"
 
-import { FilterChips } from "@/components/ui/filter-chips"
-import { FilterFields } from "@/components/ui/filter-fields"
+import { LazyFilterChips } from "@/components/ui/filter-chips-lazy"
+import { LazyFilterFields } from "@/components/ui/filter-panel-lazy"
 import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
@@ -52,11 +52,11 @@ function ResourceFilters<T, Id, F>({
       className={cn("flex flex-wrap gap-items", bar ? "items-end" : "items-center", className)}
     >
       {bar ? (
-        <FilterFields locale={locale} labels={{ reset: chips.reset, ...chips.field }} />
+        <LazyFilterFields locale={locale} labels={{ reset: chips.reset, ...chips.field }} />
       ) : (
         <>
           <FilterSearch />
-          {ui === ServerDataTableFilterUi.chips ? <FilterChips labels={chips} locale={locale} /> : null}
+          {ui === ServerDataTableFilterUi.chips ? <LazyFilterChips labels={chips} locale={locale} /> : null}
         </>
       )}
     </FilterScope>

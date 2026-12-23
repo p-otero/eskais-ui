@@ -1,11 +1,13 @@
 import en from "@eskais/app-sdk/locales/en.json"
-import { ActionScope, ActionTargetKind, defineAction, defineLocale, memoryRouter, msg } from "@eskais/app-sdk"
+import { defineBulkAction, defineLocale, memoryRouter, msg } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, test } from "vitest"
+import { z } from "zod"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 
 afterEach(cleanup)
@@ -15,23 +17,20 @@ const locale = defineLocale("en", {
   messages: { tickets: { closeTitle: "Close {count, plural, one {# ticket} other {# tickets}}?" } },
 })
 
-type Ticket = { id: number }
+const ticket = z.object({ id: z.number() })
 
 test("a bulk action's confirmation names how many rows it closes", async () => {
   const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
-  const closeSelected = defineAction<Ticket, void, { closed: number }>({
+  const closeSelected = defineBulkAction(ticket, {
     id: "tickets.closeSelected",
     label: "Close selected",
-    scope: [ActionScope.bulk],
     confirm: { title: msg("tickets.closeTitle"), confirmLabel: "Close" },
-    run: () => Promise.resolve({ closed: 2 }),
+    batch: () => Promise.resolve(),
   })
   render(
     <DataLayer client={new QueryClient()} router={memoryRouter("/tickets")} locale={locale}>
-      <ResourceActionButton
-        action={closeSelected}
-        target={{ kind: ActionTargetKind.rows, rows: [{ id: 1 }, { id: 2 }] }}
-      />
+      <ResourceActionButton action={closeSelected} on={[{ id: 1 }, { id: 2 }]} />
+      <NavDialogs />
     </DataLayer>,
   )
   await user.click(screen.getByRole("button", { name: "Close selected" }))

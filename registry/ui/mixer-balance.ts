@@ -9,13 +9,23 @@ type Balance = {
   step: number
 }
 
+/** Why a channel can't take a value: no such channel, locked, out of range, the only unlocked one, or more than the others leave. */
+export const BlockedKind = {
+  unknown: "unknown",
+  locked: "locked",
+  range: "range",
+  alone: "alone",
+  over: "over",
+} as const
+export type BlockedKind = (typeof BlockedKind)[keyof typeof BlockedKind]
+
 /** Why a channel can't take a value, or `undefined` when it can. */
 type Blocked =
-  | { kind: "unknown" }
-  | { kind: "locked" }
-  | { kind: "range" }
-  | { kind: "alone"; held: number }
-  | { kind: "over"; held: number; most: number }
+  | { kind: typeof BlockedKind.unknown }
+  | { kind: typeof BlockedKind.locked }
+  | { kind: typeof BlockedKind.range }
+  | { kind: typeof BlockedKind.alone; held: number }
+  | { kind: typeof BlockedKind.over; held: number; most: number }
 
 const unitsOf = (value: number, step: number) => Math.round(value / step)
 
@@ -26,15 +36,15 @@ const lockedOthers = ({ ids, values, locked }: Balance, id: string) =>
 const ceilingOf = (balance: Balance, id: string) => balance.total - lockedOthers(balance, id)
 
 function blocked(balance: Balance, id: string, value: number): Blocked | undefined {
-  if (!balance.ids.includes(id)) return { kind: "unknown" }
-  if (!Number.isFinite(value) || value < 0 || value > balance.total) return { kind: "range" }
+  if (!balance.ids.includes(id)) return { kind: BlockedKind.unknown }
+  if (!Number.isFinite(value) || value < 0 || value > balance.total) return { kind: BlockedKind.range }
   const current = balance.values[id] ?? 0
   if (unitsOf(value, balance.step) === unitsOf(current, balance.step)) return undefined
-  if (balance.locked.has(id)) return { kind: "locked" }
+  if (balance.locked.has(id)) return { kind: BlockedKind.locked }
   const held = lockedOthers(balance, id)
   const free = balance.ids.filter((other) => other !== id && !balance.locked.has(other))
-  if (free.length === 0) return { kind: "alone", held }
-  if (value > balance.total - held) return { kind: "over", held, most: balance.total - held }
+  if (free.length === 0) return { kind: BlockedKind.alone, held }
+  if (value > balance.total - held) return { kind: BlockedKind.over, held, most: balance.total - held }
   return undefined
 }
 

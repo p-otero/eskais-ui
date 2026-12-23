@@ -6,9 +6,10 @@ import { memo, useRef, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { SafeDial, safeDialLabels, type SafeDialChangeDetails, type SafeDialLabels } from "@/components/ui/safe-dial"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
-import { useSafeVaultMotion, type SafeVaultRenderer, type SafeVaultStatus } from "@/components/ui/use-safe-vault-motion"
+import { useSafeVaultMotion, type SafeVaultRenderer, SafeVaultStatus } from "@/components/ui/use-safe-vault-motion"
 import { useSafeVaultStage } from "@/components/ui/use-safe-vault-stage"
 import { cn } from "@/lib/utils"
+import { StageRenderer } from "@/lib/three-stage"
 
 type SafeVaultLabels = SafeDialLabels & {
   /** Names the region that holds the contents once the vault is unlocked. */
@@ -29,9 +30,12 @@ const safeVaultLabels: SafeVaultLabels = {
   lock: "Lock",
 }
 
+export const SafeVaultLockReason = { lock: "lock", retry: "retry" } as const
+export type SafeVaultLockReason = (typeof SafeVaultLockReason)[keyof typeof SafeVaultLockReason]
+
 /** Why the vault asks for a new status: `lock` from its Lock button, `retry` once a denied code's shake has played. */
 type SafeVaultStatusChangeDetails = {
-  reason: "lock" | "retry"
+  reason: SafeVaultLockReason
   event: Event | undefined
 }
 
@@ -143,10 +147,10 @@ function SafeVault({
     },
   })
 
-  const unlocked = status === "unlocked"
+  const unlocked = status === SafeVaultStatus.unlocked
   const shown = unlocked || closing
   const state: SafeVaultState = { status, open, disabled }
-  const announcement = unlocked ? labels.unlocked : status === "denied" ? labels.denied : ""
+  const announcement = unlocked ? labels.unlocked : status === SafeVaultStatus.denied ? labels.denied : ""
 
   return (
     <div
@@ -155,7 +159,7 @@ function SafeVault({
       data-open={open ? "" : undefined}
       data-closing={closing ? "" : undefined}
       data-vault={renderer}
-      data-vault-3d={renderer === "drawn" ? undefined : ""}
+      data-vault-3d={renderer === StageRenderer.drawn ? undefined : ""}
       className={cn(
         "relative flex w-full flex-col overflow-hidden rounded-surface border bg-card text-card-foreground shadow-surface",
         typeof className === "function" ? className(state) : className,
@@ -197,7 +201,7 @@ function SafeVault({
         ref={layer}
         data-slot="safe-vault-contents"
         aria-label={labels.contents}
-        hidden={!shown || (renderer === "pending" && !open)}
+        hidden={!shown || (renderer === StageRenderer.pending && !open)}
         inert={!open}
         aria-hidden={closing ? true : undefined}
         data-agent-hidden={closing ? "" : undefined}
@@ -209,5 +213,5 @@ function SafeVault({
   )
 }
 
-export { SafeVault, safeVaultLabels }
-export type { SafeVaultLabels, SafeVaultProps, SafeVaultState, SafeVaultStatus, SafeVaultStatusChangeDetails }
+export { SafeVault, safeVaultLabels, SafeVaultStatus }
+export type { SafeVaultLabels, SafeVaultProps, SafeVaultState, SafeVaultStatusChangeDetails }

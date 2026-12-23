@@ -9,6 +9,7 @@ import { NeonSign } from "@/components/ui/neon-sign"
 import { neonSign } from "@/components/ui/neon-sign-primitive"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -88,9 +89,7 @@ test("it has no axe violations", async () => {
 test("an agent finds the sign by its label and turns it off and on", async () => {
   const onOnChange = vi.fn()
   render(<NeonSign label="Studio" text="On air" onOnChange={onOnChange} />)
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Studio")?.actions).toEqual(
     expect.arrayContaining(["turnOn", "turnOff"]),

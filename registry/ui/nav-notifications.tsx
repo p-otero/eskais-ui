@@ -1,19 +1,19 @@
 "use client"
 
+import { ActionRefusedError } from "@eskais/app-sdk"
+import { checkAction, NotificationBox, SnoozePreset } from "@eskais/app-sdk/blocks"
+import { actionLabelsOf, notificationsScreenLabelsOf } from "@eskais/app-sdk"
+import { TargetKind, DecisionKind, RefusalKind } from "@eskais/app-sdk"
 import {
-  ActionTargetKind,
-  isRefusal,
   LiveStatus,
   NotificationAct,
-  NotificationBox,
-  refusalReason,
-  SnoozePreset,
-  unavailableError,
   type Notification,
   type NotificationArrival,
   type Notifications,
-} from "@eskais/app-sdk"
-import { useDataLayer, useLocalized, useNotifications, type NotificationsState } from "@eskais/app-sdk/react"
+} from "@eskais/app-sdk/live"
+import { runActionNow, throwIfFailed, useLabels } from "@eskais/app-sdk/react"
+import { useDataLayer, useLocalized } from "@eskais/app-sdk/react"
+import { useNotifications, type NotificationsState } from "@eskais/app-sdk/live/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { BellIcon, CheckCheckIcon } from "lucide-react"
@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/nav-notifications-primitive"
 import { isBox, NotificationList, presets, pressed, RemoveAllButton } from "@/components/ui/nav-notifications-parts"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
-import { runActionNow } from "@/components/ui/resource-actions"
+import { showNotice } from "@/components/ui/resource-notice"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import { StatusPill } from "@/components/ui/status-pill"
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
@@ -99,31 +99,31 @@ function useAgentHandle<Kind extends string>(
       .find((action) => action.id === wanted || action.in(layer.locale).labelFor(undefined) === wanted)
 
   return {
-    refusal: layer.labels.refusal,
+    refusal: actionLabelsOf(layer.locale).refusal,
     items: () =>
       shown.map((row) => {
         const title = notifications.title(row)
         return {
           value: row.id,
-          label: notifications.isUnread(row) ? `${title} (${layer.labels.notificationsScreen.unread})` : title,
+          label: notifications.isUnread(row) ? `${title} (${notificationsScreenLabelsOf(layer.locale).unread})` : title,
         }
       }),
     refuse(action, [wanted, extra]) {
       if (action === NotificationAgentAction.markAllRead) return undefined
       if (action === NotificationAgentAction.mute) {
         const allowed = notifications.checkMute(String(wanted))
-        return refusalReason(allowed)
+        return allowed.kind === DecisionKind.allowed ? undefined : allowed.reason
       }
       const notification = find(wanted)
       if (!notification) return missing(wanted)
       if (action === NotificationAgentAction.open) {
         const allowed = inbox.checkOpen(notification)
-        return refusalReason(allowed)
+        return allowed.kind === DecisionKind.allowed ? undefined : allowed.reason
       }
       const act =
         action === NotificationAgentAction.archive || action === NotificationAgentAction.snooze ? action : undefined
-      const offered = act === undefined ? true : notifications.checkAct(act)
-      if (offered !== true) return offered.reason
+      const offered = act === undefined ? undefined : notifications.checkAct(act)
+      if (offered !== undefined && offered.kind !== DecisionKind.allowed) return offered.reason
       if (action === NotificationAgentAction.snooze && untilOf(extra) === undefined)
         return `snooze until ${presets.join(", ")} or an ISO time`
       if (action === NotificationAgentAction.runAction) {
@@ -139,21 +139,31 @@ function useAgentHandle<Kind extends string>(
       if (action === NotificationAgentAction.markAllRead) return inbox.markAllRead()
       if (action === NotificationAgentAction.mute) return notifications.mute(String(wanted))
       const notification = find(wanted)
-      if (!notification) throw unavailableError(action, missing(wanted))
+      if (!notification)
+        throw new ActionRefusedError(action, {
+          kind: DecisionKind.denied,
+          code: RefusalKind.unavailable,
+          reason: missing(wanted),
+        })
       if (action === NotificationAgentAction.open) return inbox.open(notification)
       if (action === NotificationAgentAction.markRead) return inbox.markRead(notification.id)
       if (action === NotificationAgentAction.archive) return inbox.archive(notification.id)
       if (action === NotificationAgentAction.snooze) return inbox.snooze(notification.id, untilOf(extra) ?? "")
       const chosen = kindAction(notification, extra)
       const target = notifications.targetOf(notification)
-      if (!chosen || !target) throw unavailableError(action, missing(wanted))
+      if (!chosen || !target)
+        throw new ActionRefusedError(action, {
+          kind: DecisionKind.denied,
+          code: RefusalKind.unavailable,
+          reason: missing(wanted),
+        })
       const row: unknown = await target.resource.service.get(target.id, {
         signal: new AbortController().signal,
         session: layer.session,
       })
-      const allowed = chosen.check({ kind: ActionTargetKind.row, row }, { session: layer.session })
-      if (isRefusal(allowed)) throw unavailableError(action, allowed.reason)
-      const result = await runActionNow(client, chosen, { kind: ActionTargetKind.row, row }, layer)
+      const allowed = checkAction(chosen, { kind: TargetKind.row, row }, { session: layer.session })
+      if (allowed.kind !== DecisionKind.allowed) throw new ActionRefusedError(action, allowed)
+      const result: unknown = throwIfFailed(await runActionNow(chosen, { on: row, client, layer, notify: showNotice }))
       if (notifications.options.readOnAction !== false) await inbox.markRead(notification.id)
       return result
     },
@@ -174,9 +184,10 @@ function NavNotifications<Kind extends string>({
   size,
   className,
 }: NavNotificationsProps<Kind>) {
-  const { labels, localeCode } = useDataLayer()
+  const { localeCode } = useDataLayer()
+  const notificationsScreenLabels = useLabels(notificationsScreenLabelsOf)
   const definition = useLocalized(notifications)
-  const words = labels.notificationsScreen
+  const words = notificationsScreenLabels
   const [open, setOpen] = useState(false)
   const [box, setBox] = useState<NotificationBox>(NotificationBox.inbox)
   const arrive = (arrived: readonly Notification<Kind>[], where: NotificationArrival) => {

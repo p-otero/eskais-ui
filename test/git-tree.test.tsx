@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { GitTree } from "@/components/ui/git-tree"
 import type { GitTreeFile } from "@/lib/git-status"
+import { isComponent } from "./agent-snapshot"
 
 const files: (string | GitTreeFile)[] = [
   "package.json",
@@ -65,7 +66,7 @@ describe("GitTree", () => {
     render(<GitTree aria-label="Files" files={files} onOpenFile={onOpenFile} />)
     const entry = agent.snapshot().find((component) => component.component === "git-tree")
     expect(entry?.actions).toEqual(["open", "expand", "collapse"])
-    expect(agent.snapshot().some((component) => component.component === "tree")).toBe(false)
+    expect(agent.snapshot().some(isComponent("tree"))).toBe(false)
 
     const found = await agent.query({ within: "Files", text: "proration" })
     expect(Array.isArray(found) && found[0]?.items).toContainEqual({

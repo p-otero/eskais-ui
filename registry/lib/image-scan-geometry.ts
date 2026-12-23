@@ -1,9 +1,16 @@
-type ImageScanFit = "contain" | "cover"
+import type { ObjectFit } from "@/lib/object-fit"
+
+export type ImageScanFit = ObjectFit
 
 /** A rectangle on the image, each value a fraction of its width or height, from its top left corner. */
 type ImageScanBox = { x: number; y: number; width: number; height: number }
 
 type ImageScanSize = { width: number; height: number }
+
+const scaleFor = {
+  contain: (x: number, y: number) => Math.min(x, y),
+  cover: (x: number, y: number) => Math.max(x, y),
+} satisfies Record<ImageScanFit, (x: number, y: number) => number>
 
 /**
  * Where a region's box lands in the frame, in the frame's pixels, for an image drawn with `object-fit` and a centred
@@ -15,7 +22,7 @@ function mapRegionBox(
 ): ImageScanBox {
   const scaleX = frame.width / image.width
   const scaleY = frame.height / image.height
-  const scale = fit === "contain" ? Math.min(scaleX, scaleY) : Math.max(scaleX, scaleY)
+  const scale = scaleFor[fit](scaleX, scaleY)
   const width = image.width * scale
   const height = image.height * scale
   const left = (frame.width - width) / 2
@@ -39,4 +46,4 @@ function clampBox(box: ImageScanBox): ImageScanBox {
 }
 
 export { clampBox, clampFraction, mapRegionBox }
-export type { ImageScanBox, ImageScanFit, ImageScanSize }
+export type { ImageScanBox, ImageScanSize }

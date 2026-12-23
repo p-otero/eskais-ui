@@ -63,6 +63,8 @@ function ShortcutScope({ name, label, active = "focus", render, onFocus, onBlur,
       if (!node) return
       const offLabel = label === undefined ? undefined : addScopeLabel(name, label)
       if (active === true) setScopeActive(name, true)
+      // Spec: focus that was inside before the scope mounted or hydrated fires no focus event, so the scope reads it.
+      if (active === "focus" && node.contains(node.ownerDocument.activeElement)) enterScope(node, name)
       return () => {
         offLabel?.()
         if (active === true) setScopeActive(name, false)

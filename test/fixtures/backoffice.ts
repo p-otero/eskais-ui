@@ -1,33 +1,41 @@
 import {
-  ActionScope,
-  ActionTargetKind,
-  ColumnKind,
   createSession,
-  defineAction,
+  defineBulkAction,
   defineNav,
   defineResource,
-  FilterKind,
+  defineValues,
   memoryRouter,
   memoryService,
   MobileSlot,
   navItem,
-  ResourceAction,
   SortDirection,
-  type ActionTarget,
+  TextFormat,
+  type CanContext,
 } from "@eskais/app-sdk"
 import { z } from "zod"
 
+import { choice, data, relation, text } from "@/components/ui/fields"
+import { Tone } from "@/lib/tone"
+
 const CustomerStatus = { active: "active", blocked: "blocked" } as const
+const Permission = { customersWrite: "customers.write", settingsRead: "settings.read" } as const
+const readOnlyReason = { allowed: false, reason: "Solo lectura." } as const
+
+const customerStatus = defineValues({
+  active: { label: "Activo", tone: Tone.success },
+  blocked: { label: "Bloqueado", tone: Tone.destructive },
+})
+const writer = ({ has }: CanContext) => has(Permission.customersWrite) || readOnlyReason
 
 const country = z.object({ id: z.number(), code: z.string().length(2), name: z.string() })
 type Country = z.infer<typeof country>
 
 const customer = z.object({
   id: z.number(),
-  name: z.string().min(1).max(120).meta({ title: "Nombre" }),
-  email: z.email().meta({ title: "Email" }),
-  countryId: z.number().meta({ title: "País" }),
-  status: z.enum(CustomerStatus).meta({ title: "Estado" }),
+  name: z.string().min(1).max(120),
+  email: z.email(),
+  countryId: z.number(),
+  status: z.enum(CustomerStatus),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 })
@@ -38,81 +46,91 @@ const seedCountries: Country[] = [
   { id: 33, code: "FR", name: "Francia" },
 ]
 
-function backoffice(
-  options: { count?: number; path?: string; readOnly?: boolean; statusLabels?: Record<string, string> } = {},
-) {
+function backoffice(options: { count?: number; path?: string; readOnly?: boolean } = {}) {
   const countryService = memoryService(country, { rows: seedCountries })
   const customerService = memoryService(customer, {
     seed: 7,
     count: options.count ?? 30,
     generate: { countryId: (rng) => rng.pick(seedCountries).id },
   })
-  const countries = defineResource<Country>()({
-    key: "countries",
-    label: { one: "País", other: "Países" },
-    schema: country,
+  const countries = defineResource("countries", {
+    one: "País",
+    other: "Países",
     service: countryService,
     title: (row) => row.name,
-    can: (action) => action === ResourceAction.list || action === ResourceAction.get,
+    fields: {
+      id: data(z.number()),
+      code: text({ label: "Código" }),
+      name: text({ label: "Nombre" }),
+    },
+    can: { create: false, update: false, remove: false, export: false, import: false },
   })
-  const customers = defineResource<Customer>()({
-    key: "customers",
-    label: { one: "Cliente", other: "Clientes" },
-    schema: customer,
+  const customers = defineResource("customers", {
+    one: "Cliente",
+    other: "Clientes",
     service: customerService,
     title: (row) => row.name,
     description: (row) => row.email,
-    columns: [
-      { key: "name", sortable: true, mobile: MobileSlot.title },
-      { key: "email", mobile: MobileSlot.description },
-      { key: "status", as: ColumnKind.status, tones: { active: "success", blocked: "destructive" } },
-    ],
-    fields: [
-      { key: "name" },
-      { key: "email" },
-      { key: "countryId", resource: () => countries },
-      { key: "status", ...(options.statusLabels ? { valueLabels: options.statusLabels } : {}) },
-    ],
-    filters: [
-      { key: "status", as: FilterKind.select },
-      { key: "countryId", as: FilterKind.resource, resource: () => countries },
-    ],
+    fields: {
+      id: data(z.number()),
+      name: text({
+        label: "Nombre",
+        required: true,
+        maxLength: 120,
+        sortable: true,
+        column: { mobile: MobileSlot.title },
+      }),
+      email: text({
+        label: "Email",
+        format: TextFormat.email,
+        required: true,
+        column: { mobile: MobileSlot.description },
+      }),
+      countryId: relation(() => countries, {
+        label: "País",
+        show: "name",
+        load: true,
+        required: true,
+        filter: true,
+        column: false,
+      }),
+      status: choice(customerStatus, { label: "Estado", required: true, filter: true }),
+      createdAt: data(z.iso.datetime()),
+      updatedAt: data(z.iso.datetime()),
+    },
     defaultSort: [{ field: "name", direction: SortDirection.asc }],
     audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-    can: (action, row) =>
-      action === ResourceAction.remove && row?.status === CustomerStatus.active
-        ? { allowed: false, reason: "Bloquéalo antes de borrarlo." }
-        : true,
+    can: {
+      create: writer,
+      update: writer,
+      export: writer,
+      import: writer,
+      remove: ({ has, row }) =>
+        !has(Permission.customersWrite)
+          ? readOnlyReason
+          : row?.status !== CustomerStatus.active || { allowed: false, reason: "Bloquéalo antes de borrarlo." },
+    },
   })
-  const idsOf = (target: ActionTarget<Customer>) =>
-    target.kind === ActionTargetKind.row
-      ? [target.row.id]
-      : target.kind === ActionTargetKind.rows
-        ? target.rows.map((row) => row.id)
-        : []
-  const blockCustomer = defineAction<Customer>({
+  const blockCustomer = defineBulkAction(customers, {
     id: "customers.block",
     label: "Bloquear",
-    resource: customers,
-    scope: [ActionScope.row, ActionScope.bulk],
     confirm: { tone: "destructive", description: "Bloquea al cliente" },
-    can: (row) => (row?.status === CustomerStatus.blocked ? { allowed: false, reason: "Ya está bloqueado." } : true),
-    run: async (target, _input, { signal }) => {
+    can: ({ row, has }) =>
+      !has(Permission.customersWrite)
+        ? readOnlyReason
+        : row?.status === CustomerStatus.blocked
+          ? { allowed: false, reason: "Ya está bloqueado." }
+          : true,
+    batch: async (rows, _input, { signal }) => {
       await Promise.all(
-        idsOf(target).map((id) => customerService.update(id, { status: CustomerStatus.blocked }, { signal })),
+        rows.map((row) => customerService.update(row.id, { status: CustomerStatus.blocked }, { signal })),
       )
     },
     success: "Bloqueado",
   })
   const router = memoryRouter(options.path ?? "/customers")
   const session = createSession({
-    user: { name: "Ana" },
-    can: (action) =>
-      options.readOnly === true && action !== ResourceAction.list && action !== ResourceAction.get
-        ? { allowed: false, reason: "Solo lectura." }
-        : action === "settings.read"
-          ? { allowed: false, reason: "Solo administración." }
-          : true,
+    user: { name: "Ana", permissions: options.readOnly === true ? [] : [Permission.customersWrite] },
   })
   const nav = defineNav({
     router,
@@ -122,7 +140,14 @@ function backoffice(
       {
         group: "system",
         label: "Sistema",
-        items: [{ id: "settings", label: "Ajustes", to: "/settings", can: "settings.read" }],
+        items: [
+          {
+            id: "settings",
+            label: "Ajustes",
+            to: "/settings",
+            can: ({ has }) => has(Permission.settingsRead) || { allowed: false, reason: "Solo administración." },
+          },
+        ],
       },
     ],
   })
@@ -130,5 +155,5 @@ function backoffice(
   return { customers, countries, customerService, blockCustomer, router, session, nav }
 }
 
-export { backoffice, CustomerStatus }
+export { backoffice, CustomerStatus, Permission }
 export type { Country, Customer }

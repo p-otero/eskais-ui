@@ -1,4 +1,5 @@
 import { A, Code, H2, H3, P, Pre, Ul } from "../../docs/prose"
+import { shadcn } from "../../release"
 import { checkoutCommands, installCommands, sourceCommands } from "./snippets"
 
 export function Install() {
@@ -15,15 +16,17 @@ export function Install() {
       <Pre code={installCommands} language="bash" />
       <P>
         Its version is the Eskais UI release it came from. Install it before running <Code>npx eskais-mockup</Code>: the
-        command is the package's bin, and the unscoped <Code>eskais-mockup</Code> on npm isn't this package. Packages
-        must be in <Code>node_modules</Code>, so Yarn needs <Code>nodeLinker: node-modules</Code> or <Code>pnpm</Code>.
+        command is the package's bin, and the unscoped <Code>eskais-mockup</Code> on npm is a placeholder of ours, so
+        before the install npx would only fetch it and print how to install <Code>@eskais/mockup</Code>. Packages must
+        be in <Code>node_modules</Code>, so Yarn needs <Code>nodeLinker: node-modules</Code> or <Code>pnpm</Code>.
       </P>
       <H3 id="install-projects">In any shadcn project</H3>
       <Ul>
         <li>
-          <strong>Vite, Next.js and monorepos</strong> are tested with npm, pnpm, Yarn and Bun: tsconfig{" "}
-          <Code>paths</Code>, package.json <Code>imports</Code>, a root tsconfig that only lists references, and a{" "}
-          <Code>components.json</Code> whose components and stylesheet are in another package.
+          <strong>Vite, Next.js and monorepos</strong> are tested with npm and pnpm on Linux and Windows in CI, and by
+          hand with Yarn and Bun: tsconfig <Code>paths</Code>, package.json <Code>imports</Code>, a root tsconfig that
+          only lists references, and a <Code>components.json</Code> whose components and stylesheet are in another
+          package.
         </li>
         <li>
           <strong>Components</strong> can be on Radix, Base UI or UI SDK. Without UI SDK, <Code>inspect --sdk</Code>{" "}
@@ -32,6 +35,11 @@ export function Install() {
         <li>
           <strong>Registries</strong> are the ones in <Code>components.json</Code>, then shadcn/ui's own (see{" "}
           <A to="/docs/mockups#level-2">level 2</A>).
+        </li>
+        <li>
+          <strong>TypeScript</strong> must be installed in the project: <Code>validate</Code> type-checks the mockup
+          with it. With TypeScript 7, a tsconfig that still sets <Code>baseUrl</Code> stops <Code>validate</Code> with
+          exit 2 and the file to fix, since TypeScript 7 removed the option; delete it and keep <Code>paths</Code>.
         </li>
         <li>
           <strong>Not covered:</strong> Tailwind v3, Yarn Plug'n'Play, JavaScript projects without a{" "}
@@ -50,7 +58,7 @@ export function Install() {
       <Pre code={sourceCommands} language="bash" />
       <P>
         Update it with the registry, like a component:{" "}
-        <Code>npx shadcn@latest add @eskais/eskais-mockup-cli --overwrite</Code>. The folder starts with a dot, so
+        <Code>npx {shadcn} add @eskais/eskais-mockup-cli --overwrite</Code>. The folder starts with a dot, so
         TypeScript's <Code>include</Code> globs leave it out of the app's type-check and build; a linter that walks
         every file still reads it, and it passes Vite's ESLint config and <Code>lint-rules</Code>. It needs a TypeScript
         project (<Code>tsx: true</Code> in <Code>components.json</Code>): in a JavaScript one shadcn renames the files

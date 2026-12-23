@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 
 import type { Plugin } from "vite"
@@ -29,7 +29,89 @@ function readItems() {
 
 const summary = (item: Item) => Object.fromEntries(Object.entries(item).filter(([key]) => listed.has(key)))
 
-function details({ docs, dependencies = [], registryDependencies = [], files = [] }: Item) {
+const examples = `${root}apps/site/src/examples/`
+const alwaysThere = new Set(["react", "react-dom"])
+
+const packageName = (dependency: string) => {
+  const at = dependency.indexOf("@", 1)
+  return at === -1 ? dependency : dependency.slice(0, at)
+}
+
+const itemName = (dependency: string) => dependency.replace(/^@eskais\//, "")
+
+function closureOf(name: string, byName: Map<string, Item>) {
+  const seen = new Set<string>()
+  const visit = (next: string) => {
+    if (seen.has(next)) return
+    seen.add(next)
+    for (const dependency of byName.get(next)?.registryDependencies ?? []) visit(itemName(dependency))
+  }
+  visit(name)
+  return [...seen].map((each) => byName.get(each)).filter((each) => each !== undefined)
+}
+
+function installSize(closure: Item[]) {
+  return {
+    items: closure.length,
+    files: closure.reduce((total, each) => total + (each.files?.length ?? 0), 0),
+    packages: [...new Set(closure.flatMap((each) => (each.dependencies ?? []).map(packageName)))].toSorted(),
+    themes: closure.filter((each) => each.type === "registry:theme").map((each) => each.name),
+  }
+}
+
+const importPath = /^(?:import|export|\})[^\n]*from "([^"]+)"/gm
+
+function exampleAndLocalModules(name: string) {
+  const texts: string[] = []
+  const visit = (file: string) => {
+    if (!existsSync(file) || texts.length > 20) return
+    const text = readFileSync(file, "utf8")
+    texts.push(text)
+    for (const [, path] of text.matchAll(importPath)) {
+      if (!path!.startsWith("./") || path!.includes("?")) continue
+      const base = `${examples}${path!.slice(2)}`
+      const found = [`${base}.ts`, `${base}.tsx`].find((candidate) => existsSync(candidate))
+      if (found) visit(found)
+    }
+  }
+  visit(`${examples}${name}.tsx`)
+  return texts
+}
+
+function ownerOf(specifier: string, owners: Map<string, string>) {
+  const folder = specifier.startsWith("@/components/ui/")
+    ? `registry/ui/${specifier.slice("@/components/ui/".length)}`
+    : specifier.startsWith("@/lib/")
+      ? `registry/lib/${specifier.slice("@/lib/".length)}`
+      : `registry/blocks/${specifier.slice("@/components/".length)}`
+  return [".tsx", ".ts", "/index.tsx", "/index.ts"]
+    .map((extension) => owners.get(`${folder}${extension}`))
+    .find(Boolean)
+}
+
+function exampleNeeds(name: string, closure: Item[], owners: Map<string, string>) {
+  const installed = new Set(closure.map((each) => each.name))
+  const packages = new Set(installSize(closure).packages)
+  const items = new Set<string>()
+  const extra = new Set<string>()
+  for (const text of exampleAndLocalModules(name)) {
+    for (const [, specifier] of text.matchAll(importPath)) {
+      if (specifier!.startsWith(".")) continue
+      if (specifier!.startsWith("@/")) {
+        const owner = ownerOf(specifier!, owners)
+        if (owner && !installed.has(owner)) items.add(owner)
+        continue
+      }
+      const parts = specifier!.split("/")
+      const bare = specifier!.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0]!
+      if (!packages.has(bare) && !alwaysThere.has(bare)) extra.add(bare)
+    }
+  }
+  return { items: [...items].toSorted(), packages: [...extra].toSorted() }
+}
+
+function details(item: Item, all: Item[]) {
+  const { docs, dependencies = [], registryDependencies = [], files = [] } = item
   const sources = files.filter((file) => sourceOf.test(file.path))
   const texts = sources.map(({ path }) => ({ path, text: readFileSync(`${root}${path}`, "utf8") }))
   const modules = texts.map(({ path, text }) => {
@@ -37,7 +119,18 @@ function details({ docs, dependencies = [], registryDependencies = [], files = [
     return { path, api: extractApi(text, siblings.join("\n")) }
   })
   const agentActions = texts.flatMap(({ text }) => extractAgentActions(text))
-  return { docs, dependencies, registryDependencies, modules, agentActions }
+  const byName = new Map(all.map((each) => [each.name, each]))
+  const owners = new Map(all.flatMap((each) => (each.files ?? []).map((file) => [file.path, each.name] as const)))
+  const closure = closureOf(item.name, byName)
+  return {
+    docs,
+    dependencies,
+    registryDependencies,
+    modules,
+    agentActions,
+    install: installSize(closure),
+    exampleNeeds: exampleNeeds(item.name, closure, owners),
+  }
 }
 
 const asModule = (value: unknown) => `export default ${JSON.stringify(value)}`
@@ -64,11 +157,12 @@ function registryData(): Plugin {
           const loaders = readItems().map((item) => `"${item.name}": () => import("${detailsModule}/${item.name}")`)
           return `export default { ${loaders.join(", ")} }`
         }
-        const item = readItems().find((candidate) => candidate.name === name)
-        return item && asModule(details(item))
+        const items = readItems()
+        const item = items.find((candidate) => candidate.name === name)
+        return item && asModule(details(item, items))
       },
     },
   }
 }
 
-export { registryData }
+export { readItems, registryData, root }

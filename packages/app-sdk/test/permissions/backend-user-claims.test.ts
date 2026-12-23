@@ -1,79 +1,87 @@
-import { describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { checkAction } from "../../src/entry/blocks.ts"
+import { describe, expect, test } from "vitest"
+
 import {
-  ActionTargetKind,
+  data,
   defineAction,
+  defineApp,
   defineLocale,
-  definePermissions,
   defineResource,
   memoryService,
   msg,
   ResourceAction,
+  TargetKind,
+  textField,
+  type Has,
 } from "../../src/index.ts"
+import { allowed, denied } from "../decisions.ts"
 
-const Role = { manager: "manager", clerk: "clerk" } as const
-type Role = (typeof Role)[keyof typeof Role]
-type User = { id: number; name: string; role: Role }
-
-const Op = { read: "read", manage: "manage", receive: "receive", order: "order" } as const
-
-const managersOnly = { allowed: false, reason: msg("inventory.managersOnly") } as const
-
-const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.get]: Op.read,
-    [ResourceAction.create]: Op.manage,
-    [ResourceAction.update]: Op.manage,
-    [ResourceAction.remove]: Op.manage,
-    [ResourceAction.import]: Op.manage,
-    "orders.submit": Op.order,
-    "orders.receive": Op.receive,
-  },
-  roles: (user: User) => user.role,
-  rules: {
-    roles: {
-      [Role.manager]: { read: true, manage: true, receive: true, order: true },
-      [Role.clerk]: { read: true, order: true, manage: () => managersOnly, receive: () => managersOnly },
-    },
-  },
-})
+const Permission = { productsWrite: "products.write", ordersReceive: "orders.receive" } as const
+type User = { id: number; name: string; permissions: readonly string[] }
 
 const locale = defineLocale("en", { messages: { inventory: { managersOnly: "Only managers can do that." } } })
+const managersOnly = msg("inventory.managersOnly")
 
+const product = z.object({ id: z.number(), name: z.string() })
+const managers = ({ has }: { has: Has }) =>
+  has(Permission.productsWrite) || { allowed: false as const, reason: managersOnly }
+const products = defineResource("products", {
+  one: "Product",
+  other: "Products",
+  service: memoryService(product),
+  title: (row) => row.name,
+  fields: {
+    id: data(z.number()),
+    name: textField(),
+  },
+  can: { create: managers, update: managers, remove: managers, export: managers, import: managers },
+})
 const order = z.object({ id: z.number(), status: z.string() })
-const orders = defineResource<z.infer<typeof order>>()({ key: "orders", schema: order, service: memoryService(order) })
-const receive = defineAction<z.infer<typeof order>>({
+type Order = z.infer<typeof order>
+const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: memoryService(order),
+  title: (row) => row.status,
+  fields: {
+    id: data(z.number()),
+    status: textField(),
+  },
+})
+const submit = defineAction<Order>(orders, { id: "orders.submit", run: () => Promise.resolve() })
+const receive = defineAction<Order>(orders, {
   id: "orders.receive",
-  resource: orders,
+  can: ({ has }) => has(Permission.ordersReceive) || { allowed: false, reason: managersOnly },
   run: () => Promise.resolve(),
 })
 
-describe("definePermissions over the user a backend session reads", () => {
-  const sessionOf = (user: User) => permissions.session({ user, claims: user, locale })
-  const lumi: User = { id: 1, name: "Lumi", role: Role.manager }
-  const nils: User = { id: 2, name: "Nils", role: Role.clerk }
+const app = defineApp({
+  resources: [products, orders],
+  actions: [submit, receive],
+  locales: [locale],
+  permissions: Permission,
+})
 
-  test("the user is the claims: a clerk reads and orders, and is refused product writes with the reason", () => {
-    const clerk = sessionOf(nils)
-    expect(clerk.can(ResourceAction.list, { resource: "products" })).toBe(true)
-    expect(clerk.can("orders.submit", { resource: "orders" })).toBe(true)
+describe("the permissions a backend sends with the user", () => {
+  const lumi: User = { id: 1, name: "Lumi", permissions: [Permission.productsWrite, Permission.ordersReceive] }
+  const nils: User = { id: 2, name: "Nils", permissions: [] }
+
+  test("a clerk reads and orders, and is refused product writes with the reason", () => {
+    const clerk = app.as(nils)
+    expect(clerk.check([ResourceAction.list, products])).toEqual(allowed)
+    expect(clerk.check(submit, { on: { id: 7, status: "draft" } })).toEqual(allowed)
     for (const use of [ResourceAction.create, ResourceAction.update, ResourceAction.remove, ResourceAction.import])
-      expect(clerk.can(use, { resource: "products" })).toEqual({
-        allowed: false,
-        reason: "Only managers can do that.",
-      })
-    expect(sessionOf(lumi).can(ResourceAction.import, { resource: "products" })).toBe(true)
+      expect(clerk.check([use, products])).toEqual(denied("Only managers can do that."))
+    expect(app.as(lumi).check([ResourceAction.import, products])).toEqual(allowed)
   })
 
-  test("an action asks the same rule: Receive is off for a clerk with why", () => {
-    const row = { kind: ActionTargetKind.row, row: { id: 7, status: "submitted" } } as const
-    expect(receive.in(locale).check(row, { session: sessionOf(lumi) })).toBe(true)
-    expect(receive.in(locale).check(row, { session: sessionOf(nils) })).toEqual({
-      allowed: false,
-      reason: "Only managers can do that.",
-    })
+  test("an action asks the same permissions: Receive is off for a clerk with why", () => {
+    const row = { kind: TargetKind.row, row: { id: 7, status: "submitted" } } as const
+    expect(checkAction(receive.in(locale), row, { session: app.as(lumi) })).toEqual(allowed)
+    expect(checkAction(receive.in(locale), row, { session: app.as(nils) })).toEqual(
+      denied("Only managers can do that."),
+    )
   })
 })

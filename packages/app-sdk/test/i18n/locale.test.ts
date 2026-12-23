@@ -3,19 +3,19 @@ import { z } from "zod"
 
 import es from "../../locales/es.json"
 import {
+  choiceField,
+  data,
   dataLabelsOf,
+  defineValues,
+  textField,
   defineLocale,
-  flattenCatalog,
-  fromI18next,
-  fromIntl,
-  fromNextIntl,
   memoryService,
   msg,
   resolveText,
-  type I18nextLike,
-  type NextIntlTranslator,
 } from "../../src/index.ts"
-import { defineResource } from "../../src/resource/resource.ts"
+import { fromI18next, fromIntl, fromNextIntl, type I18nextLike, type NextIntlTranslator } from "../../src/entry/i18n.ts"
+import { flattenCatalog } from "../../src/i18n/define-locale.ts"
+import { defineResource } from "../../src/resource/define-resource.ts"
 import { formatMessage } from "../../src/i18n/format.ts"
 
 const base = defineLocale("es", { messages: es })
@@ -44,10 +44,20 @@ describe("defineLocale", () => {
 
   test("strict requires every message and each resource's name, values and fields the shipped fields.* don't word", () => {
     const Status = { open: "open", done: "done" } as const
-    const tasks = defineResource<{ id: number; summary: string; status: (typeof Status)[keyof typeof Status] }>()({
-      key: "tasks",
-      service: memoryService(z.object({ id: z.number(), summary: z.string(), status: z.enum(Status) }), { rows: [] }),
-    })
+    const tasks = defineResource<{ id: number; summary: string; status: (typeof Status)[keyof typeof Status] }>()(
+      "tasks",
+      {
+        one: "Task",
+        other: "Tasks",
+        service: memoryService(z.object({ id: z.number(), summary: z.string(), status: z.enum(Status) }), { rows: [] }),
+        title: (row) => row.summary,
+        fields: {
+          id: data(z.number()),
+          summary: textField(),
+          status: choiceField(defineValues({ open: "Open", done: "Done" }), { required: true }),
+        },
+      },
+    )
     const tasksMessages = {
       one: "Tarea",
       other: "Tareas",

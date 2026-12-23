@@ -1,13 +1,16 @@
 import type { ComponentType, ReactNode } from "react"
+import type { SidebarItemTone } from "@/components/ui/sidebar-items"
 
 /** Where a route can show: the sidebar (and its drawer), the bottom bar, its More sheet, and the palette's Go to. */
-type ShellPlacement = "sidebar" | "mobile" | "more" | "palette"
+export const ShellPlacement = { sidebar: "sidebar", mobile: "mobile", more: "more", palette: "palette" } as const
+export type ShellPlacement = (typeof ShellPlacement)[keyof typeof ShellPlacement]
 
 /**
  * How `<main>` lays out the page. `flow`: as tall as its content, and the page scrolls. `fill`: exactly the height
  * left under the topbar (and above the bottom bar), so a child with `h-full` or `flex-1` fills it and scrolls inside.
  */
-type ShellMain = "flow" | "fill"
+export const ShellMain = { flow: "flow", fill: "fill" } as const
+export type ShellMain = (typeof ShellMain)[keyof typeof ShellMain]
 
 type ShellRoute = {
   /** Unique among the routes: keys and the palette's command values come from it. */
@@ -50,7 +53,7 @@ type ShellRouteGroup = {
   id: string
   label: string
   /** `muted` quiets the group, like sections on their way out. */
-  tone?: "default" | "muted"
+  tone?: SidebarItemTone
   /** Folds the group's items under its label in the sidebar. Open by default. */
   collapsible?: boolean
   /** Whether a collapsible group is open; pair it with `onOpenChange`. */
@@ -67,7 +70,7 @@ type ShellCurrent<Route extends ShellRoute = ShellRoute> = string | ((href: stri
 type ShellRouteSection = {
   id: string
   label?: string
-  tone: "default" | "muted"
+  tone: SidebarItemTone
   routes: ShellRoute[]
   collapsible?: boolean
   open?: boolean
@@ -140,4 +143,4 @@ function mobileRoutes(routes: readonly ShellRoute[]): MobileRoutes {
 }
 
 export { currentRouteId, mobileRoutes, placedIn, sectionRoutes }
-export type { ShellMain, ShellRoute, ShellPlacement, ShellRouteGroup, ShellRouteSection, ShellCurrent, MobileRoutes }
+export type { ShellRoute, ShellRouteGroup, ShellRouteSection, ShellCurrent, MobileRoutes }

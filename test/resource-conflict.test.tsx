@@ -1,5 +1,6 @@
 import { defineResource, memoryRouter, memoryService } from "@eskais/app-sdk"
-import { DataLayer, resourceDetailKey } from "@eskais/app-sdk/react"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { resourceDetailKey } from "@eskais/app-sdk/blocks/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
@@ -7,6 +8,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text, number } from "@/components/ui/fields"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
@@ -18,23 +20,24 @@ afterEach(cleanup)
 
 const product = z.object({
   id: z.number(),
-  name: z.string().min(1).meta({ title: "Nombre" }),
-  price: z.number().min(0).meta({ title: "Precio" }),
+  name: z.string().min(1),
+  price: z.number().min(0),
 })
-type Product = z.infer<typeof product>
-
 function shop() {
   const service = memoryService(product, {
     rows: [{ id: 1, name: "Silla", price: 89 }],
     versioned: true,
   })
-  const products = defineResource<Product>()({
-    key: "products",
-    label: { one: "Producto", other: "Productos" },
-    schema: product,
+  const products = defineResource("products", {
+    one: "Producto",
+    other: "Productos",
     service,
     title: (row) => row.name,
-    fields: [{ key: "name" }, { key: "price" }],
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre", required: true }),
+      price: number({ label: "Precio", required: true, min: 0 }),
+    },
   })
   return { service, products }
 }
@@ -55,7 +58,7 @@ async function editAfterSomeoneElse(service: ReturnType<typeof shop>["service"])
   const name = await screen.findByRole("textbox", { name: "Nombre" })
   await service.update(1, { price: 120 }, { signal: signal() })
   fireEvent.input(name, { target: { value: "Silla nórdica" } })
-  fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+  fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
   return screen.findByRole("dialog", { name: "Silla ha cambiado mientras editabas" })
 }
 
@@ -169,7 +172,7 @@ describe("ResourceConflictDialog", () => {
     await screen.findByRole("button", { name: "Guardado por otro" })
     await waitFor(() => expect(client.getQueryData(resourceDetailKey(products, "1"))).toMatchObject({ price: 120 }))
     fireEvent.input(name, { target: { value: "Silla nórdica" } })
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
     expect(await screen.findByRole("dialog", { name: "Silla ha cambiado mientras editabas" })).toBeTruthy()
     expect(service.rows()[0]).toMatchObject({ name: "Silla", price: 120 })
   })

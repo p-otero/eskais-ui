@@ -31,6 +31,8 @@ const units: [Intl.RelativeTimeFormatUnit, number, number][] = [
   ["month", MONTH, YEAR],
 ]
 
+const MONTH_UNIT: Intl.RelativeTimeFormatUnit = "month"
+
 function unitFor(diff: number): [Intl.RelativeTimeFormatUnit, number] {
   for (const [unit, size, limit] of units) if (Math.abs(diff) < limit) return [unit, size]
   return ["year", YEAR]
@@ -138,14 +140,20 @@ function formatElapsed(value: Instant, options: Pick<FormatRelativeOptions, "now
   let format = elapsedFormats.get(key)
   if (!format) {
     // Spec: English narrows both minutes and months to "m".
-    const unitDisplay = unit === "month" ? "short" : "narrow"
+    const unitDisplay = unit === MONTH_UNIT ? "short" : "narrow"
     format = new Intl.NumberFormat(options.locale, { style: "unit", unit, unitDisplay })
     elapsedFormats.set(key, format)
   }
   return format.format(Math.floor(diff / size))
 }
 
-type TimeSpanUnit = "day" | "hour" | "minute" | "second"
+export const TimeSpanUnit = {
+  day: "day",
+  hour: "hour",
+  minute: "minute",
+  second: "second",
+} as const
+export type TimeSpanUnit = (typeof TimeSpanUnit)[keyof typeof TimeSpanUnit]
 
 interface FormatTimeSpanOptions {
   locale?: string
@@ -159,7 +167,7 @@ interface FormatTimeSpanOptions {
   largestUnit?: TimeSpanUnit
 }
 
-type DurationRecord = Partial<Record<"days" | "hours" | "minutes" | "seconds", number>>
+type DurationRecord = { days?: number; hours?: number; minutes?: number; seconds?: number }
 
 type DurationFormatConstructor = new (
   locale: string | undefined,
@@ -219,4 +227,4 @@ function formatTimeSpan(milliseconds: number, options: FormatTimeSpanOptions = {
 }
 
 export { formatElapsed, formatInstant, formatRelative, formatTimeSpan, toISO, toTime }
-export type { FormatInstantOptions, FormatRelativeOptions, FormatTimeSpanOptions, Instant, TimeSpanUnit }
+export type { FormatInstantOptions, FormatRelativeOptions, FormatTimeSpanOptions, Instant }

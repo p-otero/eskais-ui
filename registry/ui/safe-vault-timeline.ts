@@ -9,13 +9,22 @@ type Pose = {
   wobbleDegrees: number
 }
 
+export const SafeVaultMotionKind = {
+  locked: "locked",
+  unlocking: "unlocking",
+  unlocked: "unlocked",
+  locking: "locking",
+  denied: "denied",
+} as const
+export type SafeVaultMotionKind = (typeof SafeVaultMotionKind)[keyof typeof SafeVaultMotionKind]
+
 /**
  * What the vault is doing since `since` (ms since the epoch), starting from the pose `from`. `locked` and `unlocked`
  * rest; `unlocking`, `locking` and `denied` play once and then rest locked, unlocked and locked. An unlock or a lock
  * that interrupts another starts from where that one had the vault, so nothing jumps.
  */
 type SafeVaultMotion = {
-  kind: "locked" | "unlocking" | "unlocked" | "locking" | "denied"
+  kind: SafeVaultMotionKind
   since: number
   from: Pose
 }
@@ -64,15 +73,15 @@ function lockPhases(from: Pose) {
 }
 
 function motionLength({ kind, from }: SafeVaultMotion) {
-  if (kind === "unlocking") {
+  if (kind === SafeVaultMotionKind.unlocking) {
     const { zoomStart, zoom } = unlockPhases(from)
     return zoomStart + zoom
   }
-  if (kind === "locking") {
+  if (kind === SafeVaultMotionKind.locking) {
     const { boltsStart, bolts } = lockPhases(from)
     return boltsStart + bolts
   }
-  return kind === "denied" ? denyMs : 0
+  return kind === SafeVaultMotionKind.denied ? denyMs : 0
 }
 
 /** Whether a motion has played out at `now` (ms since the epoch), so nothing moves until the next one. */
@@ -107,10 +116,10 @@ function lockingPose(from: Pose, elapsed: number): Pose {
 /** The moving parts at `now` (ms since the epoch). */
 function poseAt(motion: SafeVaultMotion, now: number): Pose {
   const elapsed = Math.max(0, now - motion.since)
-  if (motion.kind === "unlocking") return unlockingPose(motion.from, elapsed)
-  if (motion.kind === "locking") return lockingPose(motion.from, elapsed)
-  if (motion.kind === "unlocked") return unlockedPose
-  if (motion.kind === "denied" && elapsed < denyMs) {
+  if (motion.kind === SafeVaultMotionKind.unlocking) return unlockingPose(motion.from, elapsed)
+  if (motion.kind === SafeVaultMotionKind.locking) return lockingPose(motion.from, elapsed)
+  if (motion.kind === SafeVaultMotionKind.unlocked) return unlockedPose
+  if (motion.kind === SafeVaultMotionKind.denied && elapsed < denyMs) {
     const t = elapsed / denyMs
     return {
       ...lockedPose,
@@ -121,14 +130,21 @@ function poseAt(motion: SafeVaultMotion, now: number): Pose {
 }
 
 /** A vault at rest, locked or unlocked, since `since`. */
-const resting = (kind: "locked" | "unlocked", since: number): SafeVaultMotion => ({
+const resting = (
+  kind: typeof SafeVaultMotionKind.locked | typeof SafeVaultMotionKind.unlocked,
+  since: number,
+): SafeVaultMotion => ({
   kind,
   since,
-  from: kind === "locked" ? lockedPose : unlockedPose,
+  from: kind === SafeVaultMotionKind.locked ? lockedPose : unlockedPose,
 })
 
 /** The motion that takes the vault to `kind` from the pose `current` has it in at `now`, with no jump. */
-function motionTowards(kind: "unlocking" | "locking" | "denied", current: Pose, now: number): SafeVaultMotion {
+function motionTowards(
+  kind: typeof SafeVaultMotionKind.unlocking | typeof SafeVaultMotionKind.locking | typeof SafeVaultMotionKind.denied,
+  current: Pose,
+  now: number,
+): SafeVaultMotion {
   return { kind, since: now, from: { ...current, wobbleDegrees: 0 } }
 }
 

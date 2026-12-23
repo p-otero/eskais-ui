@@ -1,18 +1,15 @@
-import { readdirSync, readFileSync } from "node:fs"
-import { join } from "node:path"
-
 import { expect, test } from "vitest"
 
-const root = join(import.meta.dirname, "..")
-const sourceFile = /\.(?:tsx?|jsx?|mjs|css)$/
+import { matchesByFile } from "./git-grep.ts"
 
-test.each(["registry", "packages/app-sdk/src"])(
-  "nothing in %s is deprecated: a rename replaces the old name",
-  (dir) => {
-    const files = readdirSync(join(root, dir), { recursive: true, encoding: "utf8" }).filter((file) =>
-      sourceFile.test(file),
-    )
-    expect(files.length).toBeGreaterThan(50)
-    expect(files.filter((file) => /@deprecated/i.test(readFileSync(join(root, dir, file), "utf8")))).toEqual([])
-  },
-)
+const folders = ["registry", "packages/app-sdk/src"]
+const sourceFile = /\.(?:tsx?|jsx?|mjs|css)$/
+// Perf: one search, before a test's clock starts.
+const found = matchesByFile(["--ignore-case", "--extended-regexp"], "@deprecated|import", folders)
+
+test.each(folders)("nothing in %s is deprecated: a rename replaces the old name", (folder) => {
+  const sources = [...found].filter(([file]) => file.startsWith(`${folder}/`) && sourceFile.test(file))
+  expect(sources.length).toBeGreaterThan(50)
+  const deprecated = sources.filter(([, words]) => words.some((word) => word.toLowerCase() === "@deprecated"))
+  expect(deprecated.map(([file]) => file)).toEqual([])
+})

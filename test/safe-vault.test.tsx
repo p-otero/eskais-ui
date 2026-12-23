@@ -9,7 +9,7 @@ import { PerspectiveCamera, Vector3 } from "three"
 import { afterEach, expect, test, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
-import { SafeVault, type SafeVaultStatus } from "@/components/ui/safe-vault"
+import { SafeVault, type SafeVaultStatus, SafeVaultLockReason } from "@/components/ui/safe-vault"
 import { environmentCubeSize, shadowMapSize } from "@/components/ui/safe-vault-scene"
 import { safeTextureSizes } from "@/components/ui/safe-vault-textures"
 import {
@@ -81,7 +81,7 @@ function App({ onStatusChange }: { onStatusChange?: (status: SafeVaultStatus) =>
       status={status}
       onStatusChange={(next, details) => {
         onStatusChange?.(next)
-        if (details.reason === "lock" || details.reason === "retry") setStatus(next)
+        if (details.reason === SafeVaultLockReason.lock || details.reason === SafeVaultLockReason.retry) setStatus(next)
       }}
       onComplete={(entered) => setStatus(entered === combination ? "unlocked" : "denied")}
     >

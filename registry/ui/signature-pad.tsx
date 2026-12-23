@@ -32,6 +32,8 @@ import {
 } from "@/components/ui/signature-pad-strokes"
 import { cn } from "@/lib/utils"
 
+const ROOT_PART = "root"
+
 const { Root: SignaturePadClearRoot } = createParts(signaturePadClear, { root: "div" })
 
 type SignaturePadLabels = {
@@ -130,7 +132,7 @@ function SignaturePad({
   const rootProps = field ? field.props(own) : own
   return usePart(
     handle,
-    "root",
+    ROOT_PART,
     {},
     {
       ...rootProps,
@@ -153,7 +155,7 @@ function SignaturePad({
   )
 }
 
-type SignaturePadState = StateOf<typeof signaturePad, "root">
+type SignaturePadState = StateOf<typeof signaturePad, typeof ROOT_PART>
 
 type SignaturePadBodyProps = {
   handle: PrimitiveHandle<typeof signaturePad>

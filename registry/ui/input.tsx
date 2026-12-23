@@ -14,7 +14,7 @@ import {
 import type { ComponentProps } from "react"
 import { EyeIcon, EyeOffIcon, XIcon } from "lucide-react"
 
-import { fieldSurfaceClassName, floatingLabelControls, useFloatingPlaceholder } from "@/components/ui/field"
+import { fieldSurfaceClassName, floatingLabelControls, useFloatingPlaceholder } from "@/components/ui/field-surface"
 import { ControlTooltip, type ControlTooltipOption } from "@/components/ui/tooltip"
 import { cnState } from "@/lib/utils"
 

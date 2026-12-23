@@ -23,10 +23,14 @@ bun run perf --only=list-1k,table --cpu=1 --skip=held,overlays,mount,site,bundle
 ## Budgets in CI
 
 `bun run perf:ci` checks `tooling/perf/budgets.json` in a few minutes: React renders per key press (the most any of
-20 presses caused, counted as the press's frame starts, so work a component defers past the paint never counts) and forced layouts per press in each listed scenario, the board's composited layers, and every
-registry item's gzip size. Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
+20 presses caused, counted as the press's frame starts), the renders until the page settles (`rendersSettled`: from the press until
+no commit lands for three frames after an idle moment, so a cascade a component defers past the paint counts; a press
+that keeps committing for 3 s fails the run, naming the scenario), no commit at all in the second after a
+scenario's last press (`idleCommits`, 0 unless a scenario declares its own: a loop slower than the quiet frames passes
+as settled, a few renders per press, and only this catches it) and forced layouts per press in each listed scenario, the board's composited layers, and every
+registry item's gzip size, and the first bytes of an app that imports one App SDK primitive (`appSdkEntries`). Counts are exact on any machine, except that forced layouts get 0.1 per press of slack and
 render counts above 20 get 5% (a virtualized list renders a few more rows when a scroll event lands a frame later);
-sizes get 5% of headroom when written. Each press waits for the transitions the one before started to end, followed
+sizes get 1% of headroom when written (`headroom.mjs`). Each press waits for the transitions the one before started to end, followed
 by their `transitionrun` and `transitionend` events (asking the page for its animations would restyle it inside the
 trace): a press whose scroll event lands while a scrollbar still fades in restyles inside the scroll listeners, and how
 many presses landed in one depended on the machine's speed (Command's ↓ read 1.7 to 1.85 forced layouts per press on one
@@ -40,11 +44,18 @@ and holds the median CLS at 0.01 or less. It shows the median LCP without judgin
 transfer, which the gzip budgets already hold exactly, plus the render, whose wall time a busy machine stretches without
 the page doing more (an LCP budget went over on a loaded machine). The shell loads three ways: at 1280px, on a 390px phone (`shell-phone`), and with a compact theme and a collapsed sidebar saved (`shell-compact-collapsed`). A fixture with `interactions` (the shell opens its search with Ctrl/Cmd+K and closes it) also holds `inputShift`, the shifts within 500 ms of those presses, which CLS leaves out, at 0.01: opening an overlay mustn't move the page.
 
+It loads each resource screen under `firstScreens` cold (`first-screen.mjs`) and counts, without a clock: the commits
+from the app's frame to the screen's header, 0 when both come at once, and the nodes the page makes until it stands
+still, thrown away ones included (5% of slack). The rows are held back until the parts are here (`&latency=`), so the
+count doesn't depend on which came first. A part that suspends the screen's first render hides it for 300 ms, the
+time React holds what follows a `<Suspense>` fallback, however fast its module comes: the header came 5 commits late and
+the table made 5,000 nodes instead of 2,100, while every other budget passed.
+
 - Over budget: make the change fit, or raise the number in `budgets.json` and say why in the commit.
 - A new registry item or scenario: `bun run perf:ci --update` writes today's values; commit them.
 - A change that lowers a count: run `--update` too, so the budget holds the gain.
 
-On a pull request CI passes `--select={"labels":[…],"layers":[…],"vitals":[…],"bundles":[…]}`: only the scenarios whose fixture reaches a changed file and the gzip size of the affected items (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection.
+On a pull request CI passes `--select={"labels":[…],"layers":[…],"firstScreens":[…],"vitals":[…],"bundles":[…],"appSdkEntries":[…]}`: only the scenarios whose fixture reaches a changed file, the gzip size of the affected items and, when `packages/app-sdk/src` changes, the App SDK entries (`tooling/ci/README.md`). A change under `tooling/perf/` measures everything, and `--update` refuses a selection. CI runs the budgets in parts, each on a machine of its own: `--part=keys`, `--part=loads` and `--part=sizes` (`parts.mjs`).
 
 A scenario can also set `pressCpuShare`, a ceiling on a key press's main-thread CPU time to its paint, p95 over 20
 presses, as a share of a reference render (a fixed DOM of 600 paragraphs built, laid out and dropped) in the same page:
@@ -103,8 +114,18 @@ Other tools:
   HTTP/2), each load with a cold cache and the builds alternating: first paint, the rows or the form on screen, script
   and main-thread ms, and how long New takes to show the form, pressed at once or once idle, with its INP and layout
   shift. Medians, lowest and highest. It makes a certificate with `openssl` once.
+- `node tooling/perf/marks-bench.mjs [--rounds=5] [--cpu=1,4]`: 100 fields with and without an assistant's mark on each
+  (`?scenario=marks` and `marks-none`), after `bun run build:showcase`: main-thread, style and layout ms and the p95
+  frame while scrolling, typing and hovering, medians, the two fixtures alternating. perf:ci holds both to the same
+  renders and forced layouts per typed key.
 - `node tooling/perf/bundle.mjs [items…]`: gzip size of registry items with their dependencies, and the UI SDK
   share.
+- `node tooling/perf/app-sdk-entries.mjs [--modules] [--sdk=<folder>]`: the first-load gzip size of an app that imports
+  one App SDK primitive (the entries in `packages/app-sdk/test/primitive-entries.ts`), built as an app is (a chunk it loads on
+  demand, such as a run's failure wording, isn't first-load and reads from the entry), React and TanStack external,
+  with the catalog parts it ships; `--modules` lists each entry's largest modules, `--sdk` measures another copy of
+  `packages/app-sdk` (a release's, extracted with `git archive`) to compare. perf:ci holds each to `appSdkEntries`,
+  measured plus 1%, and `entry-weight.test.ts` fails when one brings the whole catalog, React or a Zod it doesn't import.
 - `node tooling/perf/layers.mjs <scenario> [build] [--glass | --theme=<name>] [--css=<rules>] [--settle=<ms>]`: composited layers and their
   reasons, counted after `--settle` ms (500 by default; 4000 lets the status pings end).
 - `node tooling/perf/lens-bench.mjs [build] [--runs=3] [--frames=240]`: a `surface-floating` panel over the 200-card

@@ -1,4 +1,4 @@
-import { registryUrl } from "./release"
+import { registryUrl, shadcn } from "./release"
 
 const packageManagers = [
   { name: "npm", dlx: "npx", install: "npm install", exec: "npx" },
@@ -47,13 +47,12 @@ function subscribeToPackageManager(listener: () => void) {
 const packageManagerOf = (name: PackageManagerName) =>
   packageManagers.find((manager) => manager.name === name) ?? packageManagers[0]
 
-const shadcnAdd = (name: PackageManagerName, items: string) =>
-  `${packageManagerOf(name).dlx} shadcn@latest add ${items}`
+const shadcnAdd = (name: PackageManagerName, items: string) => `${packageManagerOf(name).dlx} ${shadcn} add ${items}`
 
 // Spec: items name their dependencies as @eskais/…, so a project needs the namespace before its first add; shadcn skips
 // a registry that is already configured, so the step is safe to repeat.
 const shadcnRegistryAdd = (name: PackageManagerName) =>
-  `${packageManagerOf(name).dlx} shadcn@latest registry add "@eskais=${registryUrl}"`
+  `${packageManagerOf(name).dlx} ${shadcn} registry add "@eskais=${registryUrl}"`
 
 const shadcnAddWithRegistry = (name: PackageManagerName, items: string) =>
   `${shadcnRegistryAdd(name)}\n${shadcnAdd(name, items)}`

@@ -4,6 +4,7 @@ import {
   type PageRequest,
   type PageSource,
   type SourceContext,
+  TotalKind,
 } from "@/lib/page-source"
 import { assumeType, isRecord } from "@/lib/narrow"
 
@@ -28,7 +29,7 @@ type RelaySourceOptions<T, F, Raw> = {
   connection?: (raw: Raw) => RelayConnection<T>
   maxPageSize?: number
   /** `"exact"` when the connection has `totalCount`. Default `"none"`. */
-  total?: "exact" | "none"
+  total?: typeof TotalKind.exact | typeof TotalKind.none
   fetchTotal?: (filter: F, context: SourceContext) => Promise<number>
 }
 

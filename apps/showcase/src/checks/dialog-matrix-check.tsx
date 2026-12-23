@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useState, type ComponentProps, type ReactNode } from "react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,7 @@ import {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  type DialogSize,
 } from "@/components/ui/dialog"
 import {
   Drawer,
@@ -56,7 +57,9 @@ function Filler() {
   )
 }
 
-function PlainDialog({ size, label }: { size?: "full"; label: string }) {
+const FULL_SIZE = "full" satisfies DialogSize
+
+function PlainDialog({ size, label }: { size?: typeof FULL_SIZE; label: string }) {
   return (
     <Dialog>
       <DialogTrigger>{label}</DialogTrigger>
@@ -225,13 +228,17 @@ function Viewer() {
   )
 }
 
-function SideDrawer({ side, label }: { side: "bottom" | "right"; label: string }) {
+type DrawerSide = NonNullable<ComponentProps<typeof Drawer>["side"]>
+const BOTTOM = "bottom" satisfies DrawerSide
+const RIGHT = "right" satisfies DrawerSide
+
+function SideDrawer({ side, label }: { side: typeof BOTTOM | typeof RIGHT; label: string }) {
   return (
     <Drawer side={side}>
       <DrawerTrigger>{label}</DrawerTrigger>
       <DrawerBackdrop />
       <DrawerContent>
-        {side === "bottom" && <DrawerHandle />}
+        {side === BOTTOM && <DrawerHandle />}
         <DrawerHeader>
           <DrawerTitle>Index the docs</DrawerTitle>
           <DrawerDescription>Attempt 2 of 3.</DrawerDescription>

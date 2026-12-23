@@ -1,7 +1,7 @@
-import { ErrorReason } from "@eskais/app-sdk"
+import { DecisionKind, ErrorReason, ResourceAction } from "@eskais/app-sdk"
 
 import { getSession } from "../../../../admin/session"
-import { Op } from "../../../../admin/permissions"
+import { orders } from "../../../../admin/resources"
 import { problem, reminderCooldownMs, reminderDeliveryMs, work } from "../../../../admin/work-backend"
 
 type Context = { params: Promise<{ id: string }> }
@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic"
 
 export async function POST(_request: Request, { params }: Context) {
   const session = await getSession()
-  const allowed = session?.can(Op.write, { resource: "orders" })
-  if (allowed !== true) return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
+  if (session?.check([ResourceAction.update, orders]).kind !== DecisionKind.allowed)
+    return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
   const id = Number((await params).id)
   const now = Date.now()
   const sentAt = work.reminders.get(id)

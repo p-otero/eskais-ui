@@ -1,4 +1,5 @@
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import type { RestFeedWire } from "../services/rest-wire.ts"
 import { assumeType } from "../core/assume.ts"
 import { Operation, ResourceAction } from "../core/constants.ts"
@@ -11,11 +12,13 @@ import {
   type RunOptions,
 } from "../core/contracts.ts"
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
-import { refusedError, toAllowed, unavailableError, type Allowed, type Refusal } from "../core/refusal.ts"
+import { type Decision, type Denial, isAllowed, refusedError, toDecision, unavailableError } from "../core/decision.ts"
 import type { DateInput } from "../i18n/fmt.ts"
 import { refusalIn, type TextRefusal } from "../i18n/locale.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import type { Session } from "../session/session.ts"
+
+const english = { refusals: refusalsEn }
 
 /** A public `reply` the record's requester sees, or an internal `note` only the team sees. */
 export const ThreadMessageKind = { reply: "reply", note: "note" } as const
@@ -60,7 +63,10 @@ export type ThreadSource<P = unknown, Id = unknown> = {
 }
 
 /** Who may post a kind of message on a record: the record, then the session. */
-export type ThreadRule<P> = (row: P | undefined, session: Session | undefined) => boolean | Refusal | TextRefusal
+export type ThreadRule<P> = (
+  row: P | undefined,
+  session: Session | undefined,
+) => boolean | Denial | TextRefusal | Decision
 
 export type ThreadOptions<P, Id> = {
   /** Names the thread: its cache key under the record's, and its catalog texts' `threads.<id>`. */
@@ -82,13 +88,13 @@ export type Thread<P, Id, F> = {
   readonly resource: Resource<P, Id, F>
   readonly kinds: readonly ThreadMessageKind[]
   /** May the session read the conversation: the record's `check(ResourceAction.get, row)`. */
-  checkRead(row: P | undefined, context?: CheckContext): Allowed
+  checkRead(row: P | undefined, context?: CheckContext): Decision
   /** May the session post `kind` on the record: the kind's rule, else the record's `check(ResourceAction.update)`. */
-  check(kind: ThreadMessageKind, row: P | undefined, context?: CheckContext): Allowed
-  /** One page of messages, newest first, after `checkRead`; a refusal rejects with `AppActionRefusedError`. */
+  check(kind: ThreadMessageKind, row: P | undefined, context?: CheckContext): Decision
+  /** One page of messages, newest first, after `checkRead`; a refusal rejects with an `ActionRefusedError`. */
   read(id: Id, query: ThreadQuery, options?: ThreadRunOptions<P>): Promise<Page<ThreadMessage>>
   /**
-   * Posts after `check(input.kind)`. A refusal, or a body with no text, rejects with `AppActionRefusedError` and
+   * Posts after `check(input.kind)`. A refusal, or a body with no text, rejects with an `ActionRefusedError` and
    * sends nothing.
    */
   post(id: Id, input: ThreadPost, options?: ThreadRunOptions<P>): Promise<ThreadPosted<P>>
@@ -103,12 +109,12 @@ const allKinds = valuesOf(ThreadMessageKind)
 export function defineThread<P, Id, F>(resource: Resource<P, Id, F>, options: ThreadOptions<P, Id>): Thread<P, Id, F> {
   const kinds = options.kinds ?? allKinds
   const checkRead = (row: P | undefined, context: CheckContext = {}) => resource.check(ResourceAction.get, row, context)
-  const check = (kind: ThreadMessageKind, row: P | undefined, context: CheckContext = {}): Allowed => {
+  const check = (kind: ThreadMessageKind, row: P | undefined, context: CheckContext = {}): Decision => {
     const fallback = context.notAllowed ?? ""
-    if (!kinds.includes(kind)) return toAllowed(false, fallback)
+    if (!kinds.includes(kind)) return toDecision(false, fallback)
     const rule = options.can?.[kind]
     if (!rule) return resource.check(ResourceAction.update, row, context)
-    return toAllowed(refusalIn(rule(row, context.session)), fallback)
+    return toDecision(refusalIn(rule(row, context.session)), fallback)
   }
   const contextOf = (run: ThreadRunOptions<P>): CheckContext => ({
     session: run.session,
@@ -123,14 +129,14 @@ export function defineThread<P, Id, F>(resource: Resource<P, Id, F>, options: Th
     check,
     async read(id, query, run = {}) {
       const allowed = checkRead(run.row, contextOf(run))
-      if (allowed !== true) throw refusedError(ResourceAction.get, allowed.reason)
+      if (!isAllowed(allowed)) throw refusedError(ResourceAction.get, allowed.reason)
       return callWith(run, Operation.query, (context) => options.source.list(id, query, context))
     },
     async post(id, input, run = {}) {
       const allowed = check(input.kind, run.row, contextOf(run))
-      if (allowed !== true) throw refusedError(input.kind, allowed.reason)
+      if (!isAllowed(allowed)) throw refusedError(input.kind, allowed.reason)
       const body = input.body.trim()
-      if (body === "") throw unavailableError(input.kind, packageText("refusals.emptyText"))
+      if (body === "") throw unavailableError(input.kind, ownText(english, "refusals.emptyText"))
       return callWith(run, Operation.mutation, (context) =>
         options.source.post(id, { kind: input.kind, body }, context),
       )

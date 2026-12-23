@@ -3,6 +3,20 @@ import { join } from "node:path"
 
 import * as appSdk from "@eskais/app-sdk"
 import * as appSdkReact from "@eskais/app-sdk/react"
+import * as appSdkFiles from "@eskais/app-sdk/files"
+import * as appSdkFilesReact from "@eskais/app-sdk/files/react"
+import * as appSdkLive from "@eskais/app-sdk/live"
+import * as appSdkLiveReact from "@eskais/app-sdk/live/react"
+import * as appSdkHistory from "@eskais/app-sdk/history"
+import * as appSdkHistoryReact from "@eskais/app-sdk/history/react"
+import * as appSdkFeatures from "@eskais/app-sdk/features"
+import * as appSdkFeaturesReact from "@eskais/app-sdk/features/react"
+import * as appSdkSettings from "@eskais/app-sdk/settings"
+import * as appSdkSettingsReact from "@eskais/app-sdk/settings/react"
+import * as appSdkAuth from "@eskais/app-sdk/auth"
+import * as appSdkAuthReact from "@eskais/app-sdk/auth/react"
+import * as appSdkBlocks from "@eskais/app-sdk/blocks"
+import * as appSdkBlocksReact from "@eskais/app-sdk/blocks/react"
 import * as reactQuery from "@tanstack/react-query"
 import * as tanstackRouter from "@tanstack/react-router"
 import * as agent from "@ui-sdk/react/agent"
@@ -16,6 +30,8 @@ import * as reactHookForm from "react-hook-form"
 import { expect, test } from "vitest"
 
 import registry from "../registry.json"
+
+const SIDEBAR = "sidebar"
 
 const root = join(import.meta.dirname, "..")
 const sources = registry.items.flatMap((item) =>
@@ -46,6 +62,20 @@ const external = new Set([
     tanstackRouter,
     appSdk,
     appSdkReact,
+    appSdkFiles,
+    appSdkFilesReact,
+    appSdkLive,
+    appSdkLiveReact,
+    appSdkHistory,
+    appSdkHistoryReact,
+    appSdkFeatures,
+    appSdkFeaturesReact,
+    appSdkSettings,
+    appSdkSettingsReact,
+    appSdkAuth,
+    appSdkAuthReact,
+    appSdkBlocks,
+    appSdkBlocksReact,
     agent,
     alertDialog,
     asyncOptions,
@@ -96,7 +126,7 @@ test("item docs and the skill name only exports that exist", () => {
 })
 
 test("SidebarTrigger's docs describe what it does on narrow screens", () => {
-  const sidebar = registry.items.find((item) => item.name === "sidebar")
+  const sidebar = registry.items.find((item) => item.name === SIDEBAR)
   const text = sidebar && "docs" in sidebar ? String(sidebar.docs) : ""
   expect(text).not.toMatch(/renders nothing/)
   expect(text).toMatch(/On narrow screens it opens the Sidebar's drawer/)

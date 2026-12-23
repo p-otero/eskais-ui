@@ -9,6 +9,7 @@ import type { CallContext } from "../../core/contracts.ts"
 import type { AppError } from "../../errors/define-errors.ts"
 import { useDataLayer } from "../data-layer.tsx"
 import { useErrorText } from "./use-action.ts"
+import { workLabelsOf } from "../../i18n/work-messages.ts"
 
 export type UsePollUntilOptions = Omit<PollOptions, "signal"> & {
   /** Default true. */
@@ -45,7 +46,8 @@ export function usePollUntil<T>(
   isDone: (data: T) => boolean,
   options: UsePollUntilOptions = {},
 ): PollState<T> {
-  const { errors, session, labels } = useDataLayer()
+  const { errors, session, locale } = useDataLayer()
+  const labels = workLabelsOf(locale)
   const errorText = useErrorText()
   const [state, setState] = useState<Snapshot<T>>(idle)
   const [generation, setGeneration] = useState(0)
@@ -98,10 +100,6 @@ export function usePollUntil<T>(
   const restart = useCallback(() => setGeneration((value) => value + 1), [])
   const { error } = state
   const text =
-    error === undefined
-      ? undefined
-      : error.code === WorkErrorCode.pollTimedOut
-        ? labels.work.pollTimedOut
-        : errorText(error)
+    error === undefined ? undefined : error.code === WorkErrorCode.pollTimedOut ? labels.pollTimedOut : errorText(error)
   return { ...state, errorText: text, cancel, restart }
 }

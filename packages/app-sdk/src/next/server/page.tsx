@@ -1,15 +1,16 @@
-import { dehydrate, QueryClient } from "@tanstack/react-query"
+import { dehydrate, QueryClient } from "@tanstack/query-core"
+import { isAllowed } from "../../core/decision.ts"
 import { notFound, redirect } from "next/navigation"
 import { cache, type ReactNode } from "react"
 
 import { signInHref } from "../../backend/next-path.ts"
-import { ResourceScreen } from "../../core/constants.ts"
+import { ScreenKind } from "../../core/constants.ts"
 import { isFunction, isString } from "../../core/guards.ts"
 import type { DataLabels } from "../../core/data-labels.ts"
 import { localeOr } from "../../i18n/app-locale.ts"
 import { dataLabelsOf } from "../../i18n/labels.ts"
 import type { Locale } from "../../i18n/locale.ts"
-import { isApp, type AnyApp } from "../../app/define-app.ts"
+import type { AnyApp } from "../../app/define-app.ts"
 import type { Nav } from "../../navigation/nav.ts"
 import { screenUse } from "../../navigation/nav-places.ts"
 import type { NavPlace } from "../../navigation/nav-places.ts"
@@ -18,7 +19,8 @@ import type { Session } from "../../session/session.ts"
 import type { ViewOptions } from "../../view/view.ts"
 import { isSegments, pathOfParams, resourceScreen, type NextScreen, type RouteParams } from "../screen.ts"
 import { ScreenHydration } from "../screen-hydration.tsx"
-import { prefetchScreen, type AnyService } from "./prefetch.ts"
+import type { AnyService } from "../../core/contracts.ts"
+import { prefetchScreen } from "./prefetch.ts"
 import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
 import { tenantOf } from "../../session/scope.ts"
@@ -92,9 +94,9 @@ function defaultTitle(screen: NextScreen, row: unknown, labels: DataLabels, loca
   const resource = screen.resource.in(locale)
   const one = resource.label(1)
   const named = row === undefined ? one : resource.title(row)
-  if (screen.screen === ResourceScreen.list) return resource.label(2)
-  if (screen.screen === ResourceScreen.create) return resource.createLabel ?? labels.create(one)
-  if (screen.screen === ResourceScreen.edit) return `${labels.edit} ${named}`
+  if (screen.screen === ScreenKind.list) return resource.label(2)
+  if (screen.screen === ScreenKind.create) return resource.createLabel ?? labels.create(one)
+  if (screen.screen === ScreenKind.edit) return `${labels.edit} ${named}`
   return named
 }
 
@@ -156,7 +158,7 @@ function screenPage<Place extends NavPlace>(
     const client = clientOf()
     if (screen.resource === undefined) return { screen, client, row: undefined }
     // Security: a screen the session may not open renders without its data; the browser's route guard says why.
-    if (screen.resource.check(screenUse(screen.screen), undefined, { session }) !== true)
+    if (!isAllowed(screen.resource.check(screenUse(screen.screen), undefined, { session })))
       return { screen, client, row: undefined }
     const result = await prefetchScreen(client, screen, {
       session,
@@ -188,12 +190,12 @@ function screenPage<Place extends NavPlace>(
 }
 
 /**
- * For an optional catch-all: the resources' screens and the manifest's own pages. An unknown path or record is
- * `notFound()`; the bare root redirects to the first page. Given the app (`defineApp`), it reads the app's nav, and its
- * tenant and services unless `options` name their own.
+ * For an optional catch-all: the nav's resources' screens and its own pages. An unknown path or record is
+ * `notFound()`; the bare root redirects to the first page. With `app` (`defineApp`), its tenant and services unless
+ * `options` name their own.
  */
-export function navPage<Route>(source: Nav<Route> | AnyApp, options: NextPageOptions<NavPlace>): NextPage {
-  return isApp(source) ? navScreenPage(source.nav, { app: source, ...options }) : navScreenPage(source, options)
+export function navPage<Route>(nav: Nav<Route>, options: NextPageOptions<NavPlace>): NextPage {
+  return navScreenPage(nav, options)
 }
 
 function navScreenPage<Route>(nav: Nav<Route>, options: NextPageOptions<NavPlace>): NextPage {
@@ -211,17 +213,17 @@ function navScreenPage<Route>(nav: Nav<Route>, options: NextPageOptions<NavPlace
   )
 }
 
-function fixedScreenPath(resource: AnyResource, screen: ResourceScreen, params: RouteParams): string | undefined {
-  if (screen === ResourceScreen.list) return resource.paths.list()
-  if (screen === ResourceScreen.create) return resource.paths.create()
+function fixedScreenPath(resource: AnyResource, screen: ScreenKind, params: RouteParams): string | undefined {
+  if (screen === ScreenKind.list) return resource.paths.list()
+  if (screen === ScreenKind.create) return resource.paths.create()
   const id = isSegments(params.id) ? params.id[0] : params.id
   if (!isString(id)) return undefined
   const parsed: unknown = resource.parseId(id)
-  return screen === ResourceScreen.edit ? resource.paths.edit(parsed) : resource.paths.detail(parsed)
+  return screen === ScreenKind.edit ? resource.paths.edit(parsed) : resource.paths.detail(parsed)
 }
 
 /** Without `screen` it reads the screen from a catch-all's segments; with it, the record's id from the `id` param. */
-export function resourcePage(resource: AnyResource, options: NextPageOptions & { screen?: ResourceScreen }): NextPage {
+export function resourcePage(resource: AnyResource, options: NextPageOptions & { screen?: ScreenKind }): NextPage {
   const fixed = options.screen
   const list = resource.paths.list()
   const pathOf = (params: RouteParams) =>

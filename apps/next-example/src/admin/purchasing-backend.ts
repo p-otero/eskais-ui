@@ -3,19 +3,15 @@ import {
   ServiceErrorKind,
   ServiceFailure,
   serviceError,
+  type CreateInput,
   type ResourceService,
   type ServiceFieldError,
 } from "@eskais/app-sdk"
 
-import {
-  PurchaseOrderStatus,
-  purchaseOrder,
-  seedPurchaseOrders,
-  type Product,
-  type PurchaseOrder,
-  type PurchaseOrderInput,
-} from "./schemas"
+import { purchaseOrderStatus, purchaseOrder, seedPurchaseOrders, type Product, type PurchaseOrder } from "./schemas"
+import type { purchaseOrders } from "./purchase-orders"
 
+type PurchaseOrderInput = CreateInput<typeof purchaseOrders>
 type Filter = Record<string, unknown>
 
 export type PurchaseOrderService = ResourceService<
@@ -51,21 +47,29 @@ const totalOf = (lines: PurchaseOrderInput["lines"]) =>
 export function purchaseOrderService(products: () => readonly Product[]): PurchaseOrderService {
   const memory = memoryService(purchaseOrder, { rows: seedPurchaseOrders })
   const known = (id: number) => products().some((row) => row.id === id)
+  const linesOf = (input: PurchaseOrderInput) =>
+    input.lines.map(({ productId, ...line }) => ({
+      ...line,
+      product: { id: productId, name: products().find((row) => row.id === productId)?.name ?? "" },
+    }))
   return {
     ...memory,
     create(input, context) {
       checkLines(input, known)
       const number = `PC-${String(2001 + memory.rows().length)}`
       const createdAt = new Date().toISOString()
-      const status = PurchaseOrderStatus.draft
-      return memory.create({ ...input, number, status, total: totalOf(input.lines), createdAt }, context)
+      const status = purchaseOrderStatus.values.draft
+      return memory.create(
+        { ...input, lines: linesOf(input), number, status, total: totalOf(input.lines), createdAt },
+        context,
+      )
     },
     async update(id, patch, context) {
       const current = await memory.get(id, context)
-      if (current.status !== PurchaseOrderStatus.draft)
+      if (current.status !== purchaseOrderStatus.values.draft)
         throw new ServiceFailure(serviceError(ServiceErrorKind.conflict, "Only draft orders can be edited."))
       checkLines(patch, known)
-      return memory.update(id, { ...patch, total: totalOf(patch.lines) }, context)
+      return memory.update(id, { ...patch, lines: linesOf(patch), total: totalOf(patch.lines) }, context)
     },
   }
 }

@@ -6,7 +6,7 @@ import {
   type InfiniteQueryObserverOptions,
   type QueryClient,
   type QueryKey,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import { Operation, PagePositionKind } from "../core/constants.ts"
 import type { Page, PagePosition, Query, SortSpec } from "../core/contracts.ts"

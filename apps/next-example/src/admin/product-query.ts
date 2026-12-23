@@ -1,4 +1,4 @@
-import { defineQueryCodec, QueryPreset, SortSyntax } from "@eskais/app-sdk"
+import { defineQueryCodec, QueryPreset, SortSyntax } from "@eskais/app-sdk/auth"
 
 import type { Product } from "./schemas"
 

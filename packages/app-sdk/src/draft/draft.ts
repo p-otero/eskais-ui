@@ -1,12 +1,16 @@
 import { assumeType } from "../core/assume.ts"
 import { DraftPersist, ValueType } from "../core/constants.ts"
 import { isFunction, isNumber, isRecord } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { noDraftEn } from "../i18n/catalog-en-parts.ts"
 import { localPreferences, memoryPreferences, type PreferencesStore } from "../preferences/stores.ts"
-import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision, unavailableError } from "../core/decision.ts"
 import type { AttachContext, ListenerTarget } from "../core/contracts.ts"
-import { classifyError, type AppError } from "../errors/define-errors.ts"
+import { type AppError } from "../errors/define-errors.ts"
+import { classifyError } from "../errors/plain-error.ts"
 import { onSessionEnd } from "../session/session-end.ts"
+
+const english = { noDraft: noDraftEn }
 
 export const DraftStatus = { idle: "idle", dirty: "dirty", saving: "saving", saved: "saved", error: "error" } as const
 export type DraftStatus = (typeof DraftStatus)[keyof typeof DraftStatus]
@@ -23,6 +27,13 @@ export const FlushOn = {
 } as const
 export type FlushOn = (typeof FlushOn)[keyof typeof FlushOn]
 
+/**
+ * What happens to a draft a previous visit stored. `offer` keeps it in `stored` until `restore()`, so the screen can ask;
+ * `auto` puts it back as it loads, in `useDraftState`'s values and `useDraft`'s `restored`.
+ */
+export const DraftRestore = { offer: "offer", auto: "auto" } as const
+export type DraftRestore = (typeof DraftRestore)[keyof typeof DraftRestore]
+
 export type DraftOptions = {
   key: string | (() => string)
   /** Default `DraftPersist.memory`, for this page's life. */
@@ -37,6 +48,8 @@ export type DraftOptions = {
    */
   guard?: boolean
   flushOn?: readonly FlushOn[]
+  /** Default `DraftRestore.offer`. */
+  restore?: DraftRestore
 }
 
 export type StoredDraft<V> = { values: V; savedAt: Date }
@@ -66,7 +79,7 @@ export type Draft<V> = {
   flush(): Promise<void>
   load(): Promise<StoredDraft<V> | undefined>
   /** Refuses when there's no draft loaded to restore. */
-  checkRestore(): Allowed
+  checkRestore(): Decision
   /** The loaded draft, which it forgets; throws the tagged refusal of `checkRestore` when there's none. */
   restore(): StoredDraft<V>
   discard(): void
@@ -252,9 +265,9 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
       write({ stored: { savedAt: stored.savedAt } })
       return stored
     },
-    checkRestore: () => (stored ? true : refuse(packageText("noDraft"))),
+    checkRestore: () => (stored ? allowedDecision() : deniedDecision(ownText(english, "noDraft"))),
     restore() {
-      if (!stored) throw unavailableError("restore", packageText("noDraft"))
+      if (!stored) throw unavailableError("restore", ownText(english, "noDraft"))
       const found = stored
       stored = undefined
       write({ stored: undefined })
@@ -277,6 +290,6 @@ export function defineDraft<V>(options: DraftOptions): Draft<V> {
   }
 }
 
-export function isStoredDraft<V>(value: Allowed | StoredDraft<V>): value is StoredDraft<V> {
+export function isStoredDraft<V>(value: Decision | StoredDraft<V>): value is StoredDraft<V> {
   return isRecord(value) && "values" in value && value.savedAt instanceof Date
 }

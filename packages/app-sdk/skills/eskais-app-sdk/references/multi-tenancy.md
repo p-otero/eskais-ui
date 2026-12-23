@@ -8,7 +8,7 @@ Most apps have none: leave it out unless the same person works in several of the
 
 ```ts
 // admin/tenants.ts
-import { defineTenant, TenantLocation, TenantTransport, type TenantRecord } from "@eskais/app-sdk"
+import { defineTenant, TenantLocation, TenantTransport, type TenantRecord } from "@eskais/app-sdk/settings"
 
 type Workspace = TenantRecord & { suspended?: boolean }
 
@@ -62,37 +62,36 @@ With a path location the pages live under `/t/acme/…` (`/t/:tenant`) and every
 ### From your auth
 
 - **Better Auth's organization plugin**: spread `betterAuthTenants(authClient.organization)` into `defineTenant` with `location: { kind: TenantLocation.session }`. `betterAuthSession` sets the session's `tenant` to the active organization.
-- **A JWT or your own claims**: spread `claimTenants((claims: Claims) => claims.tenants)`; it fills `list` and `member`, so a server checks membership without a request. Give `definePermissions` the roles each tenant grants with `roles: (claims, tenant) => claims.roles[tenant ?? ""] ?? []`, and build the session with `permissions.session({ user, claims, tenant })`. Every rule's context carries `tenant`.
+- **A JWT or your own claims**: spread `claimTenants((claims: Claims) => claims.tenants)`; it fills `list` and `member`, so a server checks membership without a request. What a person may do in each tenant is the backend's: `GET /me` answers the `permissions` of the active tenant (it reads the tenant from the request like any other call), and `can: ({ has }) => …` asks them.
 - **Your own `Session`**: set `tenant`.
 
-With a path or a subdomain the URL names the tenant, so give the `DataLayer` a session in it: `withTenant(session, tenants.fromUrl(location.href))`. On Next, the pages do it for you (below).
+With a path or a subdomain the URL names the tenant, so give the `DataLayer` it as `tenant={tenants.fromUrl(location.href)}`: it acts as `app.as(user, { tenant })`. On Next, the pages do it for you (below).
 
 ## Services
 
 ```ts
 // admin/tenant-orders.ts
-import { defineResource, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { data, defineResource, restService } from "@eskais/app-sdk"
+import { z } from "zod/mini"
+
+import { text } from "@/components/ui/fields"
 
 import { tenants } from "./tenants"
 
-const order = z.object({
-  id: z.string(),
-  tenantId: z.string(),
-  title: z.string().meta({ title: "Title" }),
-})
-type Order = z.infer<typeof order>
-
-export const tenantOrders = defineResource<Order>()({
-  key: "tenant-orders",
-  label: { one: "Order", other: "Orders" },
-  schema: order,
-  service: restService<Order, string>("/api/orders", { tenant: tenants }),
+export const tenantOrders = defineResource("tenant-orders", {
+  one: "Order",
+  other: "Orders",
+  service: restService("/api/orders", { tenant: tenants }),
   title: (row) => row.title,
+  fields: {
+    id: text(),
+    tenantId: data(z.string()),
+    title: text({ label: "Title", required: true }),
+  },
 })
 ```
 
-`restService` and `springService` take the model as `tenant` and send the active tenant on every call; without one they fail as forbidden before anything leaves. For a path transport, write the placeholder: `restService("/api/t/{tenant}/orders", { tenant: tenants })`. A header you set yourself wins. Your own `fetch` code reads the tenant with `tenantOf(session)`.
+`restService` and `springService` take the model as `tenant` and send the active tenant on every call; without one they fail as forbidden before anything leaves. For a path transport, write the placeholder: `restService("/api/t/{tenant}/orders", { tenant: tenants })`. A header you set yourself wins. Your own `fetch` code reads the tenant from `session.tenant`.
 
 ## Switching and creating
 
@@ -104,7 +103,8 @@ The UI is `NavTenantSwitcher`:
 // admin/tenant-switcher.tsx
 "use client"
 
-import { useDialogs, useTenant } from "@eskais/app-sdk/react"
+import { useDialogs } from "@eskais/app-sdk/react"
+import { useTenant } from "@eskais/app-sdk/settings/react"
 
 import { NavTenantSwitcher, TenantSwitcherPlacement } from "@/components/ui/nav-tenant-switcher"
 
@@ -136,7 +136,7 @@ Put `TopbarTenants` in `NavShell`'s `actions`, or `SidebarTenants` in a Sidebar'
 // admin/tenant-invitations.tsx
 "use client"
 
-import { useTenantInvitations } from "@eskais/app-sdk/react"
+import { useTenantInvitations } from "@eskais/app-sdk/settings/react"
 
 import { InvitationPanel, type InvitationPanelText } from "@/components/ui/invitation-panel"
 
@@ -219,7 +219,7 @@ export function useAdminRouter() {
 
 Pass it to the `DataLayer` in `admin/providers.tsx` in place of `useNextRouter()`. It reads the tenant from the pathname (`/t/acme/orders`): nav links, breadcrumbs, `view.url` and every navigation keep `/t/acme`, the nav finds the screen from the path inside it (`/orders`), and a switch changes only the segment, landing on the tenant's `home` or the same page as `landing` says. With the app under a folder (`app/admin/t/[tenant]/[[...path]]`), give both the router and `navPage` `base: "/admin"`: the URLs are `/admin/t/acme/…`. Without `tenant`, the router's paths would carry the segment and the nav's links would leave the tenant.
 
-`session` may also take the tenant, `session: ({ tenant }) => …`, to build a session whose roles are the tenant's (`permissions.session({ user, claims, tenant })`).
+`resourceHandler`'s `session` may also take the tenant, `session: ({ tenant }) => …`, for a session whose permissions are the tenant's: build it with `app.as(user, { tenant })` from the user your backend answers for that tenant.
 
 - `navPage`, `resourcePage` and `resourceHandler` read the tenant from the `tenant` param (`tenantParam` renames it), the subdomain or the session, and check membership first: another tenant's page is `notFound()`, its route a 404, and a route without a tenant a 403. Redirects (`home`, `signIn`) stay in the tenant, and the prefetched rows are only the tenant's.
 - In your own server code, `requestTenant(tenants, { params, request })` reads the request's tenant and `tenantSession(tenants, session, id)` returns the session in it, or `null` when the person doesn't belong to it.

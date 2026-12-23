@@ -1,4 +1,3 @@
-import { assumeType } from "../core/assume.ts"
 import type { SortSpec } from "../core/contracts.ts"
 import { SortDirection } from "../core/constants.ts"
 import { isBoolean, isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
@@ -19,9 +18,9 @@ export function same(a: unknown, b: unknown) {
 }
 
 export function compact<F>(filter: Partial<F>): Partial<F> {
-  const entries = Object.entries(filter).filter(([, value]) => isActive(value))
-  // Workaround: dropping unset keys from a `Partial<F>` leaves a `Partial<F>`, which `Object.fromEntries` can't type.
-  return assumeType<Partial<F>>(Object.fromEntries(entries))
+  const kept: Partial<F> = {}
+  for (const [key, value] of Object.entries(filter)) if (isActive(value)) Object.assign(kept, { [key]: value })
+  return kept
 }
 
 const sortDirections = valuesOf(SortDirection)

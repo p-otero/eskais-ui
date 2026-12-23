@@ -19,6 +19,5 @@ export function resolveDetail<T>(declared: DetailOptions<T>, texts: ResourceText
     }),
     ...(declared.aside ? { aside: declared.aside } : {}),
     editable: declared.editable === true,
-    ...(declared.primary === undefined ? {} : { primary: declared.primary }),
   }
 }

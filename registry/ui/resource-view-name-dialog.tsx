@@ -1,6 +1,7 @@
 "use client"
 
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { dataLabelsOf, viewLabelsOf } from "@eskais/app-sdk"
+import { useLabels } from "@eskais/app-sdk/react"
 import type { StandardSchemaV1 } from "@standard-schema/spec"
 import type { ReactNode } from "react"
 
@@ -36,11 +37,12 @@ function nameSchema(message: string): StandardSchemaV1<ViewNameValues> {
 
 /** Names a saved view: a new one, or one it renames. */
 function ViewNameDialog({ title, name = "", trigger, open, onOpenChange, returnFocus, onSave }: ViewNameDialogProps) {
-  const { labels } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const viewLabels = useLabels(viewLabelsOf)
   return (
     <FormDialog
       messages={labels.issues}
-      schema={nameSchema(labels.viewName)}
+      schema={nameSchema(viewLabels.viewName)}
       defaultValues={{ name }}
       title={title}
       trigger={trigger}
@@ -53,7 +55,7 @@ function ViewNameDialog({ title, name = "", trigger, open, onOpenChange, returnF
         await onSave(values.name)
       }}
     >
-      <FormField name="name" label={labels.viewName}>
+      <FormField name="name" label={viewLabels.viewName}>
         <Input autoComplete="off" />
       </FormField>
     </FormDialog>

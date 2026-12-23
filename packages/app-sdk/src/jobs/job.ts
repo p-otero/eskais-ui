@@ -2,18 +2,23 @@ import { pollUntil, type PollOptions } from "../async/poll.ts"
 import { sessionPreferences } from "../preferences/stores.ts"
 import { abortedFailure, isAbortFailure } from "../async/wait.ts"
 import { ErrorReason, JobState, Operation } from "../core/constants.ts"
-import { RefusalSubject, refuse, refuseUnknown, unavailableError, type Allowed } from "../core/refusal.ts"
+import { RefusalSubject, refuseUnknown } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision, unavailableError } from "../core/decision.ts"
 import type { CallContext } from "../core/contracts.ts"
 import { isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
 import { appError } from "../errors/adapters.ts"
-import { classifyError, type AppError, type Errors } from "../errors/define-errors.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { type AppError, type Errors } from "../errors/define-errors.ts"
+import { classifyError } from "../errors/plain-error.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn, workEn } from "../i18n/catalog-en-parts.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import { tenantOf } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import { pinTenant } from "../tenant/tenant.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
+
+const english = { refusals: refusalsEn, work: workEn }
 
 export type JobProgress = { done: number; total?: number | undefined }
 
@@ -99,7 +104,7 @@ export type Job<I = void, R = unknown> = {
   /** Follows the runs a reload left in `store` for the session's tenant. Later calls for that tenant do nothing. */
   resume(options?: JobRunOptions): void
   /** Refuses a run that isn't followed, has ended, or a job without `cancel`; `notAllowed` words it. */
-  checkCancel(key: string, context?: { notAllowed?: string | undefined }): Allowed
+  checkCancel(key: string, context?: { notAllowed?: string | undefined }): Decision
   /** Rejects when `checkCancel` refuses. */
   cancel(key: string, options?: JobRunOptions): Promise<void>
   dismiss(key: string): void
@@ -349,16 +354,18 @@ export function defineJob<I = void, R = unknown>(options: JobOptions<I, R>): Job
       })
     },
     checkCancel(key, context = {}) {
-      return cancellable(key) ? true : refuse(context.notAllowed ?? packageText("work.cantCancel"))
+      return cancellable(key)
+        ? allowedDecision()
+        : deniedDecision(context.notAllowed ?? ownText(english, "work.cantCancel"))
     },
     async cancel(key, run = {}) {
       const target = find(key)
       const cancel = options.cancel
       if (!target) throw unavailableError("cancel", refuseUnknown(RefusalSubject.jobRun, key).reason)
-      if (!cancel) throw unavailableError("cancel", packageText("refusals.jobFixed"))
-      if (isFinished(target)) throw unavailableError("cancel", packageText("refusals.jobEnded"))
+      if (!cancel) throw unavailableError("cancel", ownText(english, "refusals.jobFixed"))
+      if (isFinished(target)) throw unavailableError("cancel", ownText(english, "refusals.jobEnded"))
       if (target.tenant !== tenantOf(run.session))
-        throw unavailableError("cancel", packageText("refusals.jobElsewhere"))
+        throw unavailableError("cancel", ownText(english, "refusals.jobElsewhere"))
       const controller = new AbortController()
       await call(run, controller.signal, (context) => cancel(target.id, context))
       followed.get(key)?.abort()

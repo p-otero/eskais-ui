@@ -7,28 +7,35 @@ import {
   TargetKind,
 } from "../../core/constants.ts"
 import { PageStyle, type QueryCodec } from "../../codec/query-codec.ts"
+import { isAllowed } from "../../core/decision.ts"
 import { isPagePosition, type CallContext, type Page, type Query, type SortSpec } from "../../core/contracts.ts"
 import { ServiceFailure, isServiceError, serviceError, toServiceError, type ServiceError } from "../../core/errors.ts"
 import { isOneOf, isRecord, valuesOf } from "../../core/guards.ts"
 import { ErrorFormat } from "../../errors/formats.ts"
-import { definedLocales, localeOfCode, packageText } from "../../i18n/app-locale.ts"
+import { definedLocales, localeOfCode } from "../../i18n/app-locale.ts"
+import { handlerEn } from "../../i18n/catalog-en-refusals.ts"
+import { tenantEn } from "../../i18n/catalog-en-tenant.ts"
+import { ownText } from "../../i18n/current-locale.ts"
 import type { AppLocales } from "../../i18n/define-locales.ts"
 import type { MessageValues } from "../../i18n/format.ts"
 import type { Locale } from "../../i18n/locale.ts"
+import { wholeLocale } from "../../i18n/locale-scopes.ts"
 import { listPage } from "../../resource/resource-summary.ts"
-import { searchKey, type AnyResource } from "../../resource/resource.ts"
+import type { AnyResource } from "../../resource/resource.ts"
+import { searchKey } from "../../resource/query-keys.ts"
 import { valueAt } from "../../services/memory-query.ts"
 import type { Session } from "../../session/session.ts"
 import type { RouteParams } from "../screen.ts"
 import { restErrorResponse, restStatus, springErrorResponse } from "./error-responses.ts"
 import { etagOf, filterableKeys, inRoute, matchesVersion, routeOf } from "./handler-route.ts"
 import { withLocale } from "./locale-scope.ts"
-import type { AnyService } from "./prefetch.ts"
+import type { AnyService } from "../../core/contracts.ts"
 import { isSignedIn } from "./session-guard.ts"
 import { requestTenant, tenantSession } from "./tenant.ts"
 import { tenantOf } from "../../session/scope.ts"
 import type { AnyTenant } from "../../tenant/tenant.ts"
 import type { AnyApp } from "../../app/define-app.ts"
+import { writesOf } from "../../core/service-writes.ts"
 
 export type NextRouteContext = { params: Promise<RouteParams> }
 
@@ -79,7 +86,7 @@ export type ResourceHandlerOptions = {
   /** Keys a list may filter on besides the resource's filters, columns, fields, relation keys and scope. */
   filterable?: readonly string[]
   /**
-   * The app's `defineLocales(…)`: the handler answers in the request's language (its cookie, then `Accept-Language`),
+   * The app's `locales` (`app.locales`): the handler answers in the request's language (its cookie, then `Accept-Language`),
    * refusals and errors included. Default: the app's, once it defined one.
    */
   locales?: AppLocales
@@ -90,7 +97,7 @@ export type ResourceHandlerOptions = {
 const reserved = new Set(["page", "size", "sort", searchKey, "except", "ids", "include"])
 const sortDirections = valuesOf(SortDirection)
 
-const said = (key: string, values?: MessageValues) => packageText(`handler.${key}`, values)
+const said = (key: string, values?: MessageValues) => ownText({ handler: handlerEn }, `handler.${key}`, values)
 
 function fail(kind: ServiceErrorKind, message: string): never {
   throw new ServiceFailure(serviceError(kind, message))
@@ -248,7 +255,7 @@ async function bodyOf(request: Request): Promise<unknown> {
 const ctx = (request: Request, session: Session | undefined) => ({ signal: request.signal, session })
 
 async function inTenant(tenant: AnyTenant, session: Session | undefined, id: string | undefined, request: Request) {
-  if (id === undefined) fail(ServiceErrorKind.forbidden, packageText("tenant.none"))
+  if (id === undefined) fail(ServiceErrorKind.forbidden, ownText({ tenant: tenantEn }, "tenant.none"))
   const member = await tenantSession(tenant, session, id, request.signal)
   // Security: a tenant the session doesn't belong to answers as missing, so its existence stays unknown.
   if (member === null) fail(ServiceErrorKind.notFound, said("noRecord"))
@@ -274,7 +281,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
         : problemResponse(error)
 
   async function localeOf(request: Request): Promise<Locale | undefined> {
-    const locales = options.locales ?? app?.i18n ?? definedLocales()
+    const locales = options.locales ?? app?.locales ?? definedLocales()
     if (options.locale) {
       const code = await options.locale()
       return locales?.get(code) ?? localeOfCode(code)
@@ -285,11 +292,11 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
   function demand(action: ResourceAction, row: unknown, session: Session | undefined) {
     const notAllowed = said("notAllowed")
     const allowed = resource.check(action, row, { session, notAllowed })
-    if (allowed !== true) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? notAllowed : allowed.reason)
+    if (!isAllowed(allowed)) fail(ServiceErrorKind.forbidden, allowed.reason === "" ? notAllowed : allowed.reason)
   }
 
   const readable = (row: unknown, session: Session | undefined) =>
-    resource.check(ResourceAction.get, row, { session }) === true
+    isAllowed(resource.check(ResourceAction.get, row, { session }))
 
   function handle(
     run: (
@@ -326,7 +333,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     }
     return async (request: Request, context: NextRouteContext) => {
       const locale = await localeOf(request).catch(() => undefined)
-      return locale ? withLocale(locale, () => answer(request, context)) : answer(request, context)
+      return locale ? withLocale(await wholeLocale(locale), () => answer(request, context)) : answer(request, context)
     }
   }
 
@@ -387,7 +394,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
     demandVersion(current, version)
     const patch = await bodyOf(request)
     demand(ResourceAction.update, demandSameKeys(current, patch, fixed), session)
-    const row: unknown = await service.update(resource.parseId(id), patch, {
+    const row: unknown = await writesOf(service).update(resource.parseId(id), patch, {
       ...ctx(request, session),
       ...sentVersion(current, version),
     })
@@ -437,7 +444,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       const input = await bodyOf(request)
       const body = Object.keys(fixed).length === 0 ? input : { ...(isRecord(input) ? input : {}), ...fixed }
       demand(ResourceAction.create, body, session)
-      const row: unknown = await service.create(body, ctx(request, session))
+      const row: unknown = await writesOf(service).create(body, ctx(request, session))
       return withVersion(row, { status: 201 })
     }),
     PATCH: update,
@@ -448,7 +455,7 @@ export function resourceHandler(resource: AnyResource, options: ResourceHandlerO
       demand(ResourceAction.remove, current, session)
       const version = request.headers.get("if-match")
       demandVersion(current, version)
-      await service.remove(
+      await writesOf(service).remove(
         { kind: TargetKind.ids, ids: [resource.parseId(id)] },
         { ...ctx(request, session), ...sentVersion(current, version) },
       )

@@ -7,12 +7,11 @@ export function AppSdkActionForms() {
       <H2 id="action-forms">Forms bound to actions</H2>
       <P>
         Inviting a member, replying to a ticket, receiving stock or cancelling with a reason isn&apos;t a create or an
-        update: it&apos;s a <Code>defineAction</Code> with an <Code>input</Code> schema. The{" "}
-        <Code>resource-action-form</Code> block is its form, so no screen keeps its own busy flag, error map and success
-        message.
+        update: it&apos;s a <Code>defineAction</Code> with an <Code>input</Code>. The <Code>resource-action-form</Code>{" "}
+        block is its form, so no screen keeps its own busy flag, error map and success message.
       </P>
       <Ul>
-        <li>The input schema&apos;s fields, checked before the action runs.</li>
+        <li>The input&apos;s fields, checked before the action runs.</li>
         <li>
           The server&apos;s field errors on their fields, worded by code with their values; anything else in the
           form&apos;s root error.
@@ -30,9 +29,13 @@ export function AppSdkActionForms() {
       <Pre code={actionFormCode} />
       <P>
         <Code>ResourceActionButton</Code> opens <Code>ActionFormDialog</Code> for an action with <Code>input</Code>.{" "}
-        <Code>useActionForm(action, target)</Code> from <Code>@eskais/app-sdk/react</Code> is the same without the
-        markup: <Code>submit(values)</Code> never rejects and says what happened (<Code>FormOutcome.done</Code>,{" "}
-        <Code>partial</Code> or <Code>failed</Code>).
+        <Code>{"useActionForm(action, { on })"}</Code> from <Code>@eskais/app-sdk/react</Code> is the same without the
+        markup: <Code>submit(values)</Code> never rejects and resolves <Code>run</Code>
+        &apos;s result with the form&apos;s words on top: <Code>{"{ ok: true, value, message }"}</Code>, or{" "}
+        <Code>ok: false</Code> with its <Code>reason</Code>, the <Code>ticket</Code> of an approval, and{" "}
+        <Code>fields</Code> and <Code>root</Code> as the form shows them. It needs no <Code>DataLayer</Code>: with{" "}
+        <Code>as: app.as(user)</Code> it decides and runs as that user, and <Code>useSelection(rows)</Code> keeps the
+        rows chosen in a table of your own for <Code>useBulkAction</Code>.
       </P>
 
       <H3 id="field-error-codes">Field errors with values</H3>
@@ -48,9 +51,9 @@ export function AppSdkActionForms() {
       <H3 id="form-words">The submit button and the sentence after a save</H3>
       <P>
         &quot;Create project&quot;, &quot;Save changes&quot;, &quot;Invite sent to gus@example.com&quot;: a
-        resource&apos;s <Code>submit</Code> and <Code>success</Code> in the catalog, by stage, word{" "}
-        <Code>ResourceForm</Code>&apos;s button and toast. <Code>resource.submitLabel(stage)</Code> and{" "}
-        <Code>resource.successText(stage, row)</Code> read them for your own screens.
+        resource&apos;s <Code>submit</Code> words <Code>ResourceForm</Code>&apos;s button, and its <Code>messages</Code>{" "}
+        the toast. <Code>resource.submitLabel(stage)</Code> and <Code>resource.successText(stage, row)</Code> read them
+        for your own screens.
       </P>
       <Pre code={formWordsCode} />
 
@@ -67,7 +70,7 @@ export function AppSdkActionForms() {
       <H3 id="read-only-record">A role that can&apos;t edit</H3>
       <P>
         An edit the session may not make shows the reason and <Code>ResourceRecord</Code>, the record&apos;s values as
-        its columns format them, instead of a disabled form: the same edit route serves both roles.{" "}
+        its fields format them, instead of a disabled form: the same edit route serves both roles.{" "}
         <Code>refused=&quot;form&quot;</Code> keeps the form with its fields off, and{" "}
         <Code>{"<ResourceRecord resource={products} row={product} />"}</Code> shows a record read-only anywhere.
       </P>

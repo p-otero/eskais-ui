@@ -1,10 +1,13 @@
-import { count, defineNav, defineShortcuts, msg, navItem, settingsItem } from "@eskais/app-sdk"
+import { count, defineNav, defineShortcuts, msg, navItem } from "@eskais/app-sdk"
+import { settingsItem } from "@eskais/app-sdk/settings"
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
 import { CustomersList, OrdersList, ProductsList } from "./list-screens"
+import { adminOnly, Permission } from "./permissions"
 import { preferences } from "./preferences"
-import { countries, customers, orders, products, purchaseOrders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { purchaseOrders } from "./purchase-orders"
+import { countries, customers, orders, products } from "./resources"
+import { orderStatus } from "./schemas"
 
 // Spec: no router here. The manifest loads on the server too (the catch-all page resolves its paths); the browser
 // binds it to the Next.js router with `useRoutedNav`, and its shortcuts run under that router.
@@ -18,7 +21,7 @@ export const nav = defineNav({
         navItem(orders, {
           shortcut: "g o",
           mobile: true,
-          badge: count(orders, { status: [OrderStatus.pending] }),
+          badge: count(orders, { status: [orderStatus.values.pending] }),
           screens: { list: OrdersList },
         }),
         navItem(purchaseOrders, { shortcut: "g p" }),
@@ -39,7 +42,7 @@ export const nav = defineNav({
           label: msg("nav.settings"),
           icon: SettingsIcon,
           to: "/settings",
-          can: "settings.read",
+          can: ({ has }) => has(Permission.settingsManage) || adminOnly,
         }),
       ],
     },

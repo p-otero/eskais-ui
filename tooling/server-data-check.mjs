@@ -110,10 +110,25 @@ async function checkListInScrollArea(page) {
   })
   await footer.filter({ hasText: /^Showing 1–40 / }).waitFor()
   check("ServerList in a ScrollArea: the next page loads 200px before its end", before > 0, `${before}px`)
-  for (let end = 60; end <= 320; end += 20) {
+  // Spec: a page that lands while the viewport is still within 200px of the end loads the next one at once, so a
+  // scroll brings at most two pages; more would mean the list loads ahead of the scroll.
+  const shownOf = () => footer.evaluate((el) => Number(/^Showing 1–(\d+) /u.exec(el.textContent ?? "")?.[1] ?? 0))
+  let shown = await shownOf()
+  let largest = 0
+  while (shown < 312) {
     await viewport.evaluate((el) => el.scrollTo(0, el.scrollHeight))
-    await footer.filter({ hasText: `Showing 1–${String(Math.min(end, 312))} ` }).waitFor()
+    await page.waitForFunction((previous) => {
+      const now = /^Showing 1–(\d+) /u.exec(
+        document.querySelector("[data-slot=server-list-footer] output")?.textContent ?? "",
+      )
+      return now !== null && Number(now[1]) > previous
+    }, shown)
+    const next = await shownOf()
+    largest = Math.max(largest, next - shown)
+    shown = next
   }
+  check("ServerList in a ScrollArea: a scroll loads at most two pages", largest > 0 && largest <= 40, `${largest} rows`)
+  await footer.filter({ hasText: "Showing 1–312 " }).waitFor()
   const rendered = await rows.count()
   check("ServerList in a ScrollArea: 312 rows virtualize", rendered > 0 && rendered < 120, `${rendered} rendered`)
   await viewport.evaluate((el) => el.scrollTo(0, 0))

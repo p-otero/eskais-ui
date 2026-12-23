@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/query-core"
 
 import type { Audit } from "../audit/audit.ts"
 import { isEditConflict, type EditConflict } from "../concurrency/concurrency.ts"
@@ -9,11 +9,12 @@ import {
   type ControllerScope,
 } from "../controller/controller.ts"
 import type { Version } from "../core/contracts.ts"
-import type { DataLabels } from "../core/data-labels.ts"
-import { unavailableError } from "../core/refusal.ts"
+import { unavailableError } from "../core/decision.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { appLocale } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { editConflictLabelsOf } from "../i18n/edit-conflict-messages.ts"
+import { actionLabelsOf } from "../i18n/labels.ts"
+import type { Locale } from "../i18n/locale.ts"
 import type { Resource } from "../resource/resource-types.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
@@ -47,7 +48,8 @@ export type EditConflictControllerOptions<T> = {
   session?: Session | undefined
   errors?: Errors | undefined
   audit?: Audit | undefined
-  labels?: DataLabels | undefined
+  /** Default the app's language. */
+  locale?: Locale | undefined
   /** The server's record after Reload: reset a form to it. */
   onReload?: ((row: T) => void) | undefined
   /** The record a save or Save anyway wrote. */
@@ -72,7 +74,7 @@ export type EditConflictBindingInputs<T, Id, F> = {
   session: Session | undefined
   errors: Errors
   audit: Audit | undefined
-  labels: DataLabels
+  locale: Locale
 }
 
 export type EditConflictBinding<T, Id, F> = {
@@ -100,7 +102,7 @@ export function createEditConflictBinding<T, Id, F>(
   let session = options.session
   let errors = options.errors ?? defineErrors()
   let audit = options.audit
-  let labels = options.labels ?? dataLabelsOf(appLocale.get())
+  let locale = options.locale ?? appLocale.get()
   const defaultOnReload = options.onReload
   const defaultOnSaved = options.onSaved
 
@@ -127,15 +129,21 @@ export function createEditConflictBinding<T, Id, F>(
         version: Version | undefined,
         callOptions?: EditConflictCallOptions<T>,
       ): Promise<T | undefined> => {
-        if (id === undefined) return Promise.reject(unavailableError("save", labels.editConflict.noRecord))
+        if (id === undefined) return Promise.reject(unavailableError("save", editConflictLabelsOf(locale).noRecord))
         const targetId = id
         const targetResource = resource
         const onSaved = callOptions?.onSaved ?? defaultOnSaved
         state.set({ ...state.get(), isPending: true })
         return ctx.track(
-          updateResourceRow(targetResource, { client, session, errors, audit, labels }, targetId, change, {
-            version,
-          }).then(
+          updateResourceRow(
+            targetResource,
+            { client, session, errors, audit, labels: actionLabelsOf(locale) },
+            targetId,
+            change,
+            {
+              version,
+            },
+          ).then(
             (saved) => {
               state.set({ conflict: undefined, isPending: false })
               onSaved?.(saved)
@@ -177,7 +185,7 @@ export function createEditConflictBinding<T, Id, F>(
 
       const saveAnywayWith = (callOptions?: EditConflictCallOptions<T>): Promise<T | undefined> => {
         const current = state.get().conflict
-        if (!current) return Promise.reject(unavailableError("saveAnyway", labels.editConflict.noConflict))
+        if (!current) return Promise.reject(unavailableError("saveAnyway", editConflictLabelsOf(locale).noConflict))
         return writeWith(current.mine, resource.versionOf(current.current), callOptions)
       }
 
@@ -195,7 +203,13 @@ export function createEditConflictBinding<T, Id, F>(
         actions: { save, hold, reload, saveAnyway, dismiss },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    {
+      autoStart: options.autoStart,
+      equal: sameSnapshot,
+      scope: options.scope,
+      name: "editConflict",
+      resource: initialResource.key,
+    },
   )
 
   function sync(inputs: EditConflictBindingInputs<T, Id, F>): void {
@@ -205,14 +219,14 @@ export function createEditConflictBinding<T, Id, F>(
       inputs.session === session &&
       inputs.errors === errors &&
       inputs.audit === audit &&
-      inputs.labels === labels
+      inputs.locale === locale
     if (unchanged) return
     resource = inputs.resource
     id = inputs.id
     session = inputs.session
     errors = inputs.errors
     audit = inputs.audit
-    labels = inputs.labels
+    locale = inputs.locale
     ctrlCtx?.notify()
   }
 

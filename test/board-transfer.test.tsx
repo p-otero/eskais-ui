@@ -7,7 +7,7 @@ import { useState } from "react"
 import { expect, test, vi } from "vitest"
 
 import { Board, BoardItem, BoardItemHandle, BoardColumn } from "@/components/ui/board"
-import { boardTransfer } from "@/components/ui/board-transfer-primitive"
+import { boardTransfer, type BoardHandleFocus } from "@/components/ui/board-transfer-primitive"
 import type { BoardTransferChangeDetails } from "@/components/ui/board-transfer-primitive"
 import { readAnnouncements } from "@/lib/test-utils"
 
@@ -25,7 +25,7 @@ type SprintProps = {
   onValueChange?: (lists: TransferLists, details: BoardTransferChangeDetails) => void
   accepts?: (key: string, list: string) => boolean
   handle?: boolean
-  handleFocus?: "roving" | "card"
+  handleFocus?: BoardHandleFocus
 }
 
 function Sprint({ onValueChange, accepts, handle = false, handleFocus }: SprintProps) {
@@ -130,6 +130,64 @@ test("a column that doesn't accept the card is skipped", async () => {
   await user.keyboard(" {ArrowRight} ")
   expect(onValueChange.mock.calls[0]?.[1]).toMatchObject({ to: "done" })
   expect(cardsIn("Done")).toEqual(["Card a"])
+})
+
+function NamedBoard({ prefix, onValueChange }: { prefix: string; onValueChange?: () => void }) {
+  return (
+    <Board
+      aria-label="Sprint"
+      value={START}
+      handle
+      itemLabel={(key) => `${prefix} ${key}`}
+      onValueChange={onValueChange}
+    >
+      {Object.keys(TITLES).map((list) => (
+        <BoardColumn key={list} value={list} title={TITLES[list] ?? list}>
+          {(ids) =>
+            ids.map((id) => (
+              <BoardItem key={id} value={id}>
+                <BoardItemHandle />
+                Card {id}
+              </BoardItem>
+            ))
+          }
+        </BoardColumn>
+      ))}
+    </Board>
+  )
+}
+
+test("a handle's name follows a new itemLabel", async () => {
+  const view = render(<NamedBoard prefix="Task" />)
+  expect(screen.getByRole("button", { name: "Move Task a" })).toBeTruthy()
+  view.rerender(<NamedBoard prefix="Story" />)
+  await waitFor(() => expect(screen.getByRole("button", { name: "Move Story a" })).toBeTruthy())
+  expect(screen.queryByRole("button", { name: "Move Task a" })).toBeNull()
+})
+
+function TurnsDown() {
+  const [asked, setAsked] = useState(0)
+  return (
+    <>
+      <NamedBoard
+        prefix="Task"
+        onValueChange={() => {
+          setAsked((count) => count + 1)
+        }}
+      />
+      <output>{asked}</output>
+    </>
+  )
+}
+
+test("a move the app turns down puts the card back, though the board renders again with the same value", async () => {
+  const user = userEvent.setup({ delay: null })
+  render(<TurnsDown />)
+  await user.tab()
+  await user.keyboard(" {ArrowRight} ")
+  expect(screen.getByRole("status").textContent).toBe("1")
+  expect(cardsIn("To do")).toEqual(["Card a", "Card b"])
+  expect(cardsIn("Doing")).toEqual(["Card c"])
 })
 
 test("with handles, the handle moves the card and is the only tab stop among cards", async () => {

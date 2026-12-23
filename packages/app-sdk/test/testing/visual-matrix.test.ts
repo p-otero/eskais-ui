@@ -3,16 +3,16 @@
 import { deflateSync } from "node:zlib"
 import { describe, expect, test } from "vitest"
 
-import { TEST_HARNESS_KEY } from "../../src/react/index.ts"
+import { TEST_HARNESS_KEY } from "../../src/controller/harness-types.ts"
+import type { HarnessPage, HarnessPageCall } from "../../src/testing/browser-harness.ts"
+import { comparePng, PngDiffKind } from "../../src/testing/png-diff.ts"
 import {
   appearanceVariants,
-  comparePng,
-  PngDiffKind,
   runVisualMatrix,
-  type HarnessPage,
-  type HarnessPageCall,
   type VisualBaselineStore,
-} from "../../src/testing/index.ts"
+  VisualMode,
+  VisualOutcome,
+} from "../../src/testing/visual-matrix.ts"
 
 function crc32(bytes: Uint8Array): number {
   let crc = 0xffffffff
@@ -185,7 +185,7 @@ describe("appearanceVariants and runVisualMatrix", () => {
       lanes: 2,
       openTab,
       baselines,
-      updateBaselines: true,
+      mode: VisualMode.update,
       capture: { waitFrame: false },
     })
     expect(updated.ok).toBe(true)
@@ -219,6 +219,68 @@ describe("appearanceVariants and runVisualMatrix", () => {
     expect(regressed.failed).toBe(1)
     expect(regressed.failures[0]?.name).toBe("orders--dark")
     expect(regressed.failures[0]?.diff?.kind).toBe(PngDiffKind.pixelDiff)
+    Reflect.deleteProperty(globalThis, TEST_HARNESS_KEY)
+  })
+
+  test("fails a capture with no baseline unless it updates or only captures, and says which it did", async () => {
+    let closedTabs = 0
+    const cdp = {
+      send: () => {
+        let binary = ""
+        for (const byte of solidPng(2, 2, [10, 20, 30, 255])) binary += String.fromCharCode(byte)
+        return Promise.resolve({ data: btoa(binary) })
+      },
+      detach: () => Promise.resolve(),
+    }
+    const openTab = () => {
+      Reflect.set(globalThis, TEST_HARNESS_KEY, { reset: () => Promise.resolve(), settled: () => Promise.resolve() })
+      const page: HarnessPage = {
+        evaluate: () => Promise.resolve(null),
+        context: () => ({ newCDPSession: () => Promise.resolve(cdp) }),
+      }
+      return Promise.resolve({
+        page,
+        close: () => {
+          closedTabs += 1
+          return Promise.resolve()
+        },
+      })
+    }
+    const matrix = {
+      screens: [{ id: "home", route: "/" }],
+      variants: [{ id: "standard", appearance: {} }],
+      openTab,
+      capture: { waitFrame: false },
+    }
+
+    const withoutStore = await runVisualMatrix(matrix)
+    expect(withoutStore.ok).toBe(false)
+    expect(withoutStore.failures[0]?.diff?.kind).toBe(PngDiffKind.missingBaseline)
+    expect(withoutStore.results[0]?.outcome).toBe(VisualOutcome.compared)
+
+    const store = new Map<string, Uint8Array>()
+    const baselines: VisualBaselineStore = {
+      read: (name) => Promise.resolve(store.get(name)),
+      write: (name, bytes) => {
+        store.set(name, bytes)
+        return Promise.resolve()
+      },
+    }
+    const missing = await runVisualMatrix({ ...matrix, baselines })
+    expect(missing.ok).toBe(false)
+    expect(missing.failures[0]?.diff?.kind).toBe(PngDiffKind.missingBaseline)
+
+    const captured = await runVisualMatrix({ ...matrix, mode: VisualMode.capture })
+    expect(captured).toMatchObject({ ok: true, captured: 1, compared: 0, updated: 0 })
+    expect(captured.results[0]?.outcome).toBe(VisualOutcome.captured)
+
+    const updated = await runVisualMatrix({ ...matrix, baselines, mode: VisualMode.update })
+    expect(updated).toMatchObject({ ok: true, updated: 1, compared: 0 })
+    const compared = await runVisualMatrix({ ...matrix, baselines })
+    expect(compared).toMatchObject({ ok: true, compared: 1, passed: 1 })
+
+    await expect(runVisualMatrix({ ...matrix, mode: VisualMode.update })).rejects.toThrow(/needs a `baselines` store/u)
+    expect(closedTabs).toBe(5)
     Reflect.deleteProperty(globalThis, TEST_HARNESS_KEY)
   })
 })

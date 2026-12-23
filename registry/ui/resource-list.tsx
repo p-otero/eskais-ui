@@ -1,21 +1,14 @@
 "use client"
 
-import {
-  ColumnKind,
-  MobileSlot,
-  parentFilter,
-  permitted,
-  type ResolvedColumn,
-  type Resource,
-  type View,
-} from "@eskais/app-sdk"
+import { ColumnKind, MobileSlot, type ResolvedColumn, type View, type ListableResource } from "@eskais/app-sdk"
 import { useResourceLayer, useView } from "@eskais/app-sdk/react"
-import { Fragment, useMemo, useState, type ReactNode } from "react"
+import { Fragment, useState, type ReactNode } from "react"
 
 import { ListItem } from "@/components/ui/list-item"
 import { ResourceAgent } from "@/components/ui/resource-agent"
 import { renderCell } from "@/components/ui/resource-cell"
-import { rangeLabel, useCanRead, useResourceSource, viewPageController } from "@/components/ui/resource-kit"
+import { rangeLabel, useCanRead, viewPageController } from "@/components/ui/resource-kit"
+import { useResourceCards } from "@/components/ui/use-resource-cards"
 import { ResourceListToolbar } from "@/components/ui/resource-list-toolbar"
 import { useFilterSchema } from "@/components/ui/resource-filter-schema"
 import { ResourceSummary } from "@/components/ui/resource-summary"
@@ -37,14 +30,17 @@ type ResourceListItem = {
 }
 
 type ResourceListProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
+  resource: ListableResource<T, Id, F>
   view?: View<T, F, Id>
   filter?: Partial<F>
   item?: (row: T) => ResourceListItem
   /** Opening an item: the record's page by default; `false` for a resource with no page per record. */
   onItemOpen?: ((row: T) => void) | false
-  /** Offers the saved views and presets: beside the filters, in their sheet on a narrow screen. Default true. */
-  views?: boolean
+  /**
+   * The picker of saved views and presets, beside the filters or in their sheet on a narrow screen: by default when the
+   * view declares `presets`.
+   */
+  savedViews?: boolean
   /**
    * A read-only list of the records, `ul` and `li`: no views picker, no search and items that don't open, for a short
    * list like the pending invitations under a form. Each item's `actions` stay its controls.
@@ -64,25 +60,14 @@ function ResourceList<T, Id, F>({
   filter,
   item,
   onItemOpen,
-  views: viewsProp = true,
+  savedViews,
   plain = false,
   className,
 }: ResourceListProps<T, Id, F>) {
-  const views = viewsProp && !plain
-  const { labels, localeCode: locale, session, router, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode, locale, session, router, resource } = useResourceLayer(resourceProp)
   const { view } = useView(resource, viewProp)
   const snapshot = view.getSnapshot()
-  const scopeFilter = view.scopes.find((scope) => scope.id === snapshot.state.scope)?.filter
-  const fixed = useMemo(
-    () => ({ ...parentFilter(resource), ...view.options.baseFilter, ...scopeFilter, ...filter }),
-    [resource, view, scopeFilter, filter],
-  )
-  const columns = permitted(resource.columns(), session, resource)
-  const source = useResourceSource(
-    resource,
-    fixed,
-    columns.flatMap((column) => (column.mobile === undefined || column.mobile === false ? [] : [column.key])),
-  )
+  const { columns, source } = useResourceCards(resource, view, filter)
   const canRead = useCanRead()
   const schema = useFilterSchema(resource)
   const [controller] = useState(() => viewPageController(view, source))
@@ -98,7 +83,8 @@ function ResourceList<T, Id, F>({
             }
           : undefined))
   const inSlot = (name: MobileSlot) => columns.filter((entry) => entry.mobile === name)
-  const cell = (column: ResolvedColumn<T>, row: T) => renderCell(column, row, { labels, locale, now, canRead })
+  const cell = (column: ResolvedColumn<T>, row: T) =>
+    renderCell(column, row, { labels, reader: { session, locale }, locale: localeCode, now, canRead })
   const descriptionOf = (row: T) => {
     const [first, ...rest] = inSlot(MobileSlot.description)
     if (first === undefined) return resource.description(row)
@@ -133,7 +119,7 @@ function ResourceList<T, Id, F>({
       description: descriptionOf(row),
       trailing: endOf(row),
     }
-  const picks = views && (view.presets.length > 0 || snapshot.views.length > 0)
+  const picks = (savedViews ?? view.presets.length > 0) && (view.presets.length > 0 || snapshot.views.length > 0)
   const toolbar = (
     <ResourceListToolbar
       resource={resource}
@@ -174,7 +160,7 @@ function ResourceList<T, Id, F>({
             />
           )
         }}
-        locale={locale}
+        locale={localeCode}
         labels={{
           errorTitle: labels.errorTitle(other),
           retry: labels.retry,

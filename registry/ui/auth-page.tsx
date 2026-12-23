@@ -6,7 +6,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { cn, cssVars } from "@/lib/utils"
 
-type AuthStatus = "idle" | "working" | "error" | "success"
+export const AuthStatus = { idle: "idle", working: "working", error: "error", success: "success" } as const
+export type AuthStatus = (typeof AuthStatus)[keyof typeof AuthStatus]
 
 type AuthPageAction = {
   label: ReactNode
@@ -79,8 +80,8 @@ function AuthPage({
   style,
   ...props
 }: AuthPageProps) {
-  const working = status === "working"
-  const succeeded = status === "success"
+  const working = status === AuthStatus.working
+  const succeeded = status === AuthStatus.success
   const runRetry = retry?.onRetry ?? action?.onAction
   const Heading = `h${headingLevel}` as const
   return (
@@ -116,7 +117,7 @@ function AuthPage({
           )}
         </header>
         {alert}
-        {status === "error" && error !== undefined ? (
+        {status === AuthStatus.error && error !== undefined ? (
           <Alert
             data-slot="auth-page-error"
             tone="destructive"
@@ -175,4 +176,4 @@ function AuthPage({
 }
 
 export { AuthPage }
-export type { AuthPageAction, AuthPageProps, AuthPageRetry, AuthStatus }
+export type { AuthPageAction, AuthPageProps, AuthPageRetry }

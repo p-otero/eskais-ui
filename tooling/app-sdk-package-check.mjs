@@ -15,7 +15,7 @@ import {
 } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 
 const repo = resolve(import.meta.dirname, "..")
 const packageDir = join(repo, "packages", "app-sdk")
@@ -69,6 +69,7 @@ async function main() {
       type: "module",
       dependencies: {
         "@eskais/app-sdk": `file:${tarball.replaceAll("\\", "/")}`,
+        "@tanstack/query-core": versions["@tanstack/query-core"],
         "@tanstack/react-query": versions["@tanstack/react-query"],
         next: versions.next,
         react: versions.react,
@@ -83,21 +84,38 @@ async function main() {
       },
     },
     "pnpm-workspace.yaml": "minimumReleaseAge: 0\n",
-    "check.mjs": `import { dataLabelsOf, defineLocale, defineResource, memoryService, ResourceAction } from "@eskais/app-sdk"
+    "check.mjs": `import { data, dataLabelsOf, decisionOf, DecisionKind, defineLocale, defineResource, memoryService, RefusalKind, ResourceAction, textField } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json" with { type: "json" }
 import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
 import fr from "@eskais/app-sdk/locales/fr.json" with { type: "json" }
 import pt from "@eskais/app-sdk/locales/pt.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
-import { AgentRefusalKind, expectAgentAllowed, expectAgentRefused } from "@eskais/app-sdk/testing"
+import { createAppTest, createE2E, visualMatrix } from "@eskais/app-sdk/testing"
 import { openApiDocument } from "@eskais/app-sdk/openapi"
+import { defineAppearance } from "@eskais/app-sdk/appearance"
+import { memoryPreferences } from "@eskais/app-sdk/settings"
+import { defineUpload } from "@eskais/app-sdk/files"
+import { useUpload } from "@eskais/app-sdk/files/react"
+import { defineJob } from "@eskais/app-sdk/live"
+import { useJob } from "@eskais/app-sdk/live/react"
+import { defineAudit } from "@eskais/app-sdk/history"
+import { useResourceHistory } from "@eskais/app-sdk/history/react"
+import { defineFlow } from "@eskais/app-sdk/features"
+import { useFlow } from "@eskais/app-sdk/features/react"
+import { defineSettings } from "@eskais/app-sdk/settings"
+import { useSettings } from "@eskais/app-sdk/settings/react"
+import { backendSession } from "@eskais/app-sdk/auth"
+import { useIdleTimeout } from "@eskais/app-sdk/auth/react"
+import { fromNextIntl } from "@eskais/app-sdk/i18n"
+import { springService } from "@eskais/app-sdk/spring"
+import { useNewRows } from "@eskais/app-sdk/blocks/react"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string().min(1) })
-const customers = defineResource()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
+const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  fields: { id: data(z.number()), name: textField({ label: "Name", required: true }) },
   service: memoryService(customer, { seed: 7, count: 12 }),
   title: (row) => row.name,
 })
@@ -105,8 +123,10 @@ const query = { filter: {}, sort: [], size: 5, position: { page: 1 } }
 const page = await customers.service.list(query, { signal: new AbortController().signal })
 if (page.items.length !== 5) throw new Error("memoryService listed " + String(page.items.length) + " rows")
 if (typeof DataLayer !== "function" || typeof useResourceList !== "function") throw new Error("react entry")
+for (const feature of [defineUpload, useUpload, defineJob, useJob, defineAudit, useResourceHistory, defineFlow, useFlow, defineSettings, useSettings, backendSession, useIdleTimeout, fromNextIntl, springService, useNewRows])
+  if (typeof feature !== "function") throw new Error("a feature entry")
 if (ResourceAction.remove !== "remove") throw new Error("constants")
-const people = defineResource()({ key: "people", schema: customer, service: customers.service })
+const people = defineResource("people", { one: "Person", other: "People", service: customers.service, title: (row) => row.name, fields: { id: data(z.number()), name: textField({ label: "Name", required: true }) } })
 const locale = defineLocale("es", { base: es, messages: { resources: { people: { one: "Persona", other: "Personas" } } } })
 if (people.in(locale).label(2) !== "Personas") throw new Error("a resource in a locale")
 if (dataLabelsOf(locale).create("Cliente") !== "Nuevo cliente") throw new Error("the shipped catalog")
@@ -125,35 +145,40 @@ const agent = {
       ? { ok: false, error: { step: 0, message: "remove isn't available: it's read-only. [unavailable:remove]" } }
       : { ok: true },
 }
-await expectAgentAllowed(agent, { ref: "Customers", action: "setValue", args: ["Acme"] })
-const refusal = await expectAgentRefused(agent, { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.unavailable, reason: "read-only" })
-if (refusal.action !== "remove") throw new Error("the testing entry read " + JSON.stringify(refusal))
+const step = await agent.act({ steps: [{ ref: "Customers", action: "remove" }] })
+const refusal = decisionOf(step.error)
+if (refusal?.kind !== DecisionKind.denied || refusal.code !== RefusalKind.unavailable || refusal.rule !== "remove")
+  throw new Error("an agent's step read " + JSON.stringify(refusal))
+if ([createAppTest, createE2E, visualMatrix].some((part) => typeof part !== "function")) throw new Error("the testing entry")
 const contract = openApiDocument({ resources: [customers] })
 if (contract.paths["/api/customers"].get.operationId !== "customers_list") throw new Error("the OpenAPI document")
+const look = defineAppearance({ storage: memoryPreferences(), themes: ["default", "glass"], crossTab: false })
+if (!look.script().includes("data-theme") || look.attributes()["data-color-scheme"] !== "system") throw new Error("the appearance entry")
 console.log("imports ok")
 `,
-    "src/check.ts": `import { defineLocale, defineResource, memoryService, type ResourceService } from "@eskais/app-sdk"
+    "src/check.ts": `import {
+  data,
+  decisionOf,
+  defineLocale,
+  defineResource,
+  memoryService,
+  textField,
+  type Decision,
+  type ResourceService,
+} from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json" with { type: "json" }
 import { DataLayer, useResourceList } from "@eskais/app-sdk/react"
-import {
-  agentApprovalGate,
-  AgentRefusalKind,
-  expectAgentNeedsApproval,
-  expectAgentRefused,
-  pageAgent,
-  type AgentDriver,
-  type AgentPage,
-  type AgentRefusal,
-} from "@eskais/app-sdk/testing"
+import { createE2E, visualMatrix, type CreateE2EOptions, type VisualMatrixInput } from "@eskais/app-sdk/testing"
 import de from "@eskais/app-sdk/locales/de.json" with { type: "json" }
 import { openApiDocument, type OpenApiDocument } from "@eskais/app-sdk/openapi"
+import { defineAppearance, type AppearanceSettings } from "@eskais/app-sdk/appearance"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string() })
-export const customers = defineResource<z.infer<typeof customer>>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  fields: { id: data(z.number()), name: textField({ label: "Name", required: true }) },
   service: memoryService(customer, { seed: 7, count: 12 }),
   title: (row) => row.name,
 })
@@ -161,11 +186,13 @@ export const service: ResourceService<z.infer<typeof customer>, number> = custom
 export const parts = [DataLayer, useResourceList] as const
 export const german = defineLocale("de", { base: de })
 export const contract: OpenApiDocument = openApiDocument({ resources: [customers] })
-const gate = agentApprovalGate()
-export async function agentRules(agent: AgentDriver, page: AgentPage): Promise<AgentRefusal> {
-  await expectAgentNeedsApproval(agent, { ref: "Delete customer", action: "press" }, { gate, confirm: "Deletes" })
-  return expectAgentRefused(pageAgent(page), { ref: "Customers", action: "remove" }, { code: AgentRefusalKind.refused })
-}
+export const look: AppearanceSettings<"default" | "glass", "default"> = defineAppearance({
+  themes: ["default", "glass"],
+  palettes: ["default"],
+})
+export const agentStep = (error: unknown): Decision | undefined => decisionOf(error)
+export const browser: [typeof createE2E, typeof visualMatrix] = [createE2E, visualMatrix]
+export type Browser = [CreateE2EOptions, VisualMatrixInput]
 export const locale = defineLocale.strict("en", {
   resources: [customers],
   messages: { ...en, resources: { customers: { one: "Customer", other: "Customers", fields: { name: "Name" } } } },
@@ -206,32 +233,32 @@ export const client = [useNextRouter, ScreenHydration] as const
       include: ["src"],
     },
     "aliased/src/app.ts": `import en from "@eskais/app-sdk/locales/en.json"
-import { defineApp, defineLocale, defineLocales, defineNav, definePermissions } from "@eskais/app-sdk"
+import { defineApp, defineLocale, defineNav } from "@eskais/app-sdk"
 import { invoices } from "@/resources/invoices"
 
-const Op = { read: "invoices.read" } as const
+const Permission = { invoicesRead: "invoices.read" } as const
+
+export const nav = defineNav({ items: [] })
 
 export const app = defineApp({
   resources: [invoices],
-  nav: defineNav({ items: [] }),
-  permissions: definePermissions({
-    operations: Op,
-    uses: { list: Op.read },
-    rules: { resources: { invoices: { [Op.read]: true } } },
-  }),
-  i18n: defineLocales({ locales: [defineLocale("en", { base: en })], default: "en" }),
+  permissions: Permission,
+  locales: [defineLocale("en", { base: en })],
 })
 `,
-    "aliased/src/resources/invoices.tsx": `import { defineResource, memoryService } from "@eskais/app-sdk"
+    "aliased/src/resources/invoices.tsx": `import { data, defineResource, memoryService, textField, withUi } from "@eskais/app-sdk"
 import { z } from "zod"
 
 const invoice = z.object({ id: z.number(), number: z.string() })
-export const invoices = defineResource<z.infer<typeof invoice>>()({
-  key: "invoices",
-  label: { one: "Invoice", other: "Invoices" },
-  schema: invoice,
+export const invoices = defineResource("invoices", {
+  one: "Invoice",
+  other: "Invoices",
   service: memoryService(invoice, { seed: 1, count: 3 }),
-  columns: [{ key: "number", render: (row) => <b>{row.number}</b> }],
+  title: (row) => row.number,
+  fields: {
+    id: data(z.number()),
+    number: withUi(textField, { cell: ({ value }) => <b>{value}</b> })({ label: "Number" }),
+  },
 })
 `,
     "tsconfig.next.json": {
@@ -283,14 +310,39 @@ function noBundler(cwd, name) {
   if (found.length > 0) throw new Error(`Installing the package in ${name} brought ${found.join(", ")}`)
 }
 
-// Spec: `npx app-sdk check` right after `shadcn add app-next-backend`, which installs nothing for it.
+// Spec: `npx app-sdk check` right after `shadcn add app-next-backend`: the block, and the fields it writes its resource
+// with, as the registry installs them.
 function starterChecks(exec, app) {
   const starter = join(app, "starter")
   cpSync(join(repo, "registry", "blocks", "app-next-backend", "admin"), join(starter, "src", "admin"), {
     recursive: true,
   })
   write(starter, { "tsconfig.json": { compilerOptions: { paths: { "@/*": ["./src/*"] } } } })
+  const packages = installItem("fields", starter)
+  run(manager, [manager === "npm" ? "install" : "add", ...packages], app)
   appChecks(exec, starter, "the starter block")
+}
+
+// Spec: what `name` installs and what that depends on, copied where shadcn puts it; answers the npm packages they need.
+function installItem(name, app) {
+  const { items } = JSON.parse(readFileSync(join(repo, "registry.json"), "utf8"))
+  const folders = { "registry:ui": "components/ui", "registry:lib": "lib" }
+  const visited = new Set()
+  const packages = new Set()
+  const visit = (reference) => {
+    const itemName = reference.replace("@eskais/", "")
+    if (visited.has(itemName)) return
+    visited.add(itemName)
+    const item = items.find((entry) => entry.name === itemName)
+    if (item === undefined) throw new Error(`${name} depends on ${itemName}, which registry.json doesn't have`)
+    for (const { path, type } of item.files ?? [])
+      if (type in folders) cpSync(join(repo, path), join(app, "src", folders[type], basename(path)))
+    for (const spec of item.dependencies ?? [])
+      if (!spec.startsWith("@eskais/app-sdk@")) packages.add(spec in versions ? `${spec}@${versions[spec]}` : spec)
+    for (const dependency of item.registryDependencies ?? []) visit(dependency)
+  }
+  visit(name)
+  return [...packages]
 }
 
 function checksElsewhere(exec, root, tarball) {
@@ -371,14 +423,14 @@ export function Providers({ children }: { children: ReactNode }) {
   )
 }
 `,
-  "app/resources.ts": `import { defineNav, defineResource, memoryService, navItem } from "@eskais/app-sdk"
+  "app/resources.ts": `import { data, defineNav, defineResource, memoryService, navItem, textField } from "@eskais/app-sdk"
 import { z } from "zod"
 
 const customer = z.object({ id: z.number(), name: z.string() })
-export const customers = defineResource<z.infer<typeof customer>>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  fields: { id: data(z.number()), name: textField({ label: "Name", required: true }) },
   service: memoryService(customer, { rows: [{ id: 1, name: "Server Rendered Ltd" }, { id: 2, name: "Second" }] }),
   title: (row) => row.name,
 })

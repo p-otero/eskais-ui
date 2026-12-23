@@ -1,0 +1,29 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "resource-related-list",
+  "title": "Related List",
+  "description": "The first few App SDK records that match a filter, under a heading, each a link to its page: a customer's latest orders.",
+  "dependencies": [
+    "@ui-sdk/core@0.1.0-beta.25",
+    "@ui-sdk/react@0.1.0-beta.25",
+    "@eskais/app-sdk@0.13.0",
+    "@tanstack/query-core@5.107.1",
+    "@tanstack/react-query@5.107.1"
+  ],
+  "registryDependencies": [
+    "@eskais/resource-kit",
+    "@eskais/link",
+    "@eskais/states",
+    "@eskais/utils",
+    "@eskais/eskais-app-sdk-skill"
+  ],
+  "files": [
+    {
+      "path": "registry/ui/resource-related-list.tsx",
+      "content": "\"use client\"\n\nimport { defineView, ResourceAction, DecisionKind, type ListableResource, type Text } from \"@eskais/app-sdk\"\nimport { useErrorText, useResourceLayer, useResourceList } from \"@eskais/app-sdk/react\"\nimport { useId, useState } from \"react\"\n\nimport { ErrorState } from \"@/components/ui/error-state\"\nimport { Link } from \"@/components/ui/link\"\nimport { LoadingState } from \"@/components/ui/loading-state\"\nimport { useRecordLink, useResolveText } from \"@/components/ui/resource-kit\"\nimport { cn } from \"@/lib/utils\"\n\ntype RelatedListProps<T, Id, F> = {\n  resource: ListableResource<T, Id, F>\n  /** The section's heading: \"Recent orders\". */\n  title: Text\n  /** Which records: `{ customer_id: row.id }`, by the resource's filters. */\n  filter: Partial<F>\n  /** How many, in the resource's `defaultSort`. */\n  size: number\n  headingLevel?: 2 | 3\n  className?: string\n}\n\n/** The first few records that match, under a heading, each a link to its page: a customer's latest orders. */\nfunction RelatedList<T, Id, F>({\n  resource: resourceProp,\n  title,\n  filter,\n  size,\n  headingLevel = 2,\n  className,\n}: RelatedListProps<T, Id, F>) {\n  const { labels, session, errors, resource } = useResourceLayer(resourceProp)\n  const text = useResolveText()\n  const errorText = useErrorText()\n  const link = useRecordLink(resource)\n  const headingId = useId()\n  const [view] = useState(() => defineView(resource, { size, url: false }))\n  const readable = resource.check(ResourceAction.list, undefined, { session }).kind === DecisionKind.allowed\n  const { rows, isLoading, error, refetch } = useResourceList(resource, { view, filter, enabled: readable })\n  if (!readable) return null\n  const Heading = `h${headingLevel}` as const\n  const other = resource.label(2)\n  return (\n    <section\n      data-slot=\"resource-related-list\"\n      aria-labelledby={headingId}\n      className={cn(\"flex min-w-0 flex-col gap-items\", className)}\n    >\n      <Heading id={headingId} className=\"text-title\">\n        {text(title)}\n      </Heading>\n      {isLoading ? (\n        <LoadingState label={labels.loading} size=\"inline\" />\n      ) : error !== undefined && rows.length === 0 ? (\n        <ErrorState\n          size=\"inline\"\n          title={labels.errorTitle(other)}\n          message={errorText(errors.classify(error))}\n          onRetry={refetch}\n          labels={{ retry: labels.retry }}\n        />\n      ) : rows.length === 0 ? (\n        <p className=\"text-body-sm text-muted-foreground\">{labels.empty(other)}</p>\n      ) : (\n        <ul className=\"flex flex-col gap-items text-body\">\n          {rows.map((row) => {\n            const to = link?.(row)\n            const name = resource.title(row)\n            return (\n              <li key={resource.idKey(resource.idOf(row))}>\n                {to === undefined ? (\n                  name\n                ) : (\n                  <Link href={to.href} onFollow={to.follow}>\n                    {name}\n                  </Link>\n                )}\n              </li>\n            )\n          })}\n        </ul>\n      )}\n    </section>\n  )\n}\n\nexport { RelatedList }\nexport type { RelatedListProps }\n",
+      "type": "registry:ui"
+    }
+  ],
+  "docs": "`<RelatedList resource={orders} title=\"Recent orders\" filter={{ customer_id: row.id }} size={5} />`, in the resource's `defaultSort`; its state never reaches the URL. In a record's page it goes in `ResourceDetail`'s `after`. For a table of the records with its search and pages, use a `hasMany` instead.",
+  "type": "registry:ui"
+}

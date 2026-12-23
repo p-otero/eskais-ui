@@ -8,7 +8,7 @@ import {
   type InfiniteQueryObserverResult,
   type QueryClient,
   type QueryKey,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -17,13 +17,13 @@ import {
   type ControllerScope,
 } from "../controller/controller.ts"
 import type { Page, PagePosition } from "../core/contracts.ts"
-import type { DataLabels } from "../core/data-labels.ts"
+import type { ThreadLabels } from "../core/thread-labels.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { firstPosition, nextPosition } from "../core/feed-position.ts"
-import type { Allowed } from "../core/refusal.ts"
+import { type Decision, isAllowed } from "../core/decision.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
 import { appLocale } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { threadLabelsOf } from "../i18n/thread-messages.ts"
 import { sessionScope } from "../session/scope.ts"
 import type { Session } from "../session/session.ts"
 import type { Thread, ThreadMessage, ThreadMessageKind, ThreadPost, ThreadPosted } from "../thread/thread.ts"
@@ -36,7 +36,7 @@ export type ThreadSnapshot = {
   /** Oldest first, as a conversation reads. */
   messages: ThreadMessage[]
   /** `thread.checkRead(row)`, its reason in the controller's locale; nothing is read while refused. */
-  allowed: Allowed
+  decision: Decision
   hasMore: boolean
   isLoading: boolean
   isLoadingMore: boolean
@@ -46,7 +46,7 @@ export type ThreadSnapshot = {
 
 export type ThreadControllerActions<P> = {
   /** `thread.check(kind, row)` for each of the thread's kinds. */
-  can: (kind: ThreadMessageKind) => Allowed
+  can: (kind: ThreadMessageKind) => Decision
   /** Reads older messages; does nothing while a page is loading or when there's none. */
   loadMore: () => void
   refetch: () => void
@@ -66,7 +66,7 @@ export type ThreadControllerOptions<P> = {
   enabled?: boolean | undefined
   session?: Session | undefined
   errors?: Errors | undefined
-  labels?: DataLabels | undefined
+  labels?: ThreadLabels | undefined
   autoStart?: boolean | undefined
   scope?: ControllerScope | undefined
 }
@@ -84,7 +84,7 @@ export type ThreadBindingInputs<P, Id, F> = {
   enabled: boolean
   session: Session | undefined
   errors: Errors
-  labels: DataLabels
+  labels: ThreadLabels
 }
 
 export type ThreadBinding<P, Id, F> = {
@@ -96,7 +96,7 @@ export type ThreadBinding<P, Id, F> = {
 type BuiltThread = {
   queryKey: QueryKey
   queryHash: string
-  allowed: Allowed
+  decision: Decision
   queryEnabled: boolean
   options: DefaultedInfiniteQueryObserverOptions<Page<ThreadMessage>, Error, Pages, QueryKey, PagePosition>
 }
@@ -116,12 +116,12 @@ function makeThreadConfig<P, Id, F>(
   enabled: boolean,
   session: Session | undefined,
   errors: Errors,
-  labels: DataLabels,
+  labels: ThreadLabels,
 ): BuiltThread {
   const resource = thread.resource
   const cursor = thread.options.source.cursor === true
-  const allowed = thread.checkRead(row, { session, notAllowed: labels.thread.notAllowedRead })
-  const queryEnabled = enabled && allowed === true
+  const allowed = thread.checkRead(row, { session, notAllowed: labels.notAllowedRead })
+  const queryEnabled = enabled && isAllowed(allowed)
   const queryKey: QueryKey = threadKey(resource, thread.id, resource.idKey(id), sessionScope(session), size)
   const infiniteOptions: InfiniteQueryObserverOptions<Page<ThreadMessage>, Error, Pages, QueryKey, PagePosition> = {
     queryKey,
@@ -146,12 +146,12 @@ function makeThreadConfig<P, Id, F>(
     throwOnError: baseDefaults.throwOnError,
     _optimisticResults: "optimistic",
   }
-  return { queryKey, queryHash: hashKey(queryKey), allowed, queryEnabled, options: defaulted }
+  return { queryKey, queryHash: hashKey(queryKey), decision: allowed, queryEnabled, options: defaulted }
 }
 
 function sameSnapshot(a: ThreadSnapshot, b: ThreadSnapshot): boolean {
   const sameAllowed =
-    a.allowed === true || b.allowed === true ? a.allowed === b.allowed : a.allowed.reason === b.allowed.reason
+    isAllowed(a.decision) || isAllowed(b.decision) ? a.decision === b.decision : a.decision.reason === b.decision.reason
   return (
     Object.is(a.messages, b.messages) &&
     sameAllowed &&
@@ -176,7 +176,7 @@ export function createThreadBinding<P, Id, F>(
   let enabled = options.enabled !== false
   let session = options.session
   let errors = options.errors ?? defineErrors()
-  let labels = options.labels ?? dataLabelsOf(appLocale.get())
+  let labels = options.labels ?? threadLabelsOf(appLocale.get())
 
   let current = makeThreadConfig(client, thread, id, row, size, enabled, session, errors, labels)
   const observer = new InfiniteQueryObserver<Page<ThreadMessage>, Error, Pages, QueryKey, PagePosition>(
@@ -211,14 +211,14 @@ export function createThreadBinding<P, Id, F>(
   }
 
   function buildSnapshot(
-    allowed: Allowed,
+    allowed: Decision,
     queryEnabled: boolean,
     result: InfiniteQueryObserverResult<Pages, Error>,
     posting: number,
   ): ThreadSnapshot {
     return {
       messages: messagesOf(result.data?.pages),
-      allowed,
+      decision: allowed,
       hasMore: result.hasNextPage,
       isLoading: queryEnabled && result.isPending,
       isLoadingMore: result.isFetchingNextPage,
@@ -227,8 +227,7 @@ export function createThreadBinding<P, Id, F>(
     }
   }
 
-  const can = (kind: ThreadMessageKind): Allowed =>
-    thread.check(kind, row, { session, notAllowed: labels.thread.notAllowed })
+  const can = (kind: ThreadMessageKind): Decision => thread.check(kind, row, { session, notAllowed: labels.notAllowed })
 
   const base = defineController<ThreadSnapshot, ThreadControllerActions<P>>(
     (ctx) => {
@@ -237,7 +236,10 @@ export function createThreadBinding<P, Id, F>(
       postingCell = posting
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -267,7 +269,7 @@ export function createThreadBinding<P, Id, F>(
           session: targetSession,
           errors,
           row,
-          notAllowed: labels.thread.notAllowed,
+          notAllowed: labels.notAllowed,
         })
         posting.set(posting.get() + 1)
         const finish = () => {
@@ -299,14 +301,14 @@ export function createThreadBinding<P, Id, F>(
       return {
         read: () => {
           const result = ctx.isActive() ? observer.getCurrentResult() : observer.getOptimisticResult(current.options)
-          return buildSnapshot(current.allowed, current.queryEnabled, result, posting.get())
+          return buildSnapshot(current.decision, current.queryEnabled, result, posting.get())
         },
         readServer: () =>
-          buildSnapshot(current.allowed, current.queryEnabled, observer.getOptimisticResult(current.options), 0),
+          buildSnapshot(current.decision, current.queryEnabled, observer.getOptimisticResult(current.options), 0),
         actions: { can, loadMore, refetch, post },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope, name: "thread" },
   )
 
   function sync(inputs: ThreadBindingInputs<P, Id, F>): void {
@@ -374,7 +376,7 @@ export function createThreadBinding<P, Id, F>(
       next.queryHash === current.queryHash
     if (matchesCommitted) return base.getState()
     return buildSnapshot(
-      next.allowed,
+      next.decision,
       next.queryEnabled,
       observer.getOptimisticResult(next.options),
       postingCell?.get() ?? 0,

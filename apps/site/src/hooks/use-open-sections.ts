@@ -23,9 +23,18 @@ function read(key: string) {
 
 const subscribeToNothing = () => () => {}
 
+function lastOpened(stored: Stored) {
+  return Object.entries(stored)
+    .filter(([, open]) => open)
+    .map(([name]) => name)
+    .at(-1)
+}
+
 /**
- * The current page's section opens whenever the reader arrives in it; every other section keeps the reader's last
- * choice, remembered under `key`. The server and the first client render know no choices.
+ * The current page's section opens whenever the reader arrives in it, and one other section stays open: the last one
+ * the reader opened, remembered under `key`, or `defaultOpen` until they open one. Opening a section closes the one
+ * opened before it, so the sidebar never piles up open sections above the current page. The server and the first
+ * client render know no choices.
  */
 function useOpenSections(key: string, current: string | undefined, defaultOpen: string | undefined) {
   const saved = useSyncExternalStore(
@@ -33,7 +42,7 @@ function useOpenSections(key: string, current: string | undefined, defaultOpen: 
     () => read(key),
     () => null,
   )
-  const [chosen, setChosen] = useState<Stored>({})
+  const [chosen, setChosen] = useState<Stored | undefined>(undefined)
   const [closedHere, setClosedHere] = useState(false)
   const [seen, setSeen] = useState(current)
   if (seen !== current) {
@@ -41,13 +50,19 @@ function useOpenSections(key: string, current: string | undefined, defaultOpen: 
     setClosedHere(false)
   }
 
-  const stored = { ...parse(saved), ...chosen }
-  const isOpen = (name: string) => (name === current ? !closedHere : (stored[name] ?? name === defaultOpen))
+  const stored = chosen ?? parse(saved)
+  const hasChoice = Object.keys(stored).length > 0
+  const extra = hasChoice ? lastOpened(stored) : defaultOpen
+  const isOpen = (name: string) => (name === current ? !closedHere : name === extra)
   const setOpen = (name: string, open: boolean) => {
-    if (name === current) setClosedHere(!open)
-    setChosen((choices) => ({ ...choices, [name]: open }))
+    if (name === current) {
+      setClosedHere(!open)
+      return
+    }
+    const next: Stored = { [name]: open }
+    setChosen(next)
     try {
-      localStorage.setItem(key, JSON.stringify({ ...stored, [name]: open }))
+      localStorage.setItem(key, JSON.stringify(next))
     } catch {
       // Spec: Web Storage throws when full or blocked; the sections still open and close for this visit.
     }

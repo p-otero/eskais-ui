@@ -8,7 +8,13 @@ const WAITING_CODE = "BCDFGHJK"
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-type Lookup = { state: "idle" } | { state: "looking" } | { state: "missing" } | { state: "found"; device: string }
+const LookupState = { idle: "idle", looking: "looking", missing: "missing", found: "found" } as const
+
+type Lookup =
+  | { state: typeof LookupState.idle }
+  | { state: typeof LookupState.looking }
+  | { state: typeof LookupState.missing }
+  | { state: typeof LookupState.found; device: string }
 
 export default function PairingCodeDemo() {
   const [lookup, setLookup] = useState<Lookup>({ state: "idle" })
@@ -44,18 +50,20 @@ export default function PairingCodeDemo() {
               size="lg"
               placeholder="XXXX-XXXX"
               description="Letters only; the dash is added for you."
-              pending={lookup.state === "looking"}
+              pending={lookup.state === LookupState.looking}
               error={
-                lookup.state === "missing" ? "No device is waiting for that code. Check it and try again." : undefined
+                lookup.state === LookupState.missing
+                  ? "No device is waiting for that code. Check it and try again."
+                  : undefined
               }
               onChange={() => {
-                if (lookup.state !== "looking") setLookup({ state: "idle" })
+                if (lookup.state !== LookupState.looking) setLookup({ state: "idle" })
               }}
               onComplete={verify}
             />
             <output className="text-body text-muted-foreground empty:hidden">
-              {lookup.state === "looking" ? "Looking up the code…" : null}
-              {lookup.state === "found" ? `${lookup.device} is waiting for your approval.` : null}
+              {lookup.state === LookupState.looking ? "Looking up the code…" : null}
+              {lookup.state === LookupState.found ? `${lookup.device} is waiting for your approval.` : null}
             </output>
           </CardContent>
         </Card>

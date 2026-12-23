@@ -1,7 +1,7 @@
-import { ErrorReason } from "@eskais/app-sdk"
+import { DecisionKind, ErrorReason, ResourceAction } from "@eskais/app-sdk"
 
 import { backend } from "../../../../admin/backend"
-import { Op } from "../../../../admin/permissions"
+import { orders } from "../../../../admin/resources"
 import { getSession } from "../../../../admin/session"
 import { problem } from "../../../../admin/work-backend"
 
@@ -19,7 +19,7 @@ const refunded = (globalThis.refunded ??= new Map<number, number>())
 // message needs, as `{ field, code, message, params }`, so the form words it in the reader's language.
 export async function POST(request: Request, { params }: Context) {
   const session = await getSession()
-  if (session?.can(Op.write, { resource: "orders" }) !== true)
+  if (session?.check([ResourceAction.update, orders]).kind !== DecisionKind.allowed)
     return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
   const id = Number((await params).id)
   const order = Number.isInteger(id) ? await backend.orders.get(id, { signal: request.signal }) : undefined

@@ -9,6 +9,7 @@ import {
   type Register,
 } from "@tanstack/react-query"
 import { use, useState, type ReactNode } from "react"
+import type { RefetchTrigger } from "@/components/ui/server-data-options"
 
 function statusOf(error: unknown) {
   const status = typeof error === "object" && error !== null ? (error as { status?: unknown }).status : undefined
@@ -56,14 +57,14 @@ type DataClientOptions = {
    * Reloads a stale query when the window gets focus (`"always"`: even a fresh one). Default false: a table doesn't
    * reload because the window got focus. A hook's own `refetchOnWindowFocus` wins.
    */
-  refetchOnWindowFocus?: boolean | "always"
+  refetchOnWindowFocus?: RefetchTrigger
   /**
    * Reloads a stale query when the browser fires `online` (`"always"`: even a fresh one). Default as TanStack's: true,
    * but false with `networkMode: "always"`, whose reads never waited for the network.
    */
-  refetchOnReconnect?: boolean | "always"
+  refetchOnReconnect?: RefetchTrigger
   /** Reloads a stale query when a hook that reads it mounts (`"always"`: even a fresh one). Default true, TanStack's. */
-  refetchOnMount?: boolean | "always"
+  refetchOnMount?: RefetchTrigger
   /** Retry delay in ms, or a function of the failures so far and the error; TanStack's exponential backoff when unset. */
   retryDelay?: number | ((failureCount: number, error: unknown) => number)
   /**

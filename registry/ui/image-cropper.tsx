@@ -17,6 +17,7 @@ import { FlipHorizontalIcon, FlipVerticalIcon, RotateCwIcon, ZoomInIcon } from "
 
 import { buttonVariants } from "@/components/ui/button"
 import { cn, cnState } from "@/lib/utils"
+import { Orientation } from "@/lib/orientation"
 
 type ImageCropperLabels = {
   zoom: string
@@ -40,10 +41,12 @@ type ImageCropperProps = ComponentProps<typeof ImageCropperPrimitive> & {
   labels?: Partial<ImageCropperLabels>
 }
 
+const FRAME_MODE = "frame" satisfies ImageCropperProps["mode"]
+
 /** Without children, renders the image with its selection, then zoom, rotate and flip controls. */
 function ImageCropper({ className, children, alt = "", labels: ownLabels, ...props }: ImageCropperProps) {
   const labels = { ...imageCropperLabels, ...ownLabels }
-  const frame = props.mode === "frame"
+  const frame = props.mode === FRAME_MODE
   return (
     <ImageCropperPrimitive className={cnState("flex w-full flex-col gap-items", className)} {...props}>
       {children ?? (
@@ -187,7 +190,7 @@ function ImageCropperFlip({
   direction,
   ...props
 }: ComponentProps<typeof ImageCropperFlipPrimitive>) {
-  const vertical = direction === "vertical"
+  const vertical = direction === Orientation.vertical
   return (
     <ImageCropperFlipPrimitive direction={direction} className={cnState(labelledButtonClassName, className)} {...props}>
       {children ?? (

@@ -1,7 +1,7 @@
 import { useState } from "react"
 
-import { VoiceInput, type VoiceInputState } from "@/components/ui/voice-input"
-import { requestMicrophone, stopStream } from "@/lib/microphone"
+import { VoiceInput, VoiceInputState, VoiceInputVariant } from "@/components/ui/voice-input"
+import { MicrophoneState, requestMicrophone, stopStream } from "@/lib/microphone"
 import { Toggle } from "@/components/ui/toggle"
 
 import { Section } from "../section"
@@ -21,7 +21,7 @@ function speechLikeStream() {
 
 type Source = { stream: MediaStream; stop: () => void }
 
-function DemoVoiceInput({ variant, microphone }: { variant: "button" | "bar"; microphone: boolean }) {
+function DemoVoiceInput({ variant, microphone }: { variant: VoiceInputVariant; microphone: boolean }) {
   const [state, setState] = useState<VoiceInputState>("idle")
   const [source, setSource] = useState<Source | null>(null)
   const [startedAt, setStartedAt] = useState<number>()
@@ -31,7 +31,7 @@ function DemoVoiceInput({ variant, microphone }: { variant: "button" | "bar"; mi
     let next: Source
     if (microphone) {
       const result = await requestMicrophone()
-      if (result.state !== "listening") {
+      if (result.state !== MicrophoneState.listening) {
         setState(result.state)
         return
       }
@@ -47,7 +47,7 @@ function DemoVoiceInput({ variant, microphone }: { variant: "button" | "bar"; mi
     source?.stop()
     setSource(null)
     setState(next)
-    if (next === "processing") setTimeout(() => setState("idle"), 1200)
+    if (next === VoiceInputState.processing) setTimeout(() => setState("idle"), 1200)
   }
 
   return (
@@ -56,7 +56,11 @@ function DemoVoiceInput({ variant, microphone }: { variant: "button" | "bar"; mi
       state={state}
       stream={source?.stream}
       startedAt={startedAt}
-      labels={variant === "bar" ? { group: "Voice note", toggle: "Record note", cancel: "Discard note" } : undefined}
+      labels={
+        variant === VoiceInputVariant.bar
+          ? { group: "Voice note", toggle: "Record note", cancel: "Discard note" }
+          : undefined
+      }
       onStart={() => void start()}
       onConfirm={() => finish("processing")}
       onCancel={() => finish("idle")}

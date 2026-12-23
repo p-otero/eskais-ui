@@ -11,9 +11,13 @@ type SolarPlace = {
   utcOffset: number
 }
 
+/** A day with a sunrise and a sunset, or a polar day or night with neither. */
+export const SolarDayKind = { day: "day", polarDay: "polar-day", polarNight: "polar-night" } as const
+export type SolarDayKind = (typeof SolarDayKind)[keyof typeof SolarDayKind]
+
 /** The day's sun in local minutes since midnight; `sunrise` and `sunset` are missing in a polar day or night. */
 type SolarDay = {
-  kind: "day" | "polar-day" | "polar-night"
+  kind: SolarDayKind
   sunrise: number | undefined
   sunset: number | undefined
   noon: number
@@ -96,8 +100,8 @@ function crossingUtc(place: SolarPlace, side: -1 | 1, from: number) {
     const cosHourAngle =
       (Math.cos(sunriseZenith * radians) - Math.sin(latitude) * Math.sin(declination)) /
       (Math.cos(latitude) * Math.cos(declination))
-    if (cosHourAngle > 1) return "polar-night" as const
-    if (cosHourAngle < -1) return "polar-day" as const
+    if (cosHourAngle > 1) return SolarDayKind.polarNight
+    if (cosHourAngle < -1) return SolarDayKind.polarDay
     const hourAngle = Math.acos(cosHourAngle) * degrees
     at = 720 - 4 * (place.longitude - side * hourAngle) - equationOfTime
   }
@@ -111,10 +115,11 @@ function solarDay(place: SolarPlace): SolarDay {
   const rise = crossingUtc(place, -1, noonUtc - 360)
   const set = crossingUtc(place, 1, noonUtc + 360)
   if (typeof rise === "string" || typeof set === "string") {
-    const kind = rise === "polar-day" || set === "polar-day" ? "polar-day" : "polar-night"
+    const kind =
+      rise === SolarDayKind.polarDay || set === SolarDayKind.polarDay ? SolarDayKind.polarDay : SolarDayKind.polarNight
     return { kind, sunrise: undefined, sunset: undefined, noon }
   }
-  return { kind: "day", sunrise: local(place, rise), sunset: local(place, set), noon }
+  return { kind: SolarDayKind.day, sunrise: local(place, rise), sunset: local(place, set), noon }
 }
 
 const offsetPattern = /GMT(?:([+-])(\d{1,2})(?::?(\d{2}))?)?/

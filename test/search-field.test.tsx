@@ -7,6 +7,7 @@ import { expect, test, vi } from "vitest"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { SearchField } from "@/components/ui/search-field"
 import { searchField, type SearchFieldInput } from "@/components/ui/search-field-primitive"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -100,9 +101,7 @@ test("an agent can find the search field, type a query and run it", async () => 
   render(<SearchField label="Search projects" onSearch={onSearch} />)
   await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

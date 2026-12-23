@@ -435,8 +435,8 @@ function waitsFor(locator, options) {
     .catch(() => false)
 }
 
-// Workaround: the dialog has stopped moving: its enter transition, a drawer's snap, or a move after a viewport change. Polls the
-// rect rather than the animations, which a busy WebKit can start late.
+// Workaround: the dialog has stopped moving: its enter transition, a drawer's snap or slide from the side, or a move after a
+// viewport change. Polls the rect rather than the animations, which a busy WebKit can start late.
 function settled(page) {
   const waitMs = engine.startsWith("webkit") ? 100 : 0
   const minFrames = engine.startsWith("webkit") ? 4 : 2
@@ -455,8 +455,8 @@ function settled(page) {
           )
             animation.finish()
         }
-        const { top, bottom } = dialog.getBoundingClientRect()
-        const key = `${String(Math.round(top))} ${String(Math.round(bottom))}`
+        const { left, top, right, bottom } = dialog.getBoundingClientRect()
+        const key = [left, top, right, bottom].map((edge) => String(Math.round(edge))).join(" ")
         const now = performance.now()
         const last = globalThis.lastDialogRect
         const moving = document
@@ -610,9 +610,14 @@ async function close(cell, label, page, device, item, geometry) {
     )
   }
   if (point && item.dismissible !== false) {
+    // Spec: the wheel above moves a drawer, which springs back; a press while it moves belongs to that gesture, so the
+    // tap waits until the sheet is still again.
+    await settled(page)
     if (device.touch === false) await page.mouse.click(point[0], point[1])
     else await page.touchscreen.tap(point[0], point[1])
-    const closed = await waitsFor(topDialog(page), { state: "hidden", timeout: 2000 })
+    // Spec: the tap starts the close and the exit transition runs in wall-clock time, which a loaded machine stretches
+    // past 2 s, so it waits as long as the page's other steps.
+    const closed = await waitsFor(topDialog(page), { state: "hidden" })
     check(cell, `${label}: a backdrop tap closes it`, closed, `tapped ${point.map(Math.round).join(", ")}`)
     if (closed) return
   }
@@ -624,7 +629,9 @@ async function checkCase(page, device, item) {
   const label = `${caseName(item)} ${device.name}`
   const cell = [device.name, caseName(item), "opened"]
   const scrolled = await open(page, device, item)
-  const opened = await waitsFor(topDialog(page), { timeout: 3000 })
+  // Spec: a dialog the page opens itself waits for the page to load its code and render, which the page's own timeout
+  // covers; one opened from a trigger has 3 s.
+  const opened = await waitsFor(topDialog(page), item.trigger ? { timeout: 3000 } : {})
   check(cell, `${label}: opens`, opened)
   if (!opened) return
   await settled(page)

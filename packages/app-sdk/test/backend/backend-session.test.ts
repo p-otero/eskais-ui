@@ -1,25 +1,22 @@
+import { runGoverned } from "../../src/action/governed.ts"
 import { afterEach, describe, expect, test, vi } from "vitest"
 
 import {
-  ActionTargetKind,
-  backendSession,
-  createBackendClient,
-  dataLabelsEn,
-  dataLabelsEs,
+  TargetKind,
   defineErrors,
   ErrorReason,
-  isRecord,
   onSessionEnd,
-  Operation,
   ServiceFailure,
   SessionEndReason,
-  SignInCode,
-  signInErrors,
-  type SignInInput,
 } from "../../src/index.ts"
+import { backendSession, createBackendClient, type SignInInput } from "../../src/entry/auth.ts"
+import { featureLabelsEn, featureLabelsEs } from "../../src/testing/index.ts"
+import { isRecord, signInErrors } from "../../src/entry/blocks.ts"
+import { Operation } from "../../src/index.ts"
+import { SignInCode } from "../../src/backend/backend-session.ts"
 import { avery, benchBackend, type BenchUser } from "./session-backend.ts"
 
-const none = { kind: ActionTargetKind.none } as const
+const none = { kind: TargetKind.none } as const
 
 function setup(options: { springErrors?: boolean; cookie?: string } = {}) {
   const server = benchBackend(options)
@@ -69,28 +66,28 @@ describe("backendSession", () => {
 
   test("signing in posts the email and resolves with the user", async () => {
     const { server, account } = setup()
-    await expect(account.signIn.execute(none, { email: avery.email })).resolves.toEqual(avery)
+    await expect(runGoverned(account.signIn, none, { email: avery.email })).resolves.toEqual(avery)
     expect(server.calls.at(-1)).toMatchObject({ method: "POST", url: "/api/session" })
   })
 
   test("an unknown email fails on the email field, in the reader's language", async () => {
     const { account } = setup()
-    const error = await rejection(account.signIn.execute(none, { email: "nobody@tasks.example" }))
+    const error = await rejection(runGoverned(account.signIn, none, { email: "nobody@tasks.example" }))
     expect(error.fields).toEqual([
       { path: "email", code: SignInCode.unknownEmail, message: "No account with this email." },
     ])
-    expect(signInErrors(error, dataLabelsEs.session, "x")).toEqual({
+    expect(signInErrors(error, featureLabelsEs.session, "x")).toEqual({
       form: undefined,
       fields: { email: "No hay ninguna cuenta con este correo." },
     })
-    const empty = await rejection(account.signIn.execute(none, { email: "" }))
-    expect(signInErrors(empty, dataLabelsEn.session, "x").fields).toEqual({ email: "Enter your email." })
+    const empty = await rejection(runGoverned(account.signIn, none, { email: "" }))
+    expect(signInErrors(empty, featureLabelsEn.session, "x").fields).toEqual({ email: "Enter your email." })
   })
 
   test("Spring's 400 lands on the email field as the backend wrote it", async () => {
     const { account } = setup({ springErrors: true })
-    const error = await rejection(account.signIn.execute(none, { email: "x@y.z" }))
-    expect(signInErrors(error, dataLabelsEn.session, "x").fields).toEqual({ email: "No account with this email." })
+    const error = await rejection(runGoverned(account.signIn, none, { email: "x@y.z" }))
+    expect(signInErrors(error, featureLabelsEn.session, "x").fields).toEqual({ email: "No account with this email." })
   })
 
   test("a 401 to the sign-in is wrong credentials, never a session end", async () => {
@@ -101,10 +98,10 @@ describe("backendSession", () => {
         fetch: () => Promise.resolve(Response.json({ message: "Bad credentials." }, { status: 401 })),
       }),
     })
-    const error = await rejection(account.signIn.execute(none, { email: "a@b.c", password: "nope" }, { errors }))
+    const error = await rejection(runGoverned(account.signIn, none, { email: "a@b.c", password: "nope" }, { errors }))
     expect(reauthenticate).not.toHaveBeenCalled()
     expect(error).toMatchObject({ reason: ErrorReason.validation, code: SignInCode.invalidCredentials })
-    expect(signInErrors(error, dataLabelsEn.session, "x")).toEqual({
+    expect(signInErrors(error, featureLabelsEn.session, "x")).toEqual({
       form: "The email or password isn't right.",
       fields: {},
     })
@@ -119,7 +116,7 @@ describe("backendSession", () => {
     )
     const { server, account } = setup({ cookie: "sid=s1" })
     server.signInAs("s1")
-    await account.signOut.execute(none)
+    await runGoverned(account.signOut, none)
     order.push(...server.calls.map((call) => `${call.method} ${call.url}`))
     expect(order).toEqual([`end:${SessionEndReason.logout}`, "DELETE /api/session"])
     expect(server.sessions.size).toBe(0)
@@ -127,7 +124,7 @@ describe("backendSession", () => {
     const gone = backendSession({
       backend: createBackendClient({ fetch: () => Promise.resolve(Response.json({}, { status: 401 })) }),
     })
-    await expect(gone.signOut.execute(none)).resolves.toBeUndefined()
+    await expect(runGoverned(gone.signOut, none)).resolves.toBeUndefined()
   })
 
   test("a 401 on any call ends the session and opens the sign-in page with the page the person was on", async () => {

@@ -1,4 +1,5 @@
-import { defineBulkAction, SelectionMode } from "@eskais/app-sdk"
+import { defineBulkAction } from "@eskais/app-sdk"
+import { SelectionMode } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -6,9 +7,10 @@ import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceTable, SelectionBarVisibility } from "@/components/ui/resource-table"
 
-import { backoffice, type Customer } from "./fixtures/backoffice"
+import { backoffice } from "./fixtures/backoffice"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 const agent = createAgent()
@@ -18,10 +20,9 @@ afterEach(cleanup)
 function setup(selectionBar?: SelectionBarVisibility) {
   const office = backoffice()
   const ran: number[] = []
-  const refund = defineBulkAction<Customer>({
+  const refund = defineBulkAction(office.customers, {
     id: "customers.refund",
     label: "Reembolsar",
-    resource: office.customers,
     each: (row) => {
       ran.push(row.id)
       return Promise.resolve()
@@ -31,13 +32,15 @@ function setup(selectionBar?: SelectionBarVisibility) {
   const layer = (children: ReactNode) => (
     <DataLayer client={client} router={office.router} locale={spanish}>
       {children}
+      <NavDialogs />
     </DataLayer>
   )
   render(
     layer(
       <ResourceTable
         resource={office.customers}
-        actions={[refund]}
+        rowActions={[refund]}
+        bulkActions={[refund]}
         selection={SelectionMode.multiple}
         {...(selectionBar === undefined ? {} : { selectionBar })}
       />,

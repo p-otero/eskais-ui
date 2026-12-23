@@ -1,5 +1,5 @@
 import type { TestResetOptions } from "../controller/harness-types.ts"
-import { isRecord } from "../core/guards.ts"
+import { isRecord, isString } from "../core/guards.ts"
 import type { BrowserHarnessOptions, FastCaptureOptions } from "./browser-harness.ts"
 import {
   createBrowserSuite,
@@ -11,10 +11,13 @@ import {
 } from "./e2e-suite.ts"
 import { PngDiffKind, type PngDiffOptions } from "./png-diff.ts"
 import {
+  appearanceVariants,
   runVisualMatrix,
+  type AppearanceAxes,
   type VisualBaselineStore,
   type VisualMatrixOptions,
   type VisualMatrixReport,
+  type VisualMode,
   type VisualScreen,
   type VisualVariant,
 } from "./visual-matrix.ts"
@@ -85,7 +88,7 @@ export type PlaywrightTabOpenerOptions<P extends SuitePage = SuitePage> = {
 }
 
 /**
- * Builds an `openTab` callback compatible with both `createBrowserSuite` and `runVisualMatrix` from any Playwright
+ * Builds an `openTab` callback for `createE2E` and `visualMatrix` from any Playwright
  * `Browser`, removing repeated `newContext` / cookie / viewport / `goto` setup boilerplate.
  */
 export function playwrightTabOpener<P extends SuitePage = SuitePage>(
@@ -210,7 +213,7 @@ export function formatReport(report: BrowserSuiteReport | VisualMatrixReport): s
         return `  - ${entry.name}: size mismatch (${String(diff.width)}x${String(diff.height)})`
       }
       if (diff.kind === PngDiffKind.missingBaseline) {
-        return `  - ${entry.name}: missing baseline`
+        return `  - ${entry.name}: missing baseline (run with mode "update" to write it)`
       }
       return `  - ${entry.name}: ${(diff.diffRatio * 100).toFixed(3)}% pixels differ (${String(diff.diffPixels)}/${String(diff.totalPixels)})`
     })
@@ -230,12 +233,27 @@ export function assertReportOk(report: BrowserSuiteReport | VisualMatrixReport):
   if (!report.ok) throw new Error(formatReport(report))
 }
 
+/** A directory of PNG files (`"e2e/__snapshots__"`), or a store of your own. */
+export type VisualBaselines = string | VisualBaselineStore
+
+const storeOf = (baselines: VisualBaselines | undefined) => (isString(baselines) ? fsBaselines(baselines) : baselines)
+
+function variantsOf(input: {
+  variants?: readonly VisualVariant[] | undefined
+  appearance?: AppearanceAxes | undefined
+}) {
+  if (input.variants !== undefined) return input.variants
+  return appearanceVariants(input.appearance ?? {})
+}
+
 export type E2EVisualInput = {
   screens: readonly VisualScreen[]
-  variants: readonly VisualVariant[]
+  /** Named appearances; or `appearance`, whose axes multiply. */
+  variants?: readonly VisualVariant[] | undefined
+  appearance?: AppearanceAxes | undefined
   lanes?: number | undefined
-  baselines?: VisualBaselineStore | undefined
-  updateBaselines?: boolean | undefined
+  baselines?: VisualBaselines | undefined
+  mode?: VisualMode | undefined
   diff?: PngDiffOptions | undefined
   capture?: FastCaptureOptions | undefined
   freezeAnimations?: boolean | undefined
@@ -248,10 +266,10 @@ export type CreateE2EOptions<P extends SuitePage = SuitePage> = {
   lanes?: number | undefined
   /** Default parallel isolated tabs for Tier 3 visual matrices. Default `4`. */
   visualLanes?: number | undefined
-  /** Default baseline store for Tier 3 visual matrices (e.g. `fsBaselines("e2e/__snapshots__")`). */
-  baselines?: VisualBaselineStore | undefined
-  /** Default `updateBaselines` flag for Tier 3 visual matrices. */
-  updateBaselines?: boolean | undefined
+  /** Default baselines for visual matrices: a directory (`"e2e/__snapshots__"`) or a store. */
+  baselines?: VisualBaselines | undefined
+  /** Default mode for Tier 3 visual matrices: `compare` (a missing baseline fails), `update` or `capture`. */
+  visualMode?: VisualMode | undefined
   /** Require `<AppTestHarness>` on each Tier 2 tab (default `true`). Set `false` for static sites without a harness. */
   requireHarness?: boolean | undefined
   /** Default options merged into every Tier 2 pre-flow `harness.reset()` (e.g. `{ remount: false }`). */
@@ -278,9 +296,38 @@ export type E2ERunner<P extends SuitePage = SuitePage> = {
   close: () => Promise<void>
 }
 
+export type VisualMatrixInput = E2EVisualInput & {
+  /** Opens one isolated tab, signed in and at the app's origin; `playwrightTabOpener` makes one. */
+  openTab: VisualMatrixOptions["openTab"]
+  harness?: BrowserHarnessOptions | undefined
+  /** Default `true`: rejects with every capture that differs. `false` resolves with the report instead. */
+  assert?: boolean | undefined
+}
+
 /**
- * Unified declarative runner combining Tier 2 (`createBrowserSuite`) and Tier 3 (`runVisualMatrix`) over a single
- * `openTab` setup, with built-in formatted assertions (`assertFlows`, `assertVisual`).
+ * Captures every screen in every appearance across parallel tabs and compares each with its baseline: a missing one
+ * fails, `mode: "update"` writes them. Rejects with the captures that differ unless `assert` is `false`.
+ */
+export async function visualMatrix(input: VisualMatrixInput): Promise<VisualMatrixReport> {
+  const report = await runVisualMatrix({
+    screens: input.screens,
+    variants: variantsOf(input),
+    openTab: input.openTab,
+    lanes: input.lanes,
+    baselines: storeOf(input.baselines),
+    mode: input.mode,
+    diff: input.diff,
+    capture: input.capture,
+    freezeAnimations: input.freezeAnimations,
+    harness: input.harness,
+  })
+  if (input.assert !== false) assertReportOk(report)
+  return report
+}
+
+/**
+ * Runs browser flows on reused tabs and visual matrices over one `openTab`, with formatted assertions
+ * (`assertFlows`, `assertVisual`).
  */
 export function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOptions<P>): E2ERunner<P> {
   const suite = createBrowserSuite({
@@ -305,11 +352,11 @@ export function createE2E<P extends SuitePage = SuitePage>(options: CreateE2EOpt
   const runVisual = (input: E2EVisualInput): Promise<VisualMatrixReport> => {
     const matrixOptions: VisualMatrixOptions = {
       screens: input.screens,
-      variants: input.variants,
+      variants: variantsOf(input),
       openTab: options.openTab,
       lanes: input.lanes ?? options.visualLanes,
-      baselines: input.baselines ?? options.baselines,
-      updateBaselines: input.updateBaselines ?? options.updateBaselines,
+      baselines: storeOf(input.baselines ?? options.baselines),
+      mode: input.mode ?? options.visualMode,
       diff: input.diff,
       capture: input.capture,
       freezeAnimations: input.freezeAnimations,

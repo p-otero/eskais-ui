@@ -1,9 +1,9 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
-  ColumnKind,
   defineLocale,
   defineNav,
   defineResource,
+  defineValues,
   Gender,
   memoryRouter,
   memoryService,
@@ -26,6 +26,7 @@ import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourcePage } from "@/components/ui/resource-page"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
+import { data, text, choice } from "@/components/ui/fields"
 
 afterEach(cleanup)
 
@@ -67,13 +68,20 @@ function Layer({ children, router }: { children: ReactNode; router: RouterAdapte
 
 function lines(options: { readOnly?: boolean; routes?: ResourceRoutes<Line, number> } = {}) {
   const service = memoryService(line, { rows })
-  return defineResource<Line>()({
-    key: "lines",
+  return defineResource<Line>()("lines", {
+    one: "Línea",
+    other: "Líneas",
     schema: line,
     service: options.readOnly === true ? readOnlyService(service) : service,
     title: (row) => row.sku,
-    ...(options.routes ? { routes: options.routes } : {}),
-    columns: [{ key: "sku" }, { key: "status", as: ColumnKind.status, tones: { open: "info", shipped: "success" } }],
+    fields: {
+      id: data(z.number()),
+      sku: text({ label: "Referencia" }),
+      status: choice(
+        defineValues({ open: { label: "Abierta", tone: "info" }, shipped: { label: "Enviada", tone: "success" } }),
+        { label: "Estado", required: true },
+      ),
+    },
     detail: {
       tabs: [
         { id: "tracking", content: (row) => <p>Seguimiento de {row.sku}</p> },
@@ -82,6 +90,7 @@ function lines(options: { readOnly?: boolean; routes?: ResourceRoutes<Line, numb
       sections: [{ id: "notes", title: "Notas", content: (row) => <p>Sin notas para {row.sku}</p> }],
       aside: (row) => <p>Al lado de {row.sku}</p>,
     },
+    ...(options.routes ? { routes: options.routes } : {}),
   })
 }
 

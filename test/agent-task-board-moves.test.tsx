@@ -5,16 +5,16 @@ import { useState } from "react"
 import { expect, test, vi } from "vitest"
 
 import { AgentTaskBoard, moveTask, type TaskMove } from "@/components/ui/agent-task-board"
-import type { AgentApproval } from "@/components/ui/agent-task-board-primitive"
-import type { TaskView } from "@/lib/agent-task-types"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
+import { isOnPage } from "./agent-snapshot"
+import type { AgentApproval } from "@/lib/agent-task-board-model"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const onPage = () =>
-  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+const onPage = () => agent.snapshot().filter(isOnPage)
 const cardIds = (column: string) =>
   [
     ...(document
@@ -41,9 +41,9 @@ function Movable({ onMove, agentApproval }: { onMove?: (move: TaskMove) => void;
 test("moveTask changes the status and puts the task before another, or after its column's last", () => {
   const moved = moveTask(sampleTasks, "T-012", "working", "T-014")
   expect(moved.find((task) => task.id === "T-012")?.status).toBe("working")
-  const working = moved.filter((task) => task.status === "working").map((task) => task.id)
+  const working = moved.filter((task) => task.status === TaskStatus.working).map((task) => task.id)
   expect(working).toEqual(["T-012", "T-014"])
-  const atEnd = moveTask(sampleTasks, "T-012", "working", null).filter((task) => task.status === "working")
+  const atEnd = moveTask(sampleTasks, "T-012", "working", null).filter((task) => task.status === TaskStatus.working)
   expect(atEnd.map((task) => task.id)).toEqual(["T-014", "T-012"])
   expect(moveTask(sampleTasks, "nope", "done", null)).toEqual(sampleTasks)
 })

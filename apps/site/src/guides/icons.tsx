@@ -64,6 +64,7 @@ import { ToggleGroup } from "@/components/ui/toggle-group"
 
 import { A, Article, Code, DocTable, DocTitle, H2, P, Pre, Ul } from "../docs/prose"
 import { shadcnRegistryAdd } from "../package-manager"
+import { shadcn } from "../release"
 
 const gallery: [name: string, icon: LucideIcon, usedBy: string][] = [
   ["ChevronDownIcon", ChevronDownIcon, "Select, Accordion, Collapsible, NavigationMenu"],
@@ -162,7 +163,7 @@ function Gallery() {
 
 const install = `npm install lucide-react
 ${shadcnRegistryAdd("npm")}
-npx shadcn@latest add @eskais/icon`
+npx ${shadcn} add @eskais/icon`
 
 const importByName = `import { ChevronDownIcon, TrashIcon } from "lucide-react"
 

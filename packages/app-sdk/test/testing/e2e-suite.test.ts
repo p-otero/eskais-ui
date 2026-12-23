@@ -4,13 +4,9 @@ import { QueryClient } from "@tanstack/react-query"
 import { afterEach, describe, expect, test } from "vitest"
 
 import { TEST_HARNESS_KEY } from "../../src/controller/harness-types.ts"
-import { createResourceList } from "../../src/react/index.ts"
-import {
-  createBrowserSuite,
-  createControllerTestHost,
-  type HarnessPageCall,
-  type SuitePage,
-} from "../../src/testing/index.ts"
+import { createResourceList } from "../../src/react/list-controller.ts"
+import type { HarnessPageCall } from "../../src/testing/browser-harness.ts"
+import { createBrowserSuite, createControllerTestHost, type SuitePage } from "../../src/testing/e2e-suite.ts"
 import { backoffice } from "../fixtures.ts"
 
 afterEach(() => {
@@ -31,6 +27,8 @@ function fakeSuitePage() {
     settled: () => Promise.resolve(),
     epoch: () => epoch,
     activeControllers: () => 1,
+    layers: () => 1,
+    pending: () => [],
   })
   function on(event: "pageerror", listener: (error: Error) => void): void
   function on(event: "console", listener: (message: { type: () => string; text: () => string }) => void): void
@@ -171,6 +169,8 @@ describe("createBrowserSuite", () => {
       settled: () => Promise.resolve(),
       epoch: () => 1,
       activeControllers: () => 1,
+      layers: () => 1,
+      pending: () => [],
     })
 
     const page: SuitePage = {
@@ -283,5 +283,112 @@ describe("createBrowserSuite", () => {
 
     await suite.close()
     expect(closedTabs).toBe(2)
+  })
+
+  test("never gives one tab to two flows at once: run and runAll queue for it", async () => {
+    let opened = 0
+    const busy = new Map<number, number>()
+    let overlap = 0
+    const suite = createBrowserSuite<SuitePage & { id: number }>({
+      requireHarness: false,
+      lanes: 1,
+      openTab: () => {
+        opened += 1
+        return Promise.resolve({
+          page: { id: opened, evaluate: () => Promise.resolve(null) },
+          close: () => Promise.resolve(),
+        })
+      },
+    })
+    const order: string[] = []
+    const enter = (id: number) => {
+      const now = (busy.get(id) ?? 0) + 1
+      busy.set(id, now)
+      if (now > 1) overlap += 1
+    }
+    const leave = (id: number) => {
+      busy.set(id, (busy.get(id) ?? 1) - 1)
+    }
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const held = suite.run({
+      id: "A",
+      run: async ({ page }) => {
+        enter(page.id)
+        entered.resolve()
+        await gate.promise
+        order.push("A")
+        leave(page.id)
+      },
+    })
+    await entered.promise
+    const queued = suite.runAll([
+      {
+        id: "B",
+        run: ({ page }) => {
+          enter(page.id)
+          order.push("B")
+          leave(page.id)
+          return Promise.resolve()
+        },
+      },
+    ])
+    const alsoQueued = suite.run({
+      id: "C",
+      run: ({ page }) => {
+        enter(page.id)
+        order.push("C")
+        leave(page.id)
+        return Promise.resolve()
+      },
+    })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(order).toEqual([])
+    gate.resolve()
+    const [first, report, third] = await Promise.all([held, queued, alsoQueued])
+    expect([first.ok, report.ok, third.ok]).toEqual([true, true, true])
+    expect(order).toEqual(["A", "B", "C"])
+    expect(overlap).toBe(0)
+    expect(opened).toBe(1)
+    await suite.close()
+  })
+
+  test("closes a tab whose harness never got ready, and rejects flows still queued on close", async () => {
+    let closed = 0
+    const failing = createBrowserSuite({
+      openTab: () =>
+        Promise.resolve({
+          page: { evaluate: () => Promise.reject(new Error("ready failed")) },
+          close: () => {
+            closed += 1
+            return Promise.resolve()
+          },
+        }),
+    })
+    await expect(failing.run({ id: "never", run: () => Promise.resolve() })).rejects.toThrow("ready failed")
+    expect(closed).toBe(1)
+    await failing.close()
+    expect(closed).toBe(1)
+
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const suite = createBrowserSuite({
+      requireHarness: false,
+      openTab: () =>
+        Promise.resolve({ page: { evaluate: () => Promise.resolve(null) }, close: () => Promise.resolve() }),
+    })
+    const held = suite.run({
+      id: "held",
+      run: async () => {
+        entered.resolve()
+        await gate.promise
+      },
+    })
+    await entered.promise
+    const waiting = suite.run({ id: "waiting", run: () => Promise.resolve() })
+    await suite.close()
+    await expect(waiting).rejects.toThrow(/closed/u)
+    gate.resolve()
+    await held
   })
 })

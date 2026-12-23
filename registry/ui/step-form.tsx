@@ -20,6 +20,7 @@ import { StepFormProgress } from "@/components/ui/step-form-progress"
 import { useHeadingFocus, useSeenFields, useSubmitInterceptor } from "@/components/ui/use-step-form"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
+import { StepDirection } from "@/components/ui/use-step-form"
 
 type FormStep<Values extends FieldValues = FieldValues> = {
   /** Stable id, reported by `onStepChange` and accepted by `step` and `defaultStep`. */
@@ -36,8 +37,6 @@ type FormStep<Values extends FieldValues = FieldValues> = {
    */
   validate?: (values: Values) => unknown
 }
-
-type StepDirection = "next" | "back" | "error"
 
 type StepChangeDetails = {
   index: number
@@ -288,5 +287,5 @@ function StepForm<Schema extends StandardSchemaV1>(props: StepFormProps<Schema>)
   return <StepFormFrame {...props} />
 }
 
-export { StepForm, StepFormFrame }
-export type { FormStep, StepChangeDetails, StepDirection, StepFormLabels, StepFormProps }
+export { StepDirection, StepForm, StepFormFrame }
+export type { FormStep, StepChangeDetails, StepFormLabels, StepFormProps }

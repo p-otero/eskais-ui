@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useDeferredValue,
   useState,
   useSyncExternalStore,
   type ComponentProps,
@@ -15,7 +16,7 @@ import { ShellMainColumn } from "@/components/ui/shell-main"
 import { ShellSidebarSections, useMobileNavItems } from "@/components/ui/shell-nav"
 import {
   placedIn,
-  type ShellMain,
+  ShellMain,
   type ShellPlacement,
   type ShellRoute,
   type ShellRouteGroup,
@@ -29,7 +30,8 @@ import {
   CommandDialogTrigger,
   createCommandDialogController,
 } from "@/components/ui/command-dialog"
-import { MobileNav } from "@/components/ui/mobile-nav"
+import type { MobileNavProps } from "@/components/ui/mobile-nav"
+import { LoadStart, lazyModule, useDeclaredModule } from "@/components/ui/use-lazy-module"
 import {
   Sidebar,
   SidebarTrigger,
@@ -38,6 +40,7 @@ import {
   type SidebarGroupSpacing,
   type SidebarLabels,
   type SidebarState,
+  SidebarCollapse,
 } from "@/components/ui/sidebar"
 import { setSidebarDrawerOpen } from "@/components/ui/sidebar-trigger"
 import { SkipLink } from "@/components/ui/skip-link"
@@ -45,6 +48,7 @@ import { Topbar } from "@/components/ui/topbar"
 import { mediaQueryStore, narrowQuery } from "@/components/ui/use-media-query"
 import { ShellSidebarContext, useShellRoutes, useShellSidebar } from "@/components/ui/use-shell"
 import { cn, cssVars } from "@/lib/utils"
+import { SidebarPlacement } from "@/lib/sidebar-placement"
 
 type ShellLabels = {
   skipToContent: string
@@ -64,6 +68,9 @@ type ShellLabels = {
   searchPlaceholder?: string
   /** Shown when nothing in the palette matches. */
   empty: string
+  /** Shown in the palette when its list couldn't load, with a button named `retry`. */
+  failed: string
+  retry: string
   openNavigation: string
   closeNavigation: string
   collapseSidebar: string
@@ -80,6 +87,8 @@ const shellLabels: ShellLabels = {
   palette: "Command palette",
   search: "Find a page or command",
   empty: "No results",
+  failed: "The palette couldn't load",
+  retry: "Try again",
   openNavigation: "Open navigation",
   closeNavigation: "Close navigation",
   collapseSidebar: "Collapse sidebar",
@@ -159,7 +168,7 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
    */
   sidebarShortcut?: string
   /** `rail` keeps icons when collapsed; `hide` slides the sidebar away. Rail when every route has an icon. */
-  collapse?: "rail" | "hide"
+  collapse?: SidebarCollapse
   /** The sidebar's own density, apart from the page's, which `<main>` keeps. Follows the page when left out. */
   sidebarDensity?: SidebarDensity
   /** The space between the sidebar's groups: `"default"`, `"compact"`, or a length or `var()`. */
@@ -196,9 +205,23 @@ type ShellProps<Route extends ShellRoute = ShellRoute> = Omit<ComponentProps<"di
   children?: ReactNode
 }
 
-type ShellSidebarPlacement = "full-height" | "below-topbar"
+export type ShellSidebarPlacement = SidebarPlacement
 
 const narrowScreen = mediaQueryStore(narrowQuery)
+
+// Perf: the bottom bar shows only on narrow screens, so wide ones never load it; a narrow one keeps its room for it.
+const withoutBottomBar = { MobileNav: (_props: MobileNavProps) => null }
+
+// Spec: a bottom bar whose chunk failed to load leaves the page without it; the topbar still opens the navigation.
+const mobileNavPart = lazyModule(() => import("@/components/ui/mobile-nav").catch(() => withoutBottomBar), {
+  start: LoadStart.used,
+})
+
+function MobileNav(props: MobileNavProps) {
+  const { part } = useDeclaredModule(mobileNavPart)
+  if (part !== undefined) return <part.MobileNav {...props} />
+  return <div aria-hidden="true" className="sticky bottom-0 hidden h-(--mobile-nav-offset) shrink-0 narrow:block" />
+}
 
 // Spec: undefined on the server and while hydrating, where CSS decides, so the first paint has the brand in place.
 const unknownWidth = () => undefined
@@ -290,9 +313,10 @@ function Shell<Route extends ShellRoute>({
   const hasMobileNav = mobileNav.items.length > 0
   const mainLayout = routes.find((route) => route.id === currentId)?.main ?? main
 
-  const fullHeight = sidebarPlacement === "full-height"
-  const narrow = useSyncExternalStore(narrowScreen.subscribe, narrowScreen.matches, unknownWidth)
-  const brandInTopbar = !fullHeight || (collapseMode === "hide" && sidebar.collapsed) || narrow === true
+  const fullHeight = sidebarPlacement === SidebarPlacement.fullHeight
+  // Perf: a screen that turns narrow keeps its layout until the bottom bar has loaded, rather than show a fallback.
+  const narrow = useDeferredValue(useSyncExternalStore(narrowScreen.subscribe, narrowScreen.matches, unknownWidth))
+  const brandInTopbar = !fullHeight || (collapseMode === SidebarCollapse.hide && sidebar.collapsed) || narrow === true
   const topbarBrand =
     brand === undefined || brandInTopbar ? (
       brand
@@ -374,7 +398,7 @@ function Shell<Route extends ShellRoute>({
       id={mainId}
       as={Main}
       layout={mainLayout}
-      fills={main === "fill" || routes.some((route) => route.main === "fill")}
+      fills={main === ShellMain.fill || routes.some((route) => route.main === ShellMain.fill)}
       hasMobileNav={hasMobileNav}
     >
       {children}
@@ -434,7 +458,7 @@ function Shell<Route extends ShellRoute>({
             </div>
           </>
         )}
-        {hasMobileNav && (
+        {hasMobileNav && narrow !== false && (
           <MobileNav
             label={labels.mobileNav}
             items={mobileNav.items}
@@ -449,13 +473,4 @@ function Shell<Route extends ShellRoute>({
 }
 
 export { Shell, shellLabels, useShellSidebar }
-export type {
-  ShellMain,
-  ShellRoute,
-  ShellPlacement,
-  ShellRouteGroup,
-  ShellCurrent,
-  ShellLabels,
-  ShellProps,
-  ShellSidebarPlacement,
-}
+export type { ShellMain, ShellRoute, ShellPlacement, ShellRouteGroup, ShellCurrent, ShellLabels, ShellProps }

@@ -4,7 +4,13 @@ import { isValidLocation, type SkyLocation } from "@/components/ui/live-sky-weat
 import { unavailable } from "@/lib/action-refusal"
 
 /** Whether the browser can tell where the person is: not at all, refused, not asked yet, or allowed. */
-type GeolocationAccess = "unsupported" | "denied" | "prompt" | "granted"
+export const GeolocationAccess = {
+  unsupported: "unsupported",
+  denied: "denied",
+  prompt: "prompt",
+  granted: "granted",
+} as const
+export type GeolocationAccess = (typeof GeolocationAccess)[keyof typeof GeolocationAccess]
 
 /** What the sky's actions do, wired by the component. */
 type LiveSkyHandlers = {
@@ -97,9 +103,9 @@ const liveSky = definePrimitive({
       const options = context.options()
       const handlers = ready(options, call)
       if (handlers === false) return false
-      if (options.geolocation === "unsupported")
+      if (options.geolocation === GeolocationAccess.unsupported)
         return unavailable("geolocate", "isn't available: this browser can't tell where it is", { event })
-      if (options.geolocation === "denied") {
+      if (options.geolocation === GeolocationAccess.denied) {
         return unavailable("geolocate", "isn't available: the person denied location access in the browser", { event })
       }
       return handlers.geolocate()
@@ -141,4 +147,4 @@ const liveSky = definePrimitive({
 })
 
 export { liveSky }
-export type { GeolocationAccess, LiveSkyHandlers, LiveSkyOptions }
+export type { LiveSkyHandlers, LiveSkyOptions }

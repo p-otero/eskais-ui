@@ -11,13 +11,14 @@ import {
   type DataTableSort,
 } from "@/components/ui/data-table"
 import { DataState } from "@/components/ui/data-state"
-import { FilterChips } from "@/components/ui/filter-chips"
-import { FilterFields } from "@/components/ui/filter-fields"
-import { countActiveFilters, FilterPanel, FilterPanelTrigger } from "@/components/ui/filter-panel"
+import { LazyFilterPanel } from "@/components/ui/filter-panel-lazy"
+import { countActiveFilters } from "@/components/ui/filter-rules"
 import { FilterScope } from "@/components/ui/filter-scope"
 import { FilterSearch } from "@/components/ui/filter-search"
 import {
   ServerDataTableFilterUi,
+  ServerTableFilters,
+  statusTextOf,
   ServerDataTableFooter,
   ServerTableNavigation,
   ServerTablePageSize,
@@ -26,17 +27,20 @@ import {
   type ServerDataTableLabels,
 } from "@/components/ui/server-data-table-parts"
 import type { RefetchTrigger } from "@/components/ui/server-data-options"
+import { addsUp } from "@/components/ui/server-data-queries"
 import { usePageController, useServerInfinite, useServerPage } from "@/components/ui/use-server-data"
-import { useDelayedFlag, useReachEnd } from "@/components/ui/use-server-table"
+import { useDelayedFlag, useLoadedSort, useReachEnd } from "@/components/ui/use-server-table"
 import { searchFieldOf, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { assumeType } from "@/lib/narrow"
 import { createUrlCodec } from "@/lib/filter-url"
-import type { PageCodecLike, PageController, UrlHistory } from "@/lib/page-controller"
+import { SortMode, type PageCodecLike, type PageController, type UrlHistory } from "@/lib/page-controller"
 import {
   isPagePosition,
+  Navigation,
   pageCountOf,
   pageRange,
   resolveNavigation,
+  TotalKind,
   type NavigationMode,
   type PageResult,
   type PageSource,
@@ -45,6 +49,7 @@ import {
 import type { UrlGrammar } from "@/lib/url-grammar"
 import type { UrlStateAdapter } from "@/lib/url-state"
 import { useLocale } from "@/lib/locale"
+import { RequestStatus } from "@/lib/request-status"
 import { cn } from "@/lib/utils"
 
 type ServerTableUrlState<S extends FilterSchema = FilterSchema> = {
@@ -100,7 +105,7 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
   defaultFilters?: FilterValues<S>
   defaultSort?: readonly SortSpec[]
   /** `"multi"`: Shift+click adds a column to the sort. Default `"single"`. */
-  sortMode?: "single" | "multi"
+  sortMode?: SortMode
   pageSize?: number
   pageSizes?: readonly number[]
   /** Default `"auto"`: page numbers with an exact total, previous and next without, load more for a cursor. */
@@ -134,6 +139,7 @@ type ServerDataTableProps<T, S extends FilterSchema> = Pick<
 }
 
 const toDirection = { asc: "ascending", desc: "descending" } as const
+const fromDirection = { ascending: "asc", descending: "desc" } as const
 const noSort: readonly SortSpec[] = []
 const defaultPageSizes: readonly number[] = [10, 25, 50, 100]
 
@@ -215,7 +221,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   const [panelOpen, setPanelOpen] = useState(false)
   const panelTrigger = useRef<HTMLButtonElement>(null)
 
-  const accumulating = ["load-more", "infinite"].includes(resolveNavigation(source.capabilities, navigationMode))
+  const accumulating = addsUp(source, navigationMode)
   const poll = {
     refetchInterval,
     refetchIntervalInBackground,
@@ -232,59 +238,52 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
   const view = accumulating ? more : paged
   const page = accumulating ? more.pages[0] : paged.result
   const navigation = accumulating ? resolveNavigation(source.capabilities, navigationMode) : paged.navigation
-  const reachEnd = useReachEnd(more.loadMore, navigation === "infinite" && more.hasMore && !more.isFetching)
+  const reachEnd = useReachEnd(more.loadMore, navigation === Navigation.infinite && more.hasMore && !more.isFetching)
 
   const cursorMode = !isPagePosition(state.request.position)
   const index = cursorMode ? state.cursorIndex + 1 : state.page
   const pageCount =
-    navigation === "pages" && view.total.kind === "exact"
+    navigation === Navigation.pages && view.total.kind === TotalKind.exact
       ? pageCountOf(view.total.value, state.size)
       : index + (paged.result?.hasMore ? 1 : 0)
   const fitsOnePage =
     footer !== ServerDataTableFooter.page &&
-    view.total.kind === "exact" &&
+    view.total.kind === TotalKind.exact &&
     pageCount <= 1 &&
     view.total.value <= Math.min(...controller.pageSizes)
   const offset = accumulating ? 0 : (index - 1) * state.size
   const range = pageRange(offset, view.items.length, view.total, accumulating ? undefined : state.size)
   const slow = useDelayedFlag(view.isFetching && !view.isPolling, JSON.stringify(state.request))
-  const statusText =
-    view.status === "error"
-      ? ""
-      : slow || view.status === "pending"
-        ? slow
-          ? labels.loading
-          : ""
-        : range
-          ? footer === ServerDataTableFooter.page && !accumulating
-            ? labels.pageOf(range, locale)
-            : labels.range(range, locale)
-          : labels.noResults
+  const byPage = footer === ServerDataTableFooter.page && !accumulating
+  const statusText = statusTextOf(labels, { status: view.status, slow, range, byPage, locale })
 
   const goToPage = (next: number) => {
-    if (navigation === "pages" || (!cursorMode && Math.abs(next - index) !== 1)) controller.setPage(next)
+    if (navigation === Navigation.pages || (!cursorMode && Math.abs(next - index) !== 1)) controller.setPage(next)
     else if (next > index) controller.next(paged.result)
     else if (next < index) controller.previous(paged.result)
   }
 
+  const [loadedSort, setLoadedSort] = useLoadedSort<DataTableSort>(state.sort)
   const fieldOf = new Map(columns.flatMap((column) => (column.sortField ? [[column.sortField, column.id]] : [])))
   const sorts: DataTableSort[] = state.sort.flatMap((spec) => {
     const columnId = fieldOf.get(spec.field)
     return columnId ? [{ columnId, direction: toDirection[spec.direction] }] : []
   })
   const onSortChange = (next: DataTableSort | null, details: ChangeDetails) => {
+    const column = columns.find((each) => each.id === next?.columnId)
+    setLoadedSort(column?.sortField === undefined && column?.sortValue !== undefined ? next : null)
     if (!next) {
       controller.setSort([])
       return
     }
-    const field = columns.find((column) => column.id === next.columnId)?.sortField
+    const field = column?.sortField
     if (!field) return
     const event = details.event
-    if (sortMode === "multi" && event instanceof MouseEvent && event.shiftKey) {
+    if (sortMode === SortMode.multi && event instanceof MouseEvent && event.shiftKey) {
       controller.toggleSort(field, { additive: true })
       return
     }
-    controller.setSort([{ field, direction: next.direction === "ascending" ? "asc" : "desc" }])
+    controller.setSort([{ field, direction: fromDirection[next.direction] }])
   }
 
   const table = (rows: readonly T[], loading: boolean, empty?: ReactNode) => (
@@ -302,8 +301,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       onPageChange={(next) => {
         goToPage(next)
       }}
-      sort={sorts[0] ?? null}
-      secondarySorts={sorts.slice(1)}
+      sort={loadedSort ?? sorts[0] ?? null}
+      secondarySorts={loadedSort === null ? sorts.slice(1) : []}
       onSortChange={onSortChange}
       loading={loading}
       loadingRows={tableProps.loadingRows ?? Math.min(state.size, 25)}
@@ -316,36 +315,26 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
     />
   )
 
-  const ui = toolbar === undefined ? (filterUi ?? (searchKey ? "search" : "none")) : "custom"
+  const ui =
+    toolbar === undefined
+      ? (filterUi ?? (searchKey ? ServerDataTableFilterUi.search : ServerDataTableFilterUi.none))
+      : "custom"
   const search = searchKey ? <FilterSearch /> : null
   const filterContent =
     ui === "custom" ? (
       toolbar
-    ) : ui === "search" ? (
-      search
-    ) : ui === "chips" ? (
-      <>
-        {search}
-        <FilterChips labels={labels.chips} locale={locale} className="w-auto" />
-      </>
-    ) : ui === "bar" ? (
-      <FilterFields
+    ) : ui === ServerDataTableFilterUi.none ? null : (
+      <ServerTableFilters
+        ui={ui}
+        search={search}
+        labels={labels}
         locale={locale}
-        labels={{ reset: labels.chips?.reset, ...(labels.panel?.field ?? labels.chips?.field) }}
+        panelTrigger={panelTrigger}
+        panelOpen={panelOpen}
+        onPanelOpenChange={setPanelOpen}
+        activeCount={countActiveFilters(schema, state.filter)}
       />
-    ) : ui === "panel" ? (
-      <>
-        {search}
-        <FilterPanelTrigger
-          ref={panelTrigger}
-          open={panelOpen}
-          onOpenChange={setPanelOpen}
-          count={countActiveFilters(schema, state.filter)}
-        >
-          {labels.panel?.title}
-        </FilterPanelTrigger>
-      </>
-    ) : null
+    )
 
   const filterScope = filters && filterContent && (
     <FilterScope
@@ -353,7 +342,10 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       controller={controller}
       label={labels.filters(label)}
       searchPlaceholder={labels.searchPlaceholder(label)}
-      className={cn("flex min-w-0 grow basis-80 flex-wrap gap-items", ui === "bar" ? "items-end" : "items-center")}
+      className={cn(
+        "flex min-w-0 grow basis-80 flex-wrap gap-items",
+        ui === ServerDataTableFilterUi.bar ? "items-end" : "items-center",
+      )}
     >
       {filterContent}
     </FilterScope>
@@ -363,7 +355,7 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
       data-slot="server-data-table-toolbar"
       className={cn(
         "flex min-w-0 flex-wrap gap-items",
-        ui === "bar" ? "items-end" : "items-center",
+        ui === ServerDataTableFilterUi.bar ? "items-end" : "items-center",
         selectionToolbar && "invisible",
       )}
     >
@@ -384,12 +376,12 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           {selectionToolbar}
         </div>
       )}
-      {view.status === "error" ? null : renderSummary?.(page)}
+      {view.status === RequestStatus.error ? null : renderSummary?.(page)}
       <div className="flex min-w-0 items-start gap-section">
         <div className="flex min-w-0 flex-1 flex-col gap-items">
           <DataState
             status={view.status}
-            data={view.status === "success" ? view.items : undefined}
+            data={view.status === RequestStatus.success ? view.items : undefined}
             error={view.error}
             onRetry={view.retry}
             labels={labels}
@@ -398,7 +390,9 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
           >
             {(rows) => table(rows, false)}
           </DataState>
-          {navigation === "infinite" && <div ref={reachEnd} aria-hidden="true" data-slot="server-data-table-end" />}
+          {navigation === Navigation.infinite && (
+            <div ref={reachEnd} aria-hidden="true" data-slot="server-data-table-end" />
+          )}
           <div
             data-slot="server-data-table-footer"
             className="flex flex-wrap items-center justify-between gap-items narrow:flex-col narrow:items-stretch"
@@ -424,7 +418,11 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
                 page={index}
                 pageCount={pageCount}
                 onPageChange={goToPage}
-                empty={fitsOnePage || view.status === "error" || (view.status === "success" && view.items.length === 0)}
+                empty={
+                  fitsOnePage ||
+                  view.status === RequestStatus.error ||
+                  (view.status === RequestStatus.success && view.items.length === 0)
+                }
                 hasMore={more.hasMore}
                 loadingMore={more.isLoadingMore}
                 onLoadMore={more.loadMore}
@@ -433,8 +431,8 @@ function ServerDataTable<T, S extends FilterSchema = Record<never, never>>({
             </div>
           </div>
         </div>
-        {filters && ui === "panel" && (
-          <FilterPanel
+        {filters && ui === ServerDataTableFilterUi.panel && (
+          <LazyFilterPanel
             locale={locale}
             schema={schema}
             controller={controller}

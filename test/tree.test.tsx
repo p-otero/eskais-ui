@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/tree"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -124,9 +125,7 @@ test("no axe violations", async () => {
 test("an agent finds the tree by name and expands and selects an item", async () => {
   render(<Tree aria-label="Project" paths={paths} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const tree = components.find((entry) => entry.label === "Project")
   expect(tree?.actions.length).toBeGreaterThan(0)

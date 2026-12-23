@@ -2,6 +2,7 @@
 
 import { createFastLink, type FastLinkIntent } from "@fast-link/core"
 import { useEffect, useEffectEvent, useState, type RefCallback } from "react"
+import { PointerType } from "@/lib/change-reason"
 
 type FastLinkOptions = {
   /** `false` leaves every press native. */
@@ -39,7 +40,7 @@ type PressIntent = FastLinkIntent & { hashRoute: boolean }
 
 // Workaround: core follows only anchors without a role (or `link`), so an `anchorRole` root is resolved here.
 function pressIntent(event: PointerEvent, root: HTMLElement, anchorRole: string | undefined): PressIntent | null {
-  if (event.defaultPrevented || event.button !== 0 || event.pointerType !== "mouse") return null
+  if (event.defaultPrevented || event.button !== 0 || event.pointerType !== PointerType.mouse) return null
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || handledPresses.has(event)) return null
   const target = event.target instanceof Element ? event.target : null
   const anchor = target?.closest("a")

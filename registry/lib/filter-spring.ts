@@ -1,10 +1,12 @@
 import {
+  type FilterLeaf,
+  FilterLeafType,
+  type FilterNode,
+  FilterOp,
+  type FilterScalar,
   FilterSerializeError,
   scalarText,
   valuesOf,
-  type FilterLeaf,
-  type FilterNode,
-  type FilterScalar,
 } from "@/lib/filter-ast"
 import { checked, type SerializeOptions } from "@/lib/filter-serializers"
 
@@ -24,7 +26,7 @@ function quote(text: string) {
 function literal(value: FilterScalar, leaf: FilterLeaf, options: SpringFilterOptions) {
   if (value === null) throw new FilterSerializeError(`Use isNull for a null "${leaf.field}" in Spring Filter.`)
   if (typeof value === "number" || typeof value === "boolean") return scalarText(value, options.dates, false)
-  return quote(scalarText(value, options.dates, leaf.type === "date"))
+  return quote(scalarText(value, options.dates, leaf.type === FilterLeafType.date))
 }
 
 function likePattern(leaf: FilterLeaf, module: "jpa" | "mongo") {
@@ -35,8 +37,8 @@ function likePattern(leaf: FilterLeaf, module: "jpa" | "mongo") {
       `Spring Filter can't match "${text}" literally in "${leaf.field}": it holds a wildcard.`,
     )
   const any = module === "jpa" ? "%" : "*"
-  if (leaf.op === "contains") return `${any}${text}${any}`
-  return leaf.op === "startsWith" ? `${text}${any}` : `${any}${text}`
+  if (leaf.op === FilterOp.contains) return `${any}${text}${any}`
+  return leaf.op === FilterOp.startsWith ? `${text}${any}` : `${any}${text}`
 }
 
 function leafText(leaf: FilterLeaf, options: SpringFilterOptions): string {
@@ -53,7 +55,7 @@ function leafText(leaf: FilterLeaf, options: SpringFilterOptions): string {
       const values = valuesOf(leaf)
       if (values.length === 0) throw new FilterSerializeError(`"${leaf.op}" on "${field}" needs a value.`)
       const list = `[${values.map((value) => literal(value, leaf, options)).join(", ")}]`
-      return `${field} ${leaf.op === "in" ? "in" : "not in"} ${list}`
+      return `${field} ${leaf.op === FilterOp.in ? "in" : "not in"} ${list}`
     }
     default:
       return `${field} ${comparison[leaf.op]} ${literal(leaf.value, leaf, options)}`

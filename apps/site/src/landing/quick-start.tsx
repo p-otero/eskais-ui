@@ -8,11 +8,11 @@ import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/
 import { toast } from "@/components/ui/toast"
 
 import { useLocationHash } from "../hooks/use-location-hash"
-import { registryUrl, releaseTag, skillsCliVersion, uiSdkVersion, version } from "../release"
+import { registryUrl, releaseTag, shadcn, skillsCliVersion, uiSdkVersion, version } from "../release"
 import { Install } from "./install"
 import { LandingSection } from "./landing-section"
 
-const setupPrompt = `Set up Eskais UI ${releaseTag} in this React project (React 19+, Tailwind CSS v4): components and theme, lint rules, agent skills and the mockup CLI. Everything runs on Node 22.12 or newer, with npm, pnpm or Bun, and every command works the same in bash and PowerShell.
+const setupPrompt = `Set up Eskais UI ${releaseTag} in this React project (React 19+, Tailwind CSS v4): components and theme, lint rules, agent skills and the mockup CLI. Everything runs on Node 22.12 or newer (22.18 once an App SDK block adds @eskais/app-sdk), with npm, pnpm or Bun, and every command works the same in bash and PowerShell.
 
 Use the package manager the project already has. Its lockfile names it (package-lock.json: npm; pnpm-lock.yaml: pnpm; bun.lock or bun.lockb: Bun), or the packageManager field of package.json; ask me only when there is neither. Write each command below with its words:
 - <dlx>, run a package without adding it: npx, pnpm dlx, bunx --bun
@@ -26,13 +26,13 @@ Installs take time: shadcn add installs the npm dependencies before it writes an
 
 1. Save exact versions before anything is installed: shadcn adds each item's dependencies at the exact version it was built with, and without this they are saved as ^ ranges. npm: save-exact=true in .npmrc. pnpm: saveExact: true in pnpm-workspace.yaml (create it if needed; pnpm ignores the .npmrc line). Bun: exact = true under [install] in bunfig.toml.
 2. shadcn reads only the root tsconfig.json and needs an @/ alias there: if it lives in tsconfig.app.json, copy its paths up; if there is none, add "paths": { "@/*": ["./src/*"] } to both (no baseUrl) and the same alias to the bundler. If there is no components.json:
-   <dlx> shadcn@latest init -b base -p nova
+   <dlx> ${shadcn} init -b base -p nova
 3. Add the registry, pinned to the release:
-   <dlx> shadcn@latest registry add "@eskais=${registryUrl}"
+   <dlx> ${shadcn} registry add "@eskais=${registryUrl}"
 4. Install UI SDK at the exact version the registry pins:
    <add> -E @ui-sdk/react@${uiSdkVersion} @ui-sdk/core@${uiSdkVersion}
 5. Put @layer ui-sdk; on the first line of the global stylesheet, above @import "tailwindcss". Add the theme, the Geist font and the lint rules (--overwrite replaces init's lib/utils.ts):
-   <dlx> shadcn@latest add @eskais/theme @eskais/font-geist @eskais/lint-rules --yes --overwrite
+   <dlx> ${shadcn} add @eskais/theme @eskais/font-geist @eskais/lint-rules --yes --overwrite
    In a Next.js project, the font item replaces the Geist that init loads through next/font/google: remove that import, its Geist and Geist_Mono constants and their variables from the className in the root layout (app/layout.tsx or src/app/layout.tsx), so only one Geist loads and the build needs no network.
    Wire the lint rules, since the installed components and the skills rely on them: lint-rules adds oxlint as a dev dependency and writes eskais-ui.oxlintrc.json. If the project already lints with oxlint, extend ./eskais-ui.oxlintrc.json from its .oxlintrc.json. Otherwise create .oxlintrc.json with { "extends": ["./eskais-ui.oxlintrc.json"], "ignorePatterns": ["eskais-*.js"] } and add a script that runs oxlint: "lint": "oxlint" when package.json has no lint script, or "lint:ui": "oxlint" beside one that runs another linter (keep that one). Run the script once.
 6. Add the Eskais skills and UI SDK's own skill to .agents/skills (Claude Code: add -a claude-code to both). eskais-app-sdk comes now, so skills-lock.json pins it with the others; the App SDK blocks bring the same files again later:
@@ -41,7 +41,7 @@ Installs take time: shadcn add installs the npm dependencies before it writes an
 7. Add the mockup CLI as an exact dev dependency and check that it reads the project:
    <add> -D -E @eskais/mockup@${version}
    <exec> eskais-mockup inspect
-8. In AGENTS.md (create it if needed), note: use the eskais-ui and ui-sdk skills before building or changing a screen, eskais-app-sdk for screens over data (a screen that lists or edits records reads them through an App SDK resource, the lint script and inspect show no error or warning before it is done, and a Next.js app over a backend it doesn't own starts from shadcn add @eskais/app-next-backend), eskais-perf for long lists, effects and motion, eskais-mockup for mockups; add components with shadcn@latest add @eskais/<name> through the project's <dlx>, written out for its package manager.
+8. In AGENTS.md (create it if needed), note: use the eskais-ui and ui-sdk skills before building or changing a screen, eskais-app-sdk for screens over data (a screen that lists or edits records reads them through an App SDK resource, the lint script and inspect show no error or warning before it is done, and a Next.js app over a backend it doesn't own starts from shadcn add @eskais/app-next-backend), eskais-perf for long lists, effects and motion, eskais-mockup for mockups; add components with ${shadcn} add @eskais/<name> through the project's <dlx>, written out for its package manager.
 
 Then tell me which package manager you used and why, what you installed, what you skipped and why, the output of inspect and of the lint script.`
 
@@ -140,6 +140,7 @@ function QuickStart() {
     <LandingSection
       id="start"
       number={4}
+      chapter="Start"
       title="Start with your agent, or by hand."
       description="The setup prompt adds the registry, theme, lint rules, agent skills and mockup CLI, pinned to this release. Or add the registry and the components yourself."
     >

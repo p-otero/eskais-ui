@@ -1,6 +1,6 @@
 {
   "name": "@eskais/mockup",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Builds offline HTML mockups of a project's own React components, and checks them.",
   "keywords": [
     "agents",
@@ -30,7 +30,8 @@
   ],
   "type": "module",
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "provenance": true
   },
   "scripts": {
     "build": "node build.mjs"

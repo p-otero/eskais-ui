@@ -1,13 +1,14 @@
-import { ErrorReason, ResourceAction } from "@eskais/app-sdk"
+import { DecisionKind, ErrorReason, ResourceAction } from "@eskais/app-sdk"
 
 import { backend } from "../../../../admin/backend"
+import { orders } from "../../../../admin/resources"
 import { getSession } from "../../../../admin/session"
 import { problem, work } from "../../../../admin/work-backend"
 
 export async function POST(request: Request) {
   const session = await getSession()
-  const allowed = session?.can(ResourceAction.export, { resource: "orders" })
-  if (allowed !== true) return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
+  if (session?.check([ResourceAction.export, orders]).kind !== DecisionKind.allowed)
+    return problem(403, "Forbidden", { reason: ErrorReason.forbidden })
   const body: unknown = await request.json().catch(() => ({}))
   const ids = typeof body === "object" && body !== null && "ids" in body && Array.isArray(body.ids) ? body.ids : []
   const total = (

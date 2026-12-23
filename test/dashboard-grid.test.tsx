@@ -17,6 +17,8 @@ import { cssVars } from "@/lib/utils"
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+import { RequestStatus } from "@/lib/request-status"
 
 const noRetry = () => {}
 
@@ -26,8 +28,8 @@ function Dashboard({ status, onRetry = noRetry }: { status: DataStatus; onRetry?
       columns={3}
       labels={{ errorTitle: "Couldn't load", emptyTitle: "Nothing yet" }}
       stats={
-        <DashboardStats aria-label="This week" loading={status === "pending"}>
-          <DashboardStat label="Runs" value={12} hint="of 20" loading={status === "pending"} />
+        <DashboardStats aria-label="This week" loading={status === RequestStatus.pending}>
+          <DashboardStat label="Runs" value={12} hint="of 20" loading={status === RequestStatus.pending} />
         </DashboardStats>
       }
     >
@@ -36,7 +38,7 @@ function Dashboard({ status, onRetry = noRetry }: { status: DataStatus; onRetry?
         span={2}
         rowSpan={2}
         status={status}
-        data={status === "success" ? [1, 2] : undefined}
+        data={status === RequestStatus.success ? [1, 2] : undefined}
         error={new Error("Timed out")}
         onRetry={onRetry}
         actions={<Button size="sm">Export</Button>}
@@ -151,9 +153,7 @@ test("DashboardGrid: agents find every control by name and press Retry", async (
   render(<Dashboard status="error" onRetry={onRetry} />)
   await settle()
   const agent = createAgent()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(components.map((entry) => entry.label)).toEqual(expect.arrayContaining(["Export", "Retry"]))
   const result = await act(() => agent.act({ steps: [{ ref: "Retry", action: "press" }] }))

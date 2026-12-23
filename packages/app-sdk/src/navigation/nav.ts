@@ -1,18 +1,24 @@
-import { packageText } from "../i18n/app-locale.ts"
-import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
+import { ownText, packageEnglish } from "../i18n/current-locale.ts"
+import { goToEn, refusalsEn } from "../i18n/catalog-en-parts.ts"
+import { NavMatch, ScreenKind } from "../core/constants.ts"
 import type { AttachContext, CheckContext } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
-import { firstRefusal, RefusalSubject, refuse, refuseUnknown, type Allowed, type Refusal } from "../core/refusal.ts"
+import { RefusalSubject, refuseUnknown } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision, isAllowed } from "../core/decision.ts"
 import type { AnyResource, Resource, ResourceScreens, ScreenComponent } from "../resource/resource.ts"
 import { scopedUnder } from "../resource/scope.ts"
 import { memoryRouter, type RouterAdapter } from "./router.ts"
 import type { Session } from "../session/session.ts"
-import { resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
+import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { NavBadge } from "./nav-count.ts"
 import { entriesOf, shortcutsOf, type ShortcutDef, type Shortcuts } from "./define-shortcuts.ts"
-import { checkWith, flatten, matches, pathOf, unique } from "./nav-match.ts"
+import { checkWith, flatten, matches, pathOf, unique, type NavCan } from "./nav-match.ts"
 import { pageItem, resourcePlace, screensIn, screenUse, type AnyResourceScreens, type NavPlace } from "./nav-places.ts"
+import type { Shortcut } from "./shortcut-keys.ts"
+import type { RegisteredIcon } from "../permissions/permissions.ts"
+
+const english = { goTo: goToEn, refusals: refusalsEn }
 
 export type NavItem = {
   id: string
@@ -20,14 +26,14 @@ export type NavItem = {
   /** A shorter name for the bottom bar and its More, like "Orders" for "Purchase orders"; the palette matches it. */
   shortLabel?: Text
   to: string
-  icon?: unknown
+  icon?: RegisteredIcon | undefined
   /** `NavMatch.prefix` by default. */
   match?: NavMatch | ((pathname: string) => boolean)
   children?: readonly NavItem[]
   badge?: NavBadge
-  /** Without permission the item doesn't show; a string asks the session's `can`, a function gets the session. */
-  can?: ResourceAction | string | ((session: Session | undefined) => boolean | Refusal | TextRefusal)
-  shortcut?: string
+  /** Hidden without permission. */
+  can?: NavCan
+  shortcut?: Shortcut
   keywords?: readonly string[]
   mobile?: boolean | { order: number }
   /** Where it shows: `sidebar`, `mobile`, `more` and `palette`. `[]` is a page off every menu, with its `screens`. */
@@ -58,7 +64,7 @@ export type TrailEntry = {
   to: string
   item?: NavItem
   record?: { resource: AnyResource; id: string }
-  screen?: typeof ResourceScreen.create | typeof ResourceScreen.edit
+  screen?: typeof ScreenKind.create | typeof ScreenKind.edit
 }
 
 export type NavRouteBuilder<Route> = (nav: Nav<Route>) => Route[]
@@ -99,13 +105,13 @@ export type Nav<Route = unknown> = {
   visibleItems(context?: CheckContext): readonly NavItem[]
   find(id: string): NavItem | undefined
   /** The item's `can`; the nav's session by default. */
-  check(item: NavItem, context?: CheckContext): Allowed
+  check(item: NavItem, context?: CheckContext): Decision
   /** A resource's screen asks for its use, any other page its item's `can`. The nav's session by default. */
-  checkPath(pathname?: string, context?: CheckContext): Allowed
+  checkPath(pathname?: string, context?: CheckContext): Decision
   /** Whether the session may open the page; the nav's session by default. */
-  checkNavigate(id: string, context?: CheckContext): Allowed
+  checkNavigate(id: string, context?: CheckContext): Decision
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
-  navigate(id: string, options?: { replace?: boolean }): Allowed
+  navigate(id: string, options?: { replace?: boolean }): Decision
   current(pathname?: string): NavItem | undefined
   trail(pathname?: string): readonly TrailEntry[]
   documentTitle(pathname?: string, locale?: Locale): string | undefined
@@ -122,11 +128,11 @@ export type Nav<Route = unknown> = {
   getSnapshot(): NavSnapshot
   subscribe(listener: () => void): () => void
   isFavorite(id: string): boolean
-  pin(id: string): Allowed
-  unpin(id: string): Allowed
+  pin(id: string): Decision
+  unpin(id: string): Decision
   isCollapsed(group: string): boolean
   /** Refuses a group that doesn't exist or isn't `collapsible`. */
-  setCollapsed(group: string, collapsed: boolean): Allowed
+  setCollapsed(group: string, collapsed: boolean): Decision
   groupOf(id: string): NavGroup | undefined
   /**
    * Loads the favorites, recents and folded groups, and records each page `router` shows. While attached, the nav's
@@ -140,6 +146,9 @@ export type Nav<Route = unknown> = {
   shortcuts(): Shortcuts
 }
 
+// oxlint-disable-next-line typescript/no-explicit-any -- Spec: a nav of any route type, for what only reads its items.
+export type AnyNav = Nav<any>
+
 /** `screens` gives components of the app's own for its list, record, create and edit pages, typed for its records. */
 export function navItem<T, Id, F>(
   resource: Resource<T, Id, F>,
@@ -150,18 +159,19 @@ export function navItem<T, Id, F>(
     label: (_t, locale) => resource.in(locale).label(2),
     to: resource.paths.list(),
     icon: resource.icon,
-    can: ResourceAction.list,
+    can: screenUse(resource.match(resource.paths.list())?.screen ?? ScreenKind.list),
     resource,
     ...(resource.shortcuts.list === undefined ? {} : { shortcut: resource.shortcuts.list }),
     ...overrides,
   }
 }
 
-function isGroup(entry: NavGroup | NavItem): entry is NavGroup {
-  return "group" in entry
-}
+const isGroup = (entry: NavGroup | NavItem): entry is NavGroup => "group" in entry
 
-const goToGroup: Text = (t, locale) => (locale === undefined ? "" : t("goTo"))
+const goToGroup: Text = (t, locale) => {
+  if (locale === undefined) return ""
+  return locale === packageEnglish ? ownText(english, "goTo") : t("goTo")
+}
 
 const noRouteBuilder =
   "nav.routes() needs a route builder: defineNav({ routes: tanstackRoutes({ parent: () => rootRoute }) })."
@@ -208,7 +218,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
 
   const visible = (items: readonly NavItem[], context: CheckContext = {}): NavItem[] =>
     items
-      .filter((item) => check(item, context) === true)
+      .filter((item) => isAllowed(check(item, context)))
       .map((item) => (item.children ? { ...item, children: visible(item.children, context) } : item))
 
   const allItems = () => flatten(groups().flatMap((group) => group.items))
@@ -250,11 +260,11 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     }))
     const resource = item.resource
     const match = resource?.match(path)
-    if (!resource || !match || match.screen === ResourceScreen.list) return entries
-    if (match.screen === ResourceScreen.create)
+    if (!resource || !match || match.screen === ScreenKind.list) return entries
+    if (match.screen === ScreenKind.create)
       return [
         ...entries,
-        { id: `${item.id}:new`, label: "", to: resource.paths.create(), item, screen: ResourceScreen.create },
+        { id: `${item.id}:new`, label: "", to: resource.paths.create(), item, screen: ScreenKind.create },
       ]
     const id = match.id ?? ""
     const parsed: unknown = resource.parseId(id)
@@ -264,11 +274,11 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       to: resource.paths.detail(parsed),
       record: { resource, id },
     }
-    if (match.screen === ResourceScreen.edit)
+    if (match.screen === ScreenKind.edit)
       return [
         ...entries,
         record,
-        { id: `${item.id}:${id}:edit`, label: "", to: resource.paths.edit(parsed), item, screen: ResourceScreen.edit },
+        { id: `${item.id}:${id}:edit`, label: "", to: resource.paths.edit(parsed), item, screen: ScreenKind.edit },
       ]
     return [...entries, record]
   }
@@ -277,18 +287,18 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     return groups().find((group) => flatten(group.items).some((item) => item.id === id))
   }
 
-  function setCollapsed(group: string, collapsed: boolean): Allowed {
+  function setCollapsed(group: string, collapsed: boolean): Decision {
     const found = groups().find((entry) => entry.group === group)
     if (!found) return refuseUnknown(RefusalSubject.navGroup, group)
-    if (found.collapsible !== true) return refuse(packageText("refusals.groupFixed", { name: group }))
+    if (found.collapsible !== true) return deniedDecision(ownText(english, "refusals.groupFixed", { name: group }))
     const next = collapsed
       ? unique([...snapshot.collapsed, group])
       : snapshot.collapsed.filter((entry) => entry !== group)
     if (next.length === snapshot.collapsed.length && next.every((entry, index) => entry === snapshot.collapsed[index]))
-      return true
+      return allowedDecision()
     write({ collapsed: next })
     persist("collapsed")
-    return true
+    return allowedDecision()
   }
 
   function openCurrent() {
@@ -305,11 +315,10 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     persist("recents")
   }
 
-  function checkNavigate(id: string, context?: CheckContext): Allowed {
+  function checkNavigate(id: string, context?: CheckContext): Decision {
     const item = find(id)
     if (!item) return refuseUnknown(RefusalSubject.page, id)
-    const allowed = check(item, context)
-    return allowed === true ? true : firstRefusal(allowed)
+    return check(item, context)
   }
 
   function resourcesAndScoped() {
@@ -359,13 +368,13 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
       if (place?.resource)
         return place.resource.check(screenUse(place.screen), undefined, { session: asking, notAllowed })
       const item = place?.item ?? current(path)
-      return item ? checkWith(item, asking, notAllowed) : true
+      return item ? checkWith(item, asking, notAllowed) : allowedDecision()
     },
     checkNavigate,
     navigate(id, navigateOptions) {
       const allowed = checkNavigate(id)
       const item = find(id)
-      if (allowed === true && item) routerNow().navigate(item.to, navigateOptions)
+      if (isAllowed(allowed) && item) routerNow().navigate(item.to, navigateOptions)
       return allowed
     },
     current,
@@ -392,12 +401,12 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
     isFavorite: (id) => snapshot.favorites.includes(id),
     pin(id) {
       const allowed = checkNavigate(id)
-      if (allowed !== true) return allowed
+      if (!isAllowed(allowed)) return allowed
       if (!snapshot.favorites.includes(id)) {
         write({ favorites: [...snapshot.favorites, id] })
         persist("favorites")
       }
-      return true
+      return allowedDecision()
     },
     unpin(id) {
       if (!find(id)) return refuseUnknown(RefusalSubject.page, id)
@@ -405,7 +414,7 @@ export function defineNav<Route = unknown>(options: NavOptions<Route>): Nav<Rout
         write({ favorites: snapshot.favorites.filter((entry) => entry !== id) })
         persist("favorites")
       }
-      return true
+      return allowedDecision()
     },
     isCollapsed: (group) => snapshot.collapsed.includes(group),
     setCollapsed,

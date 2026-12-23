@@ -98,7 +98,12 @@ describe("readTsconfigPaths", () => {
     const root = createProject(null)
     const paths = readTsconfigPaths(join(root, "tsconfig.json"))
     expect(paths.base).toBe(root)
-    expect(paths.entries).toContainEqual({ pattern: "@/components/ui/*", target: "./src/ui/*" })
+    expect(paths.entries).toContainEqual({
+      pattern: "@/components/ui/*",
+      target: "./src/ui/*",
+      base: root,
+      source: join(root, "tsconfig.json"),
+    })
   })
 })
 

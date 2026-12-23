@@ -1,27 +1,37 @@
-import { describe, expect, test } from "vitest"
 import { z } from "zod"
+
+import { runGoverned } from "../../src/action/governed.ts"
+import { describe, expect, test } from "vitest"
 
 import en from "../../locales/en.json"
 import {
-  ActionTargetKind,
+  choiceField,
   createSession,
-  defineBoard,
+  data,
   defineLocale,
   defineResource,
   defineValues,
-  defineWorkflow,
   memoryService,
-  ResourceAction,
+  moneyField,
+  msg,
+  MoneyUnits,
+  numberField,
+  TargetKind,
+  textField,
 } from "../../src/index.ts"
+import { defineBoard, defineWorkflow } from "../../src/entry/features.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const Stage = { todo: "todo", doing: "doing", review: "review", done: "done" } as const
 
 const task = z.object({ id: z.number(), title: z.string(), stage: z.enum(Stage), owner: z.string() })
 type Task = z.infer<typeof task>
 
-const stages = defineValues(Stage, {
-  labels: { todo: "To do", doing: "Doing", review: "Review", done: "Done" },
-  tones: { doing: "info", done: "success" },
+const stages = defineValues({
+  todo: "To do",
+  doing: { label: "Doing", tone: "info" },
+  review: "Review",
+  done: { label: "Done", tone: "success" },
 })
 
 function setup(rows: Task[] = []) {
@@ -36,41 +46,64 @@ function setup(rows: Task[] = []) {
             { id: 4, title: "Ship", stage: "done", owner: "ben" },
           ],
   })
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    schema: task,
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service,
     title: (row) => row.title,
-    columns: [{ key: "title" }, { key: "stage", values: stages }, { key: "owner" }],
+    fields: {
+      id: data(z.number()),
+      title: textField(),
+      stage: choiceField(stages, { required: true }),
+      owner: textField(),
+    },
+    can: {
+      update: ({ has }) => has(Permission.tasksUpdate) || { allowed: false, reason: "Viewers can't change tasks." },
+    },
   })
   return { service, tasks }
 }
 
-const editor = createSession({ user: { id: 1 }, can: () => true })
-const viewer = createSession({
-  user: { id: 2 },
-  can: (use) => use !== ResourceAction.update || { allowed: false, reason: "Viewers can't change tasks." },
-})
+const Permission = { tasksUpdate: "tasks.update" } as const
+const editor = createSession({ user: { id: 1 }, permissions: [Permission.tasksUpdate] })
+const viewer = createSession({ user: { id: 2 } })
 
 describe("defineBoard", () => {
   test("reads a schema's enum as its columns, with the table column's labels and tones", () => {
     const { service } = setup()
-    const tasks = defineResource<Task>()({
-      key: "tasks",
-      schema: task,
+    const tasks = defineResource("tasks", {
+      one: "Task",
+      other: "Tasks",
       service,
-      columns: [{ key: "stage", valueLabels: { todo: "Waiting" }, tones: { done: "success" } }],
+      title: (row) => row.title,
+      fields: {
+        id: data(z.number()),
+        title: textField({ column: false }),
+        stage: choiceField(
+          defineValues({
+            todo: "Waiting",
+            doing: "Doing",
+            review: msg("stages.review"),
+            done: { label: "Done", tone: "success" },
+          }),
+          { required: true },
+        ),
+        owner: textField({ column: false }),
+      },
     })
     const board = defineBoard(tasks, { groupBy: "stage" })
     const english = defineLocale("en", {
       base: en,
-      messages: { resources: { tasks: { values: { stage: { doing: "In progress" } } } } },
+      messages: {
+        stages: { review: "In review" },
+        resources: { tasks: { values: { stage: { doing: "In progress", review: "Unused" } } } },
+      },
     })
     expect(board.in(english).columns()).toMatchObject([
       { value: "todo", label: "Waiting" },
       { value: "doing", label: "In progress" },
-      { value: "review", label: "review" },
-      { value: "done", label: "done", tone: "success" },
+      { value: "review", label: "In review" },
+      { value: "done", label: "Done", tone: "success" },
     ])
   })
 
@@ -101,16 +134,13 @@ describe("defineBoard", () => {
       move: { allowed: { todo: ["doing"], doing: ["review", "todo"], review: ["done", "doing"], done: [] } },
     })
     const write = service.rows()[0]!
-    expect(board.checkMove(write, "doing", { session: editor })).toBe(true)
-    expect(board.checkMove(write, "done", { session: editor })).toEqual({
-      allowed: false,
-      reason: "It can't go from To do to Done.",
-    })
-    expect(board.checkMove(service.rows()[3]!, "todo", { session: editor })).toMatchObject({ allowed: false })
-    await board.move.execute({ kind: ActionTargetKind.row, row: write }, { to: "doing" }, { session: editor })
+    expect(board.checkMove(write, "doing", { session: editor })).toEqual(allowed)
+    expect(board.checkMove(write, "done", { session: editor })).toEqual(denied("It can't go from To do to Done."))
+    expect(board.checkMove(service.rows()[3]!, "todo", { session: editor })).toEqual(denied())
+    await runGoverned(board.move, { kind: TargetKind.row, row: write }, { to: "doing" }, { session: editor })
     expect(service.rows()[0]!.stage).toBe("doing")
     await expect(
-      board.move.execute({ kind: ActionTargetKind.row, row: service.rows()[0]! }, { to: "done" }, { session: editor }),
+      runGoverned(board.move, { kind: TargetKind.row, row: service.rows()[0]! }, { to: "done" }, { session: editor }),
     ).rejects.toThrow(/can't go from Doing to Done/u)
   })
 
@@ -118,12 +148,9 @@ describe("defineBoard", () => {
     const { tasks, service } = setup()
     const board = defineBoard(tasks, { groupBy: "stage" })
     const write = service.rows()[0]!
-    expect(board.checkMove(write, "doing", { session: viewer })).toEqual({
-      allowed: false,
-      reason: "Viewers can't change tasks.",
-    })
+    expect(board.checkMove(write, "doing", { session: viewer })).toEqual(denied("Viewers can't change tasks."))
     await expect(
-      board.move.execute({ kind: ActionTargetKind.row, row: write }, { to: "doing" }, { session: viewer }),
+      runGoverned(board.move, { kind: TargetKind.row, row: write }, { to: "doing" }, { session: viewer }),
     ).rejects.toThrow(/Viewers can't change tasks/u)
     expect(service.rows()[0]!.stage).toBe("todo")
   })
@@ -133,12 +160,9 @@ describe("defineBoard", () => {
     const board = defineBoard(tasks, { groupBy: "stage", wipLimits: { doing: 2 } })
     const rows = service.rows()
     expect(board.columns()[1]).toMatchObject({ value: "doing", wipLimit: 2 })
-    expect(board.checkMove(rows[0]!, "doing", { session: editor, rows })).toEqual({
-      allowed: false,
-      reason: "Doing is at its limit of 2",
-    })
-    expect(board.checkMove(rows[0]!, "doing", { session: editor })).toBe(true)
-    expect(board.checkMove(rows[1]!, "review", { session: editor, rows })).toBe(true)
+    expect(board.checkMove(rows[0]!, "doing", { session: editor, rows })).toEqual(denied("Doing is at its limit of 2"))
+    expect(board.checkMove(rows[0]!, "doing", { session: editor })).toEqual(allowed)
+    expect(board.checkMove(rows[1]!, "review", { session: editor, rows })).toEqual(allowed)
   })
 
   test("a workflow given as `move` is the board's, with its own columns and rules", async () => {
@@ -154,7 +178,7 @@ describe("defineBoard", () => {
         approve: {
           from: ["review"],
           to: "done",
-          when: (row: Task) => row.owner !== "ana" || { allowed: false, reason: "Ana can't approve" },
+          can: ({ row }) => row.owner !== "ana" || { allowed: false, reason: "Ana can't approve" },
         },
       },
     })
@@ -162,8 +186,13 @@ describe("defineBoard", () => {
     expect(board.workflow).toBe(workflow)
     expect(board.move).toBe(workflow.move)
     const shipped = service.rows()[3]!
-    expect(board.checkMove(shipped, "review")).toEqual({ allowed: false, reason: "Done is a final status." })
-    await board.move.execute({ kind: ActionTargetKind.row, row: service.rows()[1]! }, { to: "review" }, {})
+    expect(board.checkMove(shipped, "review", { session: editor })).toEqual(denied("Done is a final status."))
+    await runGoverned(
+      board.move,
+      { kind: TargetKind.row, row: service.rows()[1]! },
+      { to: "review" },
+      { session: editor },
+    )
     expect(service.rows()[1]!.stage).toBe("review")
   })
 
@@ -179,7 +208,12 @@ describe("defineBoard", () => {
         },
       },
     })
-    await board.move.execute({ kind: ActionTargetKind.row, row: service.rows()[0]! }, { to: "review" }, {})
+    await runGoverned(
+      board.move,
+      { kind: TargetKind.row, row: service.rows()[0]! },
+      { to: "review" },
+      { session: editor },
+    )
     expect(moved).toEqual(["1:review"])
     expect(service.rows()[0]!.stage).toBe("review")
     expect(() => defineBoard(tasks, { groupBy: "owner" })).toThrow(/needs its columns/u)
@@ -201,7 +235,17 @@ describe("defineBoard", () => {
         },
       },
     })
-    const deals = defineResource<Deal>()({ key: "deals", schema: lost, service, columns: [{ key: "amount" }] })
+    const deals = defineResource("deals", {
+      one: "Deal",
+      other: "Deals",
+      service,
+      title: (row) => String(row.id),
+      fields: {
+        id: data(z.number()),
+        stage: choiceField(defineValues({ open: "Open", lost: "Lost" }), { required: true, column: false }),
+        amount: numberField({ required: true }),
+      },
+    })
     const board = defineBoard(deals, {
       groupBy: "stage",
       total: "amount",
@@ -210,7 +254,7 @@ describe("defineBoard", () => {
         into: {
           lost: {
             label: "Mark as lost",
-            input: z.object({ reason: z.string().min(1) }),
+            input: { reason: textField({ required: true }) },
             defaults: { reason: "price" },
           },
         },
@@ -218,12 +262,13 @@ describe("defineBoard", () => {
     })
     const row = service.rows()[0]!
     const step = board.workflow.stepTo(row, "lost", { session: editor })!
-    expect(step).toMatchObject({ asks: true, label: "Mark as lost", allowed: true })
+    expect(step).toMatchObject({ asks: true, label: "Mark as lost", decision: allowed })
     const context = { signal: new AbortController().signal, session: editor }
-    const target = { kind: ActionTargetKind.row, row } as const
-    await step.action.execute(target, { reason: "price" }, context)
-    await board.move.execute(
-      { kind: ActionTargetKind.row, row: service.rows()[1]! },
+    const target = { kind: TargetKind.row, row } as const
+    await runGoverned(step.action, target, { reason: "price" }, context)
+    await runGoverned(
+      board.move,
+      { kind: TargetKind.row, row: service.rows()[1]! },
       { to: "lost", reason: "time" },
       context,
     )
@@ -232,16 +277,22 @@ describe("defineBoard", () => {
       { stage: "lost", reason: "time" },
     ])
     expect(board.totalOf(service.rows())).toEqual({ label: "Amount", text: "30.5" })
-    const cents = defineResource<Deal>()({
-      key: "cents",
-      schema: lost,
+    const cents = defineResource("cents", {
+      one: "Deal",
+      other: "Deals",
       service,
-      columns: [{ key: "amount", minorUnits: true, currency: (deal) => (deal.amount === 1500 ? "JPY" : "EUR") }],
+      title: (record) => String(record.id),
+      fields: {
+        id: data(z.number()),
+        stage: choiceField(defineValues({ open: "Open", lost: "Lost" }), { required: true, column: false }),
+        currency: textField({ column: false }),
+        amount: moneyField({ required: true, units: MoneyUnits.minor, currencyField: "currency" }),
+      },
     })
     const rows = [
-      { ...service.rows()[0]!, stage: "open" as const, amount: 1234 },
-      { ...service.rows()[0]!, stage: "open" as const, amount: 1 },
-      { ...service.rows()[0]!, stage: "lost" as const, amount: 1500 },
+      { ...service.rows()[0]!, stage: "open" as const, currency: "EUR", amount: 1234 },
+      { ...service.rows()[0]!, stage: "open" as const, currency: "EUR", amount: 1 },
+      { ...service.rows()[0]!, stage: "lost" as const, currency: "JPY", amount: 1500 },
     ]
     expect(defineBoard(cents, { groupBy: "stage", total: "amount" }).totalOf(rows)?.text).toBe("€12.35 and ¥1,500")
     expect(defineBoard(deals, { groupBy: "stage" }).totalOf(service.rows())).toBeUndefined()

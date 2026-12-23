@@ -5,6 +5,7 @@ import { useResourceLayer } from "@eskais/app-sdk/react"
 import type { ReactNode } from "react"
 
 import { renderCell, type CellOptions } from "@/components/ui/resource-cell"
+import { permitted } from "@/components/ui/resource-kit"
 import { SkeletonLine } from "@/components/ui/skeleton"
 import { Stat, StatGroup, StatGroupNarrow, StatLabel, StatValue } from "@/components/ui/stat"
 import { isRecord } from "@/lib/narrow"
@@ -14,8 +15,19 @@ import { cn } from "@/lib/utils"
 type Figure = { key: string; label: string; value: ReactNode }
 
 function figureOf<T>(column: ResolvedColumn<T>, field: string, summary: object, options: CellOptions): ReactNode {
-  const { cell: _cell, relation: _relation, relationPath: _path, link: _link, ...format } = column
-  return renderCell<object>({ ...format, key: field }, summary, options)
+  const {
+    cell: _cell,
+    value: _value,
+    relation: _relation,
+    relationPath: _path,
+    named: _named,
+    link: _link,
+    display,
+    ...format
+  } = column
+  // Spec: a total has no row, so a `display` that reads one leaves the figure in the column's own format.
+  const shown = display === undefined ? {} : { display: (value: unknown) => display(value, undefined) }
+  return renderCell<object>({ ...format, ...shown, key: field }, summary, options)
 }
 
 /** The last row of a resource's table, by column: the `totals` of its `summary`. `undefined` without any. */
@@ -24,7 +36,7 @@ function resourceTotals<T, Id, F>(
   columns: readonly ResolvedColumn<T>[],
   options: CellOptions,
 ): ((page: PageResult<T> | undefined) => Readonly<Record<string, ReactNode>> | undefined) | undefined {
-  const totals = resource.summary()?.totals ?? {}
+  const totals = resource.summary({ session: options.reader.session ?? undefined })?.totals ?? {}
   const shown = columns.filter((column) => totals[column.key] !== undefined)
   if (shown.length === 0) return undefined
   return (page) => {
@@ -60,13 +72,15 @@ function ResourceSummary<T, Id, F>({
   totals = false,
   className,
 }: ResourceSummaryProps<T, Id, F>) {
-  const { resource, labels, localeCode: locale } = useResourceLayer(resourceProp)
-  const words = resource.summary()
+  const { resource, labels, localeCode, locale, session } = useResourceLayer(resourceProp)
+  const words = resource.summary({ session })
   if (words === undefined || (!loading && !isRecord(summary))) return null
   const record = isRecord(summary) ? summary : {}
-  const options = { labels, locale }
+  const options = { labels, reader: { session, locale }, locale: localeCode }
   const waiting = <SkeletonLine className="max-w-24" />
-  const under = totals ? resource.columns().filter((column) => words.totals[column.key] !== undefined) : []
+  const under = totals
+    ? permitted(resource.columns(), session).filter((column) => words.totals[column.key] !== undefined)
+    : []
   const figures: Figure[] = [
     ...words.stats.map((stat) => ({
       key: stat.key,

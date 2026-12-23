@@ -1,6 +1,7 @@
 "use client"
 
-import { defineConsent, defineFlow, DraftPersist, FlushOn, msg, type ConsentRecord } from "@eskais/app-sdk"
+import { defineConsent, defineFlow, DraftPersist, FlushOn, type ConsentRecord } from "@eskais/app-sdk/features"
+import { msg, type ListScreenProps } from "@eskais/app-sdk"
 import { useDataLayer, useResourceOptions } from "@eskais/app-sdk/react"
 import { useTranslations } from "next-intl"
 import { z } from "zod"
@@ -15,7 +16,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceFlow } from "@/components/ui/resource-flow"
 
 import { countries } from "./countries"
-import { CustomerStatus } from "./schemas"
+import { customerStatus, type Customer } from "./schemas"
 import { customerService } from "./services"
 
 const newCustomer = z.object({
@@ -51,7 +52,7 @@ export const newCustomerFlow = defineFlow<NewCustomer>({
     { id: "terms", consents: [termsOfService] },
   ],
   run: ({ taxId, ...values }, context) =>
-    customerService.create({ ...values, ...(taxId ? { taxId } : {}), status: CustomerStatus.active }, context),
+    customerService.create({ ...values, ...(taxId ? { taxId } : {}), status: customerStatus.values.active }, context),
 })
 
 const customersPath = "/customers"
@@ -71,9 +72,8 @@ function Created() {
   )
 }
 
-export function NewCustomerScreen() {
+export function NewCustomerScreen({ resource }: ListScreenProps<Customer, number>) {
   const t = useTranslations("app.newCustomer")
-  const fields = useTranslations("eskais.resources.customers.fields")
   const countryOptions = useResourceOptions(countries).options
   return (
     <PageLayout header={<PageHeader title={t("title")} />}>
@@ -84,20 +84,20 @@ export function NewCustomerScreen() {
         steps={{
           details: (
             <>
-              <FormField name="name" label={fields("name")}>
+              <FormField name="name" label={resource.fieldLabel("name")}>
                 <Input autoComplete="organization" />
               </FormField>
-              <FormField name="email" label={fields("email")}>
+              <FormField name="email" label={resource.fieldLabel("email")}>
                 <Input type="email" autoComplete="email" />
               </FormField>
             </>
           ),
           billing: (
             <>
-              <FormField name="countryId" label={fields("countryId")}>
+              <FormField name="countryId" label={resource.fieldLabel("countryId")}>
                 <NativeSelect options={countryOptions} placeholder={t("chooseCountry")} />
               </FormField>
-              <FormField name="taxId" label={fields("taxId")} description={t("taxIdHint")}>
+              <FormField name="taxId" label={resource.fieldLabel("taxId")} description={t("taxIdHint")}>
                 <Input />
               </FormField>
             </>

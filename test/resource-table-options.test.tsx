@@ -1,18 +1,19 @@
 import en from "@eskais/app-sdk/locales/en.json"
 import {
-  ActionScope,
-  ColumnKind,
-  defineAction,
+  defineBulkAction,
   defineLocale,
   defineResource,
-  FilterKind,
+  defineValues,
+  FlagControl,
   memoryRouter,
   memoryService,
+  MoneyUnits,
   msg,
-  SelectionMode,
+  ResourceAction,
   type Locale,
   type RouterAdapter,
 } from "@eskais/app-sdk"
+import { SelectionMode } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -22,6 +23,8 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data, text, choice, flag, money } from "@/components/ui/fields"
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { FilterSearch } from "@/components/ui/filter-search"
 import { ResourcePage } from "@/components/ui/resource-page"
 import { ResourceTable } from "@/components/ui/resource-table"
@@ -53,27 +56,23 @@ function tickets(count = 3) {
     urgent: index === 0,
     price: 12 + index,
   }))
-  return defineResource<Ticket>()({
-    key: "tickets",
-    label: { one: "Ticket", other: "Tickets" },
-    schema: row,
-    searchable: true,
+  return defineResource("tickets", {
+    one: "Ticket",
+    other: "Tickets",
     service: memoryService<Ticket, number>(row, { rows }),
     title: (ticket) => ticket.subject,
-    columns: [{ key: "subject" }, { key: "status" }, { key: "price", as: ColumnKind.currency }],
-    filters: [
-      {
-        key: "status",
-        as: FilterKind.select,
+    fields: {
+      id: data(z.number()),
+      subject: text(),
+      status: choice(defineValues({ open: "Open", closed: "Closed" }), {
         label: "Status",
-        options: [
-          { value: "open", label: "Open" },
-          { value: "closed", label: "Closed" },
-        ],
-        allLabel: "All statuses",
-      },
-      { key: "urgent", as: FilterKind.checkbox, label: "Urgent only" },
-    ],
+        required: true,
+        filter: { allLabel: "All statuses" },
+      }),
+      urgent: flag({ label: "Urgent only", control: FlagControl.checkbox, filter: true, column: false }),
+      price: money({ required: true, units: MoneyUnits.major, currency: "USD" }),
+    },
+    searchable: true,
   })
 }
 
@@ -90,6 +89,7 @@ function Layer({
   return (
     <DataLayer client={client} router={router} locale={locale}>
       {children}
+      <NavDialogs />
     </DataLayer>
   )
 }
@@ -179,11 +179,13 @@ describe("the pager", () => {
   })
 })
 
+const ownVerbs = [ResourceAction.update, ResourceAction.remove]
+
 describe("rows", () => {
   test("each selection checkbox is named after its row, in the layer's language", async () => {
     render(
       <Layer locale={spanish}>
-        <ResourceTable resource={tickets()} selection={SelectionMode.multiple} actions={false} />
+        <ResourceTable resource={tickets()} selection={SelectionMode.multiple} rowActions={false} />
       </Layer>,
     )
     const table = await screen.findByRole("table")
@@ -191,31 +193,29 @@ describe("rows", () => {
     expect(within(table).getByRole("checkbox", { name: "Seleccionar todas las filas de esta página" })).toBeTruthy()
   })
 
-  test("edit={false} leaves Edit out of each row's menu, as ResourcePage form={false} does", async () => {
+  test("edit={false} leaves Edit out of each row's menu, as ResourcePage form={false} does; a press opens the row, so there's no Open", async () => {
     const user = userEvent.setup({ delay: null, pointerEventsCheck: 0 })
     render(
       <Layer>
-        <ResourceTable resource={tickets()} edit={false} />
+        <ResourceTable resource={tickets()} edit={false} rowActions={ownVerbs} />
       </Layer>,
     )
     await user.click(await screen.findByRole("button", { name: "Actions for Ticket 1" }))
-    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy()
-    expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull()
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Delete"])
     cleanup()
     render(
       <Layer>
-        <ResourcePage resource={tickets()} form={false} />
+        <ResourcePage resource={tickets()} form={false} rowActions={ownVerbs} />
       </Layer>,
     )
     await user.click(await screen.findByRole("button", { name: "Actions for Ticket 1" }))
-    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeTruthy()
-    expect(screen.queryByRole("menuitem", { name: "Edit" })).toBeNull()
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual(["Delete"])
   })
 
-  test("a currency column shows the column's code, or the locale's", async () => {
+  test("a currency column shows its field's code, or the column's own", async () => {
     const resource = tickets(1)
     render(
-      <Layer locale={defineLocale("en-US", { base: en, currency: "USD" })}>
+      <Layer locale="en-US">
         <ResourceTable resource={resource} />
       </Layer>,
     )
@@ -237,17 +237,15 @@ test("a bulk action over every matching row confirms with their count", async ()
     base: en,
     messages: { tickets: { closeTitle: "Close {count, plural, one {# ticket} other {# tickets}}?" } },
   })
-  const closeAll = defineAction<Ticket>({
+  const closeAll = defineBulkAction(resource, {
     id: "tickets.closeAll",
     label: "Close selected",
-    resource,
-    scope: [ActionScope.bulk],
     confirm: { title: msg("tickets.closeTitle"), confirmLabel: "Close" },
-    run: () => Promise.resolve(),
+    batch: () => Promise.resolve(),
   })
   render(
     <Layer locale={locale}>
-      <ResourceTable resource={resource} actions={[closeAll]} pageSize={5} />
+      <ResourceTable resource={resource} rowActions={[closeAll]} bulkActions={[closeAll]} pageSize={5} />
     </Layer>,
   )
   const table = await screen.findByRole("table", { name: "Tickets" })

@@ -1,217 +1,339 @@
 # Permissions and navigation
 
-## One `can`, asked everywhere
+## Who may: `can`
 
-A `Session` says who is signed in and what they may do. Its `can(action, subject)` is the one place permissions live. Tables, forms, actions, navigation, routes and agents all ask it. Answer `true` or a refusal with a reason; the blocks turn the control off with that reason as its tooltip, and an agent's step fails with it.
+Who may do what is decided by the backend and read by one `can` on each piece the frontend shows: an action, a resource, a column, a field, an export column, a nav item, a command, a workflow transition, a board's `move`, an assignee, a setting. Tables, forms, actions, navigation, routes and agents all ask it, through the session `app.as(user)` or the `DataLayer` gives them. Every check answers a `Decision`: allowed, or denied with a `reason` and the `rule` that decided. The blocks turn a control off with that reason as its tooltip, and an agent's step fails with it.
 
-Never write `user.role === "admin"` around a button. Declare the rule once and let the blocks ask.
+Never write `user.role === "admin"` around a button. Give the piece its `can` and let the blocks ask.
 
-## `definePermissions`: roles and per-record rules
+The contract is plain JSON, so any backend serves it (Spring, Go, Node):
 
-Name your app's own operations, map the built-in uses to them, and grant them by role. **Anything not granted is refused** (deny by default).
+- `GET /me` answers `{ permissions: string[] }`: the names the person holds.
+- A row may carry `can: Record<actionKey, { allowed: boolean, reason?: string }>`: what the backend decided for that row, with its sentence.
+
+`app-sdk openapi` writes both into the document the backend implements (`references/backend-contract.md`).
+
+| `can` returns                | Result                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `true`                       | allowed                                                                                     |
+| `false`                      | denied, with the catalog's `notAllowed` sentence (translated; the app's catalog rewords it) |
+| `{ allowed: false, reason }` | denied with that reason: the backend's shape, `Capability`                                  |
+| `Hidden`                     | the control isn't rendered                                                                  |
+
+A piece without `can` is allowed, and the server decides. An app that declares nothing is open.
+
+**`can` blocks.** When it says no, nothing is sent: not a person's press, an agent's step, `app.as(user).run`, a workflow transition, a board's move, an update or a remove, whether the row is on the screen, cached or only an id. `check` and `run` always agree.
+
+- **With no row** (⌘K, an agent's tool list, a header button, a select-all by query), a row action's `can` gets `row: undefined` and its answer stands. Write `row?.can?.refund`, and decide what no row means: `row === undefined || row.can?.refund` offers a bulk action on a select-all, and the backend refuses the rows it refuses.
+- **By id**, a run or a write reads the row first and applies `can` to it.
+- **Fresh rows** come from the cache: every write invalidates what it touched, and lists refetch by their policy. Nothing re-reads a row before a run.
+- **The backend re-checks every call it gets.** A 403 or a 409 refreshes the rows the screen holds, so it catches up with the backend's answer.
+
+## Permissions from the backend: `has` and `GET /me`
 
 ```ts
 // admin/permissions.ts
-import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+export const Permission = {
+  ordersExport: "orders.export",
+  ordersRefund: "orders.refund",
+  ordersWrite: "orders.write",
+  customersBlock: "customers.block",
+  settingsRead: "settings.read",
+  cacheClear: "cache.clear",
+  ordersRead: "orders.read",
+  ordersCancel: "orders.cancel",
+  ordersAudit: "orders.audit",
+  invoicesIssue: "invoices.issue",
+  customersWrite: "customers.write",
+  membersInvite: "members.invite",
+} as const
 
-import type { Order } from "./schemas"
-
-export const Op = { read: "read", write: "write", approve: "approve", configure: "configure" } as const
-export type Op = (typeof Op)[keyof typeof Op]
-
-export const Role = { admin: "admin", manager: "manager", clerk: "clerk", viewer: "viewer" } as const
-export type Role = (typeof Role)[keyof typeof Role]
-
-export type User = { id: string; name: string; role: Role }
-export type Claims = { role: Role }
-
-const approvalLimit = 5_000
-const readOnly = { allowed: false, reason: msg("permissions.readOnly") } as const
-const adminOnly = { allowed: false, reason: msg("permissions.adminOnly") } as const
-
-export const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.get]: Op.read,
-    [ResourceAction.export]: Op.read,
-    [ResourceAction.history]: Op.read,
-    [ResourceAction.create]: Op.write,
-    [ResourceAction.update]: Op.write,
-    [ResourceAction.remove]: Op.write,
-    [ResourceAction.restore]: Op.write,
-    [ResourceAction.import]: Op.write,
-    "orders.markPaid": Op.write,
-    "settings.read": Op.configure,
-  },
-  roles: (claims: Claims) => claims.role,
-  rules: {
-    roles: {
-      [Role.admin]: { read: true, write: true, approve: true, configure: true },
-      [Role.manager]: { read: true, write: true, approve: true, configure: () => adminOnly },
-      [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
-      [Role.viewer]: { read: true, configure: () => adminOnly },
-    },
-    otherwise: { [Role.viewer]: () => readOnly },
-    resources: {
-      orders: {
-        approve: (context, row?: Order) =>
-          row === undefined ||
-          context.roles.includes(Role.admin) ||
-          row.total <= approvalLimit || {
-            allowed: false,
-            reason: msg("permissions.overLimit", { limit: approvalLimit }),
-          },
-      },
-    },
-  },
-})
+export type Me = { id: string; name: string; permissions: readonly string[] }
 
 declare module "@eskais/app-sdk" {
   interface Register {
-    permissions: typeof permissions
+    permissions: typeof Permission
+    user: Me
   }
 }
 ```
 
-- `uses` maps each `ResourceAction`, and each action id you use (`"orders.markPaid"`), to an operation. A use nothing maps is refused. An action can name its operation instead: `defineAction({ requires: Op.approve })`.
-- A rule is `true`, `false` or `(context, row?) => true | Refusal`:
-  - without a row it answers for the resource as a whole (the New button, a column, a route);
-  - with one, it answers for that record.
-- `rules.resources` narrow per resource: an operation a resource rule names needs both the role's grant and that rule.
-- `rules.otherwise` answers, by role, every operation that role's entry doesn't name: the viewer above refuses `write`, `approve` and any operation added later with the same "read-only" reason. A role without one refuses those with the generic `notAllowed`, so give every role that refuses for one reason an `otherwise`.
-- Columns and fields take `requires: Op.x`. Without the operation they aren't there, in tables, forms, the record page and exports.
-- Registering `Register` types every `requires` with your operations.
-
-### Ownership: "only the author can edit"
-
-A rule that names the record's owner needs the signed-in person's id in the claims. With a backend that owns the session, the user it reads usually is the claims: `roles: (user: User) => user.role`, then `permissions.session({ user, claims: user, locale })`, in `nextSession` on the server and `usePermissionSession` in the browser. Don't build `createSession({ can })` with a hand-written `canDo(user, action)`: the rule below is the same check, typed, and every block, route and agent asks it.
+The browser reads the person from the backend:
 
 ```ts
-// admin/booking-permissions.ts
-import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
+// admin/api.ts
+import type { Me } from "./permissions"
 
-export const Role = { admin: "admin", member: "member" } as const
-export type Role = (typeof Role)[keyof typeof Role]
+async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const response = await fetch(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+  if (!response.ok) throw new Error(`${method} ${path} answered ${String(response.status)}`)
+  return (await response.json()) as T
+}
 
-export type User = { id: number; name: string; role: Role }
-export type Booking = { id: number; title: string; userId: number }
+export const api = {
+  me: () => call<Me>("/api/me"),
+  exportOrders: () => call<{ url: string }>("/api/orders/export", "POST"),
+  block: (id: number) => call<void>(`/api/customers/${String(id)}/block`, "POST"),
+  refund: (id: number, input: { amount: number }) => call<void>(`/api/orders/${String(id)}/refund`, "POST", input),
+}
+```
 
-export const Op = { read: "read", book: "book", cancel: "cancel" } as const
+```ts
+// admin/who-may.ts
+import {
+  ActionScope,
+  type CanContext,
+  defineAction,
+  defineApp,
+  defineResource,
+  Hidden,
+  restService,
+} from "@eskais/app-sdk"
 
-const notYours = { allowed: false, reason: msg("bookings.notYours") } as const
+import { money, number, text } from "@/components/ui/fields"
+import { Tone } from "@/lib/tone"
 
-export const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.get]: Op.read,
-    [ResourceAction.create]: Op.book,
-    "bookings.cancel": Op.cancel,
+import { api } from "./api"
+import { Permission } from "./permissions"
+
+const mayWrite = ({ has }: CanContext) => has(Permission.ordersWrite)
+
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: restService("/api/orders"),
+  title: (row) => row.number,
+  fields: {
+    id: number(),
+    number: text({ label: "Order", readOnly: true }),
+    total: money({ label: "Total", required: true }),
+    margin: money({ label: "Margin", readOnly: true, can: ({ has }) => has(Permission.ordersAudit) || Hidden }),
   },
-  roles: (user: User) => user.role,
-  rules: {
-    roles: {
-      [Role.admin]: { read: true, book: true, cancel: true },
-      [Role.member]: { read: true, book: true, cancel: true },
-    },
-    resources: {
-      bookings: {
-        cancel: (context, row?: Booking) =>
-          row === undefined || context.roles.includes(Role.admin) || row.userId === context.claims.id || notYours,
-      },
-    },
-  },
+  can: { create: mayWrite, update: mayWrite, remove: Hidden },
+})
+
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  service: restService("/api/customers"),
+  title: (row) => row.name,
+  fields: { id: number(), name: text({ label: "Name", required: true }) },
+})
+
+export const exportOrders = defineAction(orders, {
+  id: "orders.export",
+  label: "Send the export",
+  scope: ActionScope.global,
+  can: ({ has }) => has(Permission.ordersExport), // false: off, with the reason
+  run: () => api.exportOrders(),
+})
+
+export const blockCustomer = defineAction(customers, {
+  id: "customers.block",
+  label: "Block",
+  can: ({ has }) => has(Permission.customersBlock) || Hidden, // not rendered
+  confirm: { tone: Tone.destructive },
+  run: (row) => api.block(row.id),
+})
+
+export const app = defineApp({
+  resources: [orders, customers],
+  actions: [exportOrders],
+  permissions: Permission,
+  me: () => api.me(), // GET /me: { id, name, permissions: string[] }
 })
 ```
 
-The Cancel action then needs no check of its own: the row menu, the record page's button and an agent's call are off for someone else's booking, with "only its owner or an admin can cancel it" as the reason. For a rule that lives with one action rather than the role table, an action's `can` gets the session too: `can: (row, session) => (isRecord(session?.user) && session.user.id === row?.userId) || notYours`.
+- `permissions` is the app's names as an `as const` object. With `Register`, `has` takes only its values: `has("orders.exprt")` fails to compile, and `can` gets the registered `user` typed.
+- `has(name)` reads `user.permissions`, as `GET /me` sent it. A name the backend sends that the app doesn't declare is never held, so a new permission on the server changes nothing until the app uses it, and asking for an undeclared one warns in development: register the names first, so a misspelt one doesn't compile.
+- `me` is how the browser reads the person: `<DataLayer app={app}>` with no `user` calls it, and renders the screens as that person. Pass `user` when the server already has it (`<DataLayer app={app} user={user}>`); `app.as(user)` reads the same `permissions`.
+- Every `can` gets `{ has, user }`; an action's also gets the `row` (a row action). A global action has no `row`. No `can` gets the input: whether it's valid is the schema's (`input`) and the server's to say.
+- A resource's `can` has an answer or a function per verb: `list`, `get`, `create`, `update`, `remove`, `restore`, `export`, `import`, `history`. The function gets `{ row, has, user }`. A verb you leave out is allowed, as far as the service does it.
+- A field's `can({ has, user })` answers `true` or `Hidden`, for the list and its filters, the forms, the record's page, a summary's figures, imports and exports: `can: ({ has }) => has(Permission.ordersMargin) || Hidden`. A plain boolean doesn't compile, and at run time anything but `true` hides the field, a `can` that throws too. Someone who sees it and can't change it is the resource's `locked: { margin: (values, { has }) => !has(Permission.ordersMargin) }`, or `readOnly: true`. The app's search, the history and every agent read leave it out too, also inside a relation or a line, and an agent that names it to filter, sort, export or write is refused as for a name that doesn't exist. While who's signed in loads it counts as hidden. A field nobody is ever shown is `data(schema)`, which takes no `can`.
+- Hiding a field in the page never replaces the backend's own check: what the backend sends has already reached the browser. Leave a field the person mustn't read out of the answer.
+- A 403 from a run is the server's decision: `run` resolves `{ ok: false, reason: ActionFailure.denied, decision }`, the decision `denied`, `rule: "server"`, with the server's sentence (`reason`, `message`, `detail` or `error` in the body) or the app's "not allowed" sentence. A body that is a `Decision` is taken as it is. A 401 is not a decision: the session ended.
 
-Build the session in the browser with `permissions.session({ user, claims, locale })`. Next.js builds it on the server with `nextPermissionSession` and rebuilds it in the browser with `usePermissionSession` (see `references/nextjs.md`).
+## What the backend decides: a row's `can`
 
-```tsx
-// admin/spa-providers.tsx
-"use client"
+When the answer depends on the record (this order can't be refunded any more, the customer is blocked, it's past the window), the backend decides it and sends it on the row. The action reads it in one line:
 
-import { DataLayer } from "@eskais/app-sdk/react"
-import { useMemo, type ReactNode } from "react"
+```ts
+// admin/refund.ts
+// GET /api/orders answers [{ id: 7, state: "paid", total: 90, can: { refund: { allowed: false, reason: "Refunds close 30 days after payment." } } }]
+import { data, defineAction, defineResource, restService, type Row } from "@eskais/app-sdk"
+import { z } from "zod/mini"
 
-import { locale } from "./locale"
-import { permissions, type User } from "./permissions"
+import { money, number, text } from "@/components/ui/fields"
 
-export function SpaProviders({ user, children }: { user: User; children: ReactNode }) {
-  const session = useMemo(() => permissions.session({ user, claims: { role: user.role }, locale }), [user])
-  return (
-    <DataLayer session={session} locale={locale}>
-      {children}
-    </DataLayer>
-  )
+import { api } from "./api"
+
+const capability = z.object({ allowed: z.boolean(), reason: z.optional(z.string()) })
+
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
+  service: restService("/api/orders"),
+  title: (row) => row.number,
+  fields: {
+    id: number(),
+    number: text({ label: "Order", readOnly: true }),
+    total: money({ label: "Total", readOnly: true }),
+    can: data(z.optional(z.object({ refund: capability }))),
+  },
+})
+export type Order = Row<typeof orders>
+
+export const refund = defineAction(orders, {
+  id: "orders.refund",
+  label: "Refund",
+  can: ({ row }) => row?.can?.refund, // the backend decided: { allowed, reason }
+  input: { amount: money({ label: "Amount", required: true, min: 1 }) },
+  error: { overTotal: "More than the order's total." },
+  run: (row, input) => api.refund(row.id, input),
+})
+```
+
+- The button is off with the backend's reason before anyone presses it, and an agent's step fails with it.
+- A row action checked with no row (a header button, a check before the row loads) gets `row: undefined`: `row?.can?.refund` is `undefined`, which allows, and `has(…)` still refuses ("Who may: `can`").
+- While `me()` loads every check is `unknown`, "Still checking who's signed in"; if it fails, checks stay `unknown`, the page offers a retry, and `useMe()` gives `{ status, error, retry }`. The person is never taken for anonymous on a failure.
+- Combine both kinds in one `can`: `({ has, row }) => has(Permission.ordersRefund) && row?.can?.refund`.
+- What `can` refuses is never sent, on a row the screen holds or one read by id (`app.as(user).run(refund, { on: 7 })` reads it first). The backend decides again on the call; its 403 or 409 refreshes the rows.
+
+A state that gates a feature (a customer can't be invoiced without a tax id) is the backend's rule. It sends the answer on the row (`can.invoice`), and `can` passes it on: the button turns off with the reason, and the backend refuses the call if the row changed since. Don't compute business rules (a refund window, a credit limit) in the browser: its clock and its copy of the row aren't the backend's.
+
+```ts
+// admin/invoice.ts
+// GET /api/accounts answers [{ id: 3, taxId: null, can: { invoice: { allowed: false, reason: "Add a tax id first." } } }]
+import { data, defineAction, defineResource, restService } from "@eskais/app-sdk"
+import { z } from "zod/mini"
+
+import { number, text } from "@/components/ui/fields"
+
+const capability = z.object({ allowed: z.boolean(), reason: z.optional(z.string()) })
+
+export const accounts = defineResource("accounts", {
+  one: "Account",
+  other: "Accounts",
+  service: restService("/api/accounts"),
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true }),
+    taxId: text({ label: "Tax ID", nullable: true }),
+    can: data(z.optional(z.object({ invoice: capability }))),
+  },
+})
+
+export const invoice = defineAction(accounts, {
+  id: "accounts.invoice",
+  label: "Issue an invoice",
+  can: ({ row }) => row?.can?.invoice,
+  request: { path: "{id}/invoice" },
+})
+```
+
+## `Hidden`: leave the control out
+
+`false` shows a control off, with why: a person learns the feature exists and who to ask. `Hidden` leaves it out: the row menu, the toolbar, the palette and the agent's snapshot don't list it. Use it for what a person shouldn't know about, not for what they can't do yet.
+
+```text
+can: ({ has }) => has(Permission.customersBlock) || Hidden
+```
+
+A command, a nav item and a workflow transition take `Hidden` the same way. `action.visibleFor(target, { session })` answers whether it renders.
+
+## Ask from your own code
+
+`app.as(user)` is the app acting for someone, anywhere: a server, a test, a script. `app.as(user, { agent: { id, name, grant } })` is their agent, never allowed more than its person; `app.as(null)` is anonymous. The same user object gives the same actor.
+
+```ts
+// admin/refund-as.ts
+import { DecisionKind, ResourceAction } from "@eskais/app-sdk"
+
+import { app } from "./app"
+import type { Me } from "./permissions"
+import { orders, refund, type Order } from "./refund"
+
+export async function refundAs(user: Me, order: Order, amount: number) {
+  const clerk = app.as(user)
+  // { kind: "denied", code: "refused", reason: "Refunds close 30 days after payment.", rule: "orders.refund:can" }
+  const decision = clerk.check(refund, { on: order })
+  const mayEdit = clerk.check([ResourceAction.update, orders], { on: order }).kind === DecisionKind.allowed
+  const refunded =
+    decision.kind === DecisionKind.allowed && (await clerk.run(refund, { on: order.id, input: { amount } }))
+  // { ok: true, value } or { ok: false, reason, message, decision? }
+  return { decision, mayEdit, refunded }
 }
 ```
 
-Ask from your own code with `usePermission(op, { resource, row })`. It answers `true` or a refusal with its reason:
+- A target is an action, or `[verbs, resource]` with a `ResourceAction` or a list of them (`[ResourceAction.update, orders]`).
+- `check` takes the rows it decides on and answers a `Decision` at once, never a throw. Its `rule` says what decided: `orders.refund:can`, `orders:can`, or `server` for a 403.
+- `run` takes rows or ids in `on` (ids are read through the resource first), runs through the app's audit log, and never rejects: `{ ok: true, value }`, or `{ ok: false, reason, message }` with the `decision` for `ActionFailure.denied`, as `useAction`'s run answers.
+
+In React, `<DataLayer app={app}>` acts as `app.as(user)` for the person `me` read, and the hooks read it. `useAction(refund, { on: order }).decision` answers for an action, and its `props` go on a `Button`, which shows the reason in a tooltip; `usePermission(name)` answers whether the person holds a permission:
 
 ```tsx
-// admin/approve-button.tsx
+// admin/export-link.tsx
 "use client"
 
-import { isRefusal } from "@eskais/app-sdk"
 import { usePermission } from "@eskais/app-sdk/react"
-import type { ReactNode } from "react"
 
-import { Button } from "@/components/ui/button"
+import { Permission } from "./permissions"
 
-import { Op } from "./permissions"
-import { orders } from "./resources"
-import type { Order } from "./schemas"
-
-export function ApproveButton({
-  order,
-  onApprove,
-  children,
-}: {
-  order: Order
-  onApprove: () => void
-  children: ReactNode
-}) {
-  const allowed = usePermission(Op.approve, { resource: orders, row: order })
-  return (
-    <Button disabled={allowed !== true} tooltip={isRefusal(allowed) ? allowed.reason : undefined} onClick={onApprove}>
-      {children}
-    </Button>
-  )
+export function ExportLink() {
+  const mayExport = usePermission(Permission.ordersExport)
+  if (!mayExport) return null
+  return <a href="/api/orders/export.csv">Export</a>
 }
 ```
 
-Outside React: `permissions.check(op, { claims, resource, row })` and `allows(session, op, { resource, row })`. A definition answers for itself too, and the context always goes last, in one object:
+Without a `DataLayer`, `useAction(action, { on, as: app.as(user) })` decides and runs as that user on its own `QueryClient`, as `useActionForm` does.
 
-- a check takes `{ session, notAllowed }` and answers `true` or a refusal: `resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`;
-- `action.execute(target, input, { session })` checks first and rejects with `AppActionRefusedError` when refused; a service call takes `{ session, signal }`;
-- a page effect is `attach({ router, session })`, and a hook takes `(definition, target?, options?)`, with booleans as `{ enabled }`.
+A definition answers for itself too, and the context always goes last, in one object:
+
+- a check takes `{ session, notAllowed }` and answers a `Decision`: `resource.check(ResourceAction.update, row, { session })`, `action.check(target, { session })`, `nav.checkPath(path, { session })`;
+- `app.as(user).run(action, { on, input })` parses the input, checks, and resolves `{ ok: true, value }` or `{ ok: false, reason, message }`, never rejecting; a service call takes `{ session, signal }`;
+- a page effect is `attach({ router, session })`, and a hook takes `(definition, options?)`, the row as `on` and booleans as `{ enabled }`.
+
+## Pending: approvals live in the backend
+
+There is no approval logic in the frontend. When a call needs someone's approval, the backend keeps it and answers `202` with a reason:
+
+```json
+{ "reason": "A manager approves refunds over 500 €." }
+```
+
+- `run` resolves `{ ok: false, reason: ActionFailure.pending, message }`, `message` the backend's sentence. A `switch` over `result.reason` handles it beside `denied`, `invalid`, `unexpected` and the action's own `errors`; it shows as a warning notice with the reason, and the audit records `pending`, "Waiting for approval".
+- The package's REST services turn a 202 into that result themselves, its `reason` (or `message`) as the sentence. A `run` of your own throws `new PendingError(reason)` for it.
+- The approval inbox is a screen of the backend's, or a resource of your own over its endpoints: list the requests, and approve or reject with actions that carry `data-agent-confirm` through their `confirm`.
+- An agent's step that waits for its person's yes is different: that is `needs-approval`, answered through the bridge's `allow` (`references/agent-governance.md`).
 
 ## Auth libraries
 
-Sessions stay generic. App SDK reads who is signed in, and signing in, signing out and tokens stay with your auth library.
+Sessions stay generic. App SDK reads who is signed in and what they hold; signing in, signing out and tokens stay with your auth library.
 
-| Library                                | Adapter                                                                                                                                |
-| -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Anything (Firebase Auth, your own JWT) | `createSession({ user, tenant, token, can })`, or `permissions.session(...)`; the contract is in `references/session-and-app-state.md` |
-| Better Auth (React)                    | `useBetterAuthSession(authClient.useSession(), { roles, denied })`                                                                     |
-| Better Auth (store)                    | `betterAuthStoreSession(store, options)`, which follows sign-in and organization switches                                              |
-| Better Auth (server)                   | `betterAuthServerSession(auth, headers)`                                                                                               |
-| CASL                                   | `fromCasl(ability, options)`: a rule's `because(...)` becomes the reason                                                               |
+| Library                                | Adapter                                                                                                                                                     |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anything (Firebase Auth, your own JWT) | `GET /me` with `permissions`, through `defineApp({ me })`; or `createSession({ user, tenant, token, permissions })` (`references/session-and-app-state.md`) |
+| Better Auth (React)                    | `useBetterAuthUser(authClient.useSession(), Permission, { roles })`: the user with the `permissions` its roles grant, for the `DataLayer`'s `user`          |
+| Better Auth (anywhere)                 | `betterAuthUser(data, Permission, options)`: the same without React                                                                                         |
+| Better Auth (server)                   | `betterAuthServerSession(auth, headers, options)`, or `betterAuthSession(data, options)`: a `Session` whose `has` asks the access control                   |
+
+The `DataLayer` reads permissions from `user.permissions`, so hand it the user the library's roles grant:
 
 ```tsx
 // admin/better-auth-providers.tsx
 "use client"
 
-import { msg, resolveText } from "@eskais/app-sdk"
-import { DataLayer, useBetterAuthSession } from "@eskais/app-sdk/react"
+import { DataLayer } from "@eskais/app-sdk/react"
+import { useBetterAuthUser } from "@eskais/app-sdk/auth/react"
 import { createAccessControl } from "better-auth/plugins/access"
 import { createAuthClient } from "better-auth/react"
 import type { ReactNode } from "react"
 
+import { app } from "./app"
 import { locale } from "./locale"
+import { Permission } from "./permissions"
 
 const access = createAccessControl({ customers: ["list", "create", "update", "block"], orders: ["list", "update"] })
 const admin = access.newRole({ customers: ["list", "create", "update", "block"], orders: ["list", "update"] })
@@ -219,23 +341,19 @@ const clerk = access.newRole({ customers: ["list"], orders: ["list", "update"] }
 
 export const authClient = createAuthClient()
 
-const options = {
-  roles: { admin, clerk },
-  signedOut: resolveText(msg("permissions.signedOut"), locale),
-  denied: resolveText(msg("permissions.denied"), locale),
-}
+const options = { roles: { admin, clerk } }
 
 export function BetterAuthProviders({ children }: { children: ReactNode }) {
-  const session = useBetterAuthSession(authClient.useSession(), options)
+  const user = useBetterAuthUser(authClient.useSession(), Permission, options)
   return (
-    <DataLayer session={session} locale={locale}>
+    <DataLayer app={app} user={user} locale={locale}>
       {children}
     </DataLayer>
   )
 }
 ```
 
-`customers.block` asks Better Auth's access control for `{ customers: ["block"] }`, and `create` on customers for `{ customers: ["create"] }`. Keep `options` stable (module scope or `useMemo`): a new object makes a new session. With a language switch, build them in a `useMemo` over the current locale.
+Each name of `Permission` is asked of Better Auth's access control: `customers.block` asks `{ customers: ["block"] }`, and the user holds the names its roles grant. Keep `options` stable (module scope or `useMemo`): a new object makes a new user. On the server, `betterAuthServerSession(auth, headers, options)` gives a session whose `has` asks the same.
 
 Check on the server too. `resourceHandler` asks the resource's `can` with the request's session, and `navPage` doesn't read the data of a screen the session may not open.
 
@@ -245,36 +363,52 @@ One manifest feeds the sidebar, mobile navigation, breadcrumb, ⌘K palette, key
 
 ```ts
 // admin/nav.ts
-import { count, defineNav, defineShortcuts, msg, navItem } from "@eskais/app-sdk"
+import { count, defineNav, defineShortcuts, defineWords, Hidden, navItem } from "@eskais/app-sdk"
 import { LayoutDashboardIcon, SettingsIcon } from "lucide-react"
 
 import { CustomersList, OrdersList } from "./list-screens"
 import { OrderPage } from "./order-page"
-import { countries, customers, orders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { Permission } from "./permissions"
+import { countries, customers, orders, orderStatus } from "./resources"
+
+const words = defineWords("nav", {
+  operations: "Operations",
+  reference: "Reference",
+  system: "System",
+  dashboard: "Dashboard",
+  settings: "Settings",
+  newOrder: "New order",
+  orders: "Orders",
+})
 
 export const nav = defineNav({
   items: [
     {
       group: "operations",
-      label: msg("nav.operations"),
+      label: words.operations,
       items: [
         navItem(customers, { shortcut: "g c", mobile: true, screens: { list: CustomersList } }),
         navItem(orders, {
           shortcut: "g o",
           mobile: true,
-          badge: count(orders, { status: [OrderStatus.pending] }),
+          badge: count(orders, { status: [orderStatus.values.pending] }),
           screens: { list: OrdersList, detail: OrderPage },
         }),
-        { id: "dashboard", label: msg("nav.dashboard"), icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
+        { id: "dashboard", label: words.dashboard, icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
       ],
     },
-    { group: "reference", label: msg("nav.reference"), collapsible: true, items: [navItem(countries)] },
+    { group: "reference", label: words.reference, collapsible: true, items: [navItem(countries)] },
     {
       group: "system",
-      label: msg("nav.system"),
+      label: words.system,
       items: [
-        { id: "settings", label: msg("nav.settings"), icon: SettingsIcon, to: "/settings", can: "settings.read" },
+        {
+          id: "settings",
+          label: words.settings,
+          icon: SettingsIcon,
+          to: "/settings",
+          can: ({ has }) => has(Permission.settingsRead) || Hidden,
+        },
       ],
     },
   ],
@@ -282,8 +416,8 @@ export const nav = defineNav({
     {
       id: "orders.new",
       keys: "n",
-      label: msg("shortcuts.newOrder"),
-      group: msg("shortcuts.orders"),
+      label: words.newOrder,
+      group: words.orders,
       run: ({ router }) => router?.navigate(orders.paths.create()),
     },
   ]),
@@ -293,8 +427,8 @@ export const nav = defineNav({
 - `screens` are components of your own in place of a resource's pages ("Screens of your own" below); leave them out for the blocks' screens. `CustomersList` and `OrdersList` are in `nextjs.md`.
 - `navItem(resource)` takes its id, label, icon, path, `list` permission and shortcut from the resource.
 - `count(resource, filter)` is a live badge through the cache.
-- `shortLabel` is a shorter name for the bottom bar and its More (`msg("nav.ordersShort")` for "Purchase orders"); the sidebar, breadcrumb and palette keep `label`, and the palette matches both. Keep it inside the label so the link's name is the label.
-- An item whose `can` refuses doesn't show. A string asks the session's `can`, as `"settings.read"` does above.
+- `shortLabel` is a shorter name for the bottom bar and its More ("Orders" for "Purchase orders"); the sidebar, breadcrumb and palette keep `label`, and the palette matches both. Keep it inside the label so the link's name is the label.
+- An item's `can` is a `ResourceAction` (asked of its resource) or a function of `{ has, user }`, as `settings` above. An item whose `can` refuses doesn't show.
 - The manifest has **no router** here, so it also loads on the server. The browser binds it to the `DataLayer`'s router with `useRoutedNav(nav)`.
 - `nav.checkPath(path, { session })` says whether a session may open a path. `NavScreen` and `navPage` ask it.
 
@@ -340,12 +474,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { PageLayout } from "@/components/ui/page-layout"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 
-import { OrderStatus, type Order } from "./schemas"
+import { orderStatus, type Order } from "./resources"
 
 export function OrderPage({ resource, id, row }: RecordScreenProps<Order, number>) {
   return (
     <PageLayout>
-      {row.status === OrderStatus.pending ? (
+      {row.status === orderStatus.values.pending ? (
         <Alert>
           <AlertDescription>{row.number}</AlertDescription>
         </Alert>
@@ -361,6 +495,8 @@ export function OrderPage({ resource, id, row }: RecordScreenProps<Order, number
 | `navItem(orders, { screens: { list } })`    | `resource`              | the list, or `create`                                    |
 | `navItem(orders, { screens: { detail } })`  | `resource`, `id`, `row` | the record, or `edit`; it mounts once the record is read |
 | `{ id, label, to, can, screen: TodayPage }` | `item`, `pathname`      | a page that belongs to no resource: Today, a queue       |
+
+A page of no resource types its props as `NavPageProps` (`function TodayPage({ item, pathname }: NavPageProps)`); `pathname` is the path past the mount's `base`, the rest of it for an item with a `match`.
 
 - Start from the block (`ResourcePage`, `ResourceDetail`, `ResourceForm` with the same `resource`) and change a part. The block finds the record already in the cache. Loading, missing, forbidden and failed records show the block's states before your component mounts.
 - First look at whether an option covers it. On the record page: `detail: { sections: [{ id, title, content: (row) => … }] }` is a card of your own, and a `hasMany` with `mode: RowsMode.section` is its table always in view instead of a tab, `RowsMode.list` a read-only list (a log).
@@ -422,17 +558,20 @@ The app has one ⌘K palette: the manifest's pages, the global actions, commands
 
 ```ts
 // admin/commands.ts
-import { defineCommand, defineSearch, msg } from "@eskais/app-sdk"
+import { defineCommand, defineSearch } from "@eskais/app-sdk/features"
 import { z } from "zod"
 
+import { Tone } from "@/lib/tone"
+
 import { callJson } from "./http"
+import { Permission } from "./permissions"
 import { customers, orders } from "./resources"
 
 export const clearCache = defineCommand({
   id: "cache.clear",
-  label: msg("commands.clearCache"),
-  can: (session) => session?.can("cache.clear") ?? false,
-  confirm: { title: msg("commands.clearCacheTitle"), tone: "destructive" },
+  label: "Clear the cache",
+  can: ({ has }) => has(Permission.cacheClear),
+  confirm: { title: "Clear the cache for everyone?", tone: Tone.destructive },
   run: ({ signal }) => callJson(z.undefined(), "/api/cache", { method: "DELETE", signal }),
 })
 
@@ -473,7 +612,8 @@ export function AdminPalette() {
 }
 ```
 
-- `can(session)` answers `true`, `false` or a refusal with its reason: a command or a global action the session can't run shows off, with why. `visible(session)` leaves it out of the palette altogether.
+- `can({ has, user })` answers as an action's: a command the person can't run shows off, with why, and `Hidden` leaves it out of the palette altogether.
+- A command is a global action with a palette entry (`palette.keywords`, `group`): list it in `defineApp({ actions })` and run it like any action, `app.as(user).run(clearCache)`, with its `can` and the app's audit; `clearCache.check({ kind: TargetKind.none }, { session })` asks it.
 - Records come from each resource's own search under the session, so the service scopes them to the tenant; rows the session can't `get` are left out. Typing waits 200 ms, a newer text cancels the request, and a resource that fails doesn't hide the others.
 - A command with `confirm` (`true`, or its texts and `tone`) asks first; agents need a person's say-so for it. Agents `search(text)` and `run(value)` on the "Command palette" group.
 - Render one palette: beside a `NavShell`, a `NavCommand` of your own takes `shortcuts={false}` and no `shortcut`, or the keys are registered twice.
@@ -525,45 +665,72 @@ A Next.js server component reads the same values with `dashboardState.parse(awai
 
 A URL a spec fixed takes `params`, by field: `defineUrlState(calendar, { params: { past: flagParam(), date: { name: "day" } } })` reads `?day=2027-03-20&past=1`. The schema still validates and sets the defaults; `omitDefault: false` keeps a default in the URL. Give `useUrlState` the same `params` object, declared once outside the component. See "Matching a backend's URL grammar" in `references/data-and-services.md`.
 
-## One app definition and its check
-
-`defineApp` gathers the definitions in one object, beside them (`admin/app.ts`). It changes nothing about how each works: `app-sdk check` checks it, `app-sdk openapi` writes the backend's contract from it (`references/backend-contract.md`), and the Next.js helpers read it (`navPage(app, …)`, `resourceHandler(resource, { app })`).
+Without a schema library, give `defineUrlState` the params themselves: each one reads, writes and checks its own value, and the state is typed from them.
 
 ```ts
-// admin/app.ts
-import { defineApp } from "@eskais/app-sdk"
+// admin/board-state.ts
+import { booleanParam, defineUrlState, enumParam, numberParam, textListParam, textParam } from "@eskais/app-sdk"
 
-import { backend } from "./backend"
-import { appLocales } from "./locale"
-import { nav } from "./nav"
-import { permissions } from "./permissions"
-import { countries, customers, orders } from "./resources"
+export const View = { tasks: "tasks", board: "board", calendar: "calendar" } as const
+const VIEWS = Object.values(View)
 
-export const app = defineApp({
-  resources: [customers, orders, countries],
-  nav,
-  permissions,
-  i18n: appLocales,
-  services: backend,
+export const boardState = defineUrlState({
+  view: enumParam(VIEWS, View.tasks),
+  project: textParam(),
+  page: numberParam(1, { min: 1, integer: true }),
+  archived: booleanParam(),
+  tags: textListParam([], { join: "," }),
 })
 ```
 
-`actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `endpoints` and `threads` name what else the backend serves, for the contract. `services` are a Next.js server's, by resource key.
+- A value a param doesn't hold reads as its default; `textParam()`, `enumParam(values)` and `numberParam()` without a default read `null` when absent.
+- `write` keeps each param where the URL had it, and adds a new one at the end. `order: UrlParamOrder.declared` rewrites them in declared order after the URL's other params, which is what a schema state does by default; a schema state takes `order: UrlParamOrder.kept` too.
+- `useUrlState(boardState)` reads and writes it through the `DataLayer`'s router; `boardState.parse(location.search)` and `boardState.write(values, location.search)` without one.
 
-Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` or `src/admin/app.ts` (`--app <module>` for another), with its JSX and path aliases, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too. It needs nothing installed in a Vite 8 or Next.js project. In another one, when a module it imports has JSX or an `enum`, it stops with the file and the command that adds Rolldown: run that command once, then the check again.
+## One app definition and its check
 
-| Code                           | Fix                                                                                                                         |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `resource-without-permissions` | give `definePermissions` role rules (`rules.roles`), a `rules.resources.<key>` entry, or the resource a `can`               |
-| `action-label`                 | add `resources.<resource>.actions.<id>` (or the `msg` key the label names) to every catalog; a global action needs `label`  |
-| `action-without-permission`    | add the action's id to `definePermissions`' `uses`, or give the action a `requires`: without either, everyone is refused it |
-| `literal-label`                | replace the text with a catalog key                                                                                         |
-| `refusal-without-reason`       | return `refuse(reason)` or `{ allowed: false, reason: msg("…") }` instead of a bare `false`                                 |
-| `nav-missing-resource`         | add the resource to `defineApp`, or give the item its own `can`                                                             |
-| `destructive-without-confirm`  | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                               |
-| `field-label`                  | add `resources.<key>.fields.<field>` (or a shared `fields.<field>`) to the languages it names                               |
-| `action-request`               | use a `{name}` of the record or the input in the action's `path`, or a service with `request` (`restService`)               |
-| `tenant-transport`             | `restService(base, { tenant })`, or list the resource in `shared`                                                           |
-| `raw-fetch`                    | read the records through a resource; a call that isn't records keeps its escape-hatch comment                               |
+`defineApp` gathers what the app defines in one object, beside them (`admin/app.ts`), with no React in it. Every key is optional (`defineApp()` is an open app), and each definition keeps working on its own. The `DataLayer` takes it as `app` with the signed-in `user`, `app-sdk check` checks it, `app-sdk openapi` writes the backend's contract from it (`references/backend-contract.md`), and the Next.js helpers read it (`navPage(nav, { app })`, `resourceHandler(resource, { app })`).
 
-A finding the check can't see through (a `can` that calls a helper returning a refusal) is a warning: read the code before you change it. In a test, `expect(checkApp(app)).toEqual([])` checks the definitions with no I/O.
+```ts
+// admin/app.ts
+import { defineApp, MoneyUnits } from "@eskais/app-sdk"
+
+import { api } from "./api"
+import { locale, spanish } from "./locale"
+import { Permission, type Me } from "./permissions"
+import { countries, customers, orders } from "./resources"
+
+export type User = Me
+
+export const app = defineApp({
+  resources: [customers, orders, countries],
+  permissions: Permission,
+  me: () => api.me(),
+  locales: [locale, spanish],
+  localeChoice: { persist: { cookie: "locale" } },
+  money: { currency: "EUR", units: MoneyUnits.minor },
+})
+```
+
+`money` is how the backend keeps amounts (`references/i18n-and-formatting.md`, "Money"). `locales` are the languages, the default first, and `localeChoice` how a person's is detected, kept and reported; `app.locales` is what `LocaleProvider` and `nextLocale` take (`references/i18n-and-formatting.md`). `permissions` and `me` say what the person holds, and each piece's `can` decides (above). `audit` goes here too (`references/agent-governance.md`). `actions` adds actions of no resource (each resource's own join them). With workspaces (`references/multi-tenancy.md`), `tenant: tenants` makes every resource the tenant's, and `shared: [countries]` lists those every tenant reads alike, whose requests carry none. `endpoints` and `threads` name what else the backend serves, for the contract. `services` are a Next.js server's, by resource key. The nav isn't part of it: pass it where it's drawn (`navPage(nav, { app })`, `checkApp(app, { nav })`).
+
+`app.as(user)` is the app acting for a person (`{ agent }` for their agent, never allowed more): `check` and `run`, in "Ask from your own code" above.
+
+Run `npx app-sdk check` (`pnpm exec`, `bunx`) after a step that adds a resource, an action, a nav item or a language, and in CI. It imports `app.ts`, `src/app.ts`, `lib/app.ts`, `src/lib/app.ts`, `admin/app.ts` or `src/admin/app.ts` (`--app <module>` for another), with its JSX and path aliases, and checks the nav too when that module also exports one, then runs `i18n check` and reads the sources. Errors fail it; `--strict` fails on warnings too. It needs nothing installed in a Vite 8 or Next.js project. In another one, when a module it imports has JSX or an `enum`, it stops with the file and the command that adds Rolldown: run that command once, then the check again.
+
+| Code                          | Fix                                                                                                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `action-label`                | give the action a `label`; one that names a `msg` key needs it in every catalog                                                                                            |
+| `untranslated-label`          | keep the word in the first language and give the others theirs with `translate(<definition>, "<language>", { … })`: a label, a description, a placeholder, a confirmation… |
+| `unused-translation`          | write the sentence in the definition too, or take it out of the translation                                                                                                |
+| `word-modules`                | the check couldn't read some words: keep them in a module Node can import, and export the app's languages or give them to `defineApp`                                      |
+| `nav-missing-resource`        | add the resource to `defineApp`, or give the item its own `can`                                                                                                            |
+| `destructive-without-confirm` | `confirm: { tone: "destructive", … }` (its button carries `data-agent-confirm`), or an `undo`                                                                              |
+| `field-label`                 | give the field a `label`; one that names a `msg` key needs it in every catalog                                                                                             |
+| `action-request`              | use a `{name}` of the record or the input in the action's `path`, or a service with `request` (`restService`)                                                              |
+| `tenant-transport`            | `restService(base, { tenant })`, or list the resource in `shared`                                                                                                          |
+| `protected-title`             | write the `title`, `heading` or `description` with fields that have no `can`: everyone who reads the record's name sees them                                               |
+| `unchecked-id`                | write the id as `number()` or `text()`: `data` with no schema can't say whether `/orders/7` is a number                                                                    |
+| `raw-fetch`                   | read the records through a resource; a call that isn't records keeps its escape-hatch comment                                                                              |
+
+A finding the check can't see through (a `can` that calls a helper returning a refusal) is a warning: read the code before you change it. In a test, `expect(checkApp(app, { nav })).toEqual([])` checks the definitions with no I/O.

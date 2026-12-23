@@ -13,7 +13,7 @@ import {
 import { SearchIcon } from "lucide-react"
 import { DatePicker } from "@/components/ui/date-picker"
 import { DateTimePicker } from "@/components/ui/date-time-picker"
-import { Field, FieldDescription, FieldError, FieldLabel, type FieldLabelPlacement } from "@/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel, FieldLabelPlacement } from "@/components/ui/field"
 import { Form, FormActions, FormField } from "@/components/ui/form"
 import { Input, InputGroup } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
@@ -120,7 +120,10 @@ function PlacementFields({ placement }: { placement: FieldLabelPlacement }) {
       </Field>
       <Field labelPlacement={placement}>
         <FieldLabel>Labels</FieldLabel>
-        <TokenInput tokenType="label" defaultValue={placement === "top" ? [] : ["design", "accessibility"]}>
+        <TokenInput
+          tokenType="label"
+          defaultValue={placement === FieldLabelPlacement.top ? [] : ["design", "accessibility"]}
+        >
           <TokenInputEditor placeholder="Add a label" />
         </TokenInput>
       </Field>

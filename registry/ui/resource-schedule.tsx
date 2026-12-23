@@ -1,17 +1,19 @@
 "use client"
 
 import {
+  DecisionKind,
   FieldKind,
   FormStage,
   ResourceAction,
   ResourceFormMode,
-  valueAt,
   type Option,
   type PlainDate,
   type Resource,
   type ResourceInputs,
 } from "@eskais/app-sdk"
-import { useResourceLayer, useResourceOptions } from "@eskais/app-sdk/react"
+import { valueAt } from "@eskais/app-sdk/blocks"
+import { scheduleLabelsOf } from "@eskais/app-sdk"
+import { useLabels, useResourceLayer, useResourceOptions } from "@eskais/app-sdk/react"
 import { useState } from "react"
 
 import { DaySchedule, type DayScheduleBooking, type DayScheduleSlot } from "@/components/ui/day-schedule"
@@ -21,10 +23,16 @@ import { ResourceForm } from "@/components/ui/resource-form"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
-type ResourceScheduleProps<T, Id, F, Create = Partial<T>> = {
+type ScheduleDay =
+  | { defaultDay: PlainDate; day?: undefined }
+  | {
+      day: PlainDate
+      defaultDay?: undefined
+    }
+
+type ResourceScheduleProps<T, Id, F, Create = Partial<T>> = ScheduleDay & {
   resource: Resource<T, Id, F> & ResourceInputs<Create, unknown>
-  day: PlainDate
-  /** Shows the previous and next day buttons. */
+  /** Called with the day the previous and next buttons move to; with `day`, it shows them. */
   onDayChange?: (day: PlainDate) => void
   /** The field a booking starts at: an instant (a datetime field) or a time of day (`"09:30"`). */
   start: string
@@ -64,7 +72,8 @@ const keyOf = (value: unknown) => (typeof value === "string" || typeof value ===
  */
 function ResourceSchedule<T, Id, F, Create = Partial<T>>({
   resource: resourceProp,
-  day,
+  day: dayProp,
+  defaultDay,
   onDayChange,
   start,
   end,
@@ -83,6 +92,10 @@ function ResourceSchedule<T, Id, F, Create = Partial<T>>({
   className,
 }: ResourceScheduleProps<T, Id, F, Create>) {
   const { labels, localeCode, session, resource, timeZone: layerZone } = useResourceLayer(resourceProp)
+  const scheduleLabels = useLabels(scheduleLabelsOf, resourceProp)
+  const [ownDay, setOwnDay] = useState(defaultDay)
+  const day = dayProp ?? ownDay ?? defaultDay
+  const moves = dayProp === undefined || onDayChange !== undefined
   const timeZone = timeZoneProp ?? layerZone
   const rows: Resource<T, Id, F> = resource
   const read = useResourceOptions(rows, {
@@ -90,9 +103,9 @@ function ResourceSchedule<T, Id, F, Create = Partial<T>>({
   })
   const [creating, setCreating] = useState<DayScheduleSlot | null>(null)
   const [editing, setEditing] = useState<T | null>(null)
-  const fields = resource.fields(FormStage.create)
+  const fields = resource.formFields(FormStage.create)
   const kindOf = (key: string) => fields.find((field) => field.key === key)
-  const canCreate = resource.check(ResourceAction.create, undefined, { session }) === true
+  const canCreate = resource.check(ResourceAction.create, undefined, { session }).kind === DecisionKind.allowed
 
   const byId = new Map(read.rows.map((row) => [resource.idKey(resource.idOf(row)), row]))
   const bookings: DayScheduleBooking[] = read.rows.flatMap((row) => {
@@ -147,9 +160,10 @@ function ResourceSchedule<T, Id, F, Create = Partial<T>>({
         label={label ?? resource.label(2)}
         day={day}
         onDayChange={
-          onDayChange
+          moves
             ? (next) => {
-                onDayChange(next)
+                setOwnDay(next)
+                onDayChange?.(next)
               }
             : undefined
         }
@@ -161,7 +175,7 @@ function ResourceSchedule<T, Id, F, Create = Partial<T>>({
         timeZone={timeZone}
         locale={localeCode}
         isSlotDisabled={read.isLoading ? () => true : isSlotDisabled}
-        labels={labels.schedule}
+        labels={scheduleLabels}
         aria-busy={read.isLoading || undefined}
         onCreate={
           canCreate

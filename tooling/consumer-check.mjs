@@ -270,6 +270,10 @@ const itemsWithCode = registryItems
   )
   .map((item) => item.name)
 
+const componentsWithCss = registryItems
+  .filter((item) => item.css && item.type !== "registry:theme")
+  .map((item) => item.name)
+
 function packument(name, origin) {
   const { manifest, tarball, integrity, shasum } = localPackages.get(name)
   const published = new Date().toISOString()
@@ -1299,19 +1303,20 @@ async function checkServerData(page) {
 }
 
 const appSdkMain = `import { createRoot } from "react-dom/client"
-import { defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
+import { data, defineResource, hashRouter, memoryService } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { z } from "zod"
+import { text } from "@/components/ui/fields"
 import { ResourcePage } from "@/components/ui/resource-page"
 import { createDataClient } from "@/components/ui/server-data"
 import { cn } from "@/lib/utils"
 import "./index.css"
 ${probes}
-const customer = z.object({ id: z.number(), name: z.string().min(1).meta({ title: "Name" }) })
-const customers = defineResource<z.infer<typeof customer>>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
+const customer = z.object({ id: z.number(), name: z.string().min(1) })
+const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
+  fields: { id: data(z.number()), name: text({ label: "Name", required: true }) },
   service: memoryService(customer, { seed: 7, count: 12 }),
   title: (row) => row.name,
 })
@@ -1508,6 +1513,17 @@ const scenarios = {
     items: ["lint-rules", ...itemsWithCode],
     lintOnly: true,
   },
+  // Spec: shadcn merges an item's css by selector and at-rule, so adding every component that brings its own css twice,
+  // also over a formatted stylesheet, writes nothing new: an `@property` here was appended on each add.
+  "item-css": {
+    css: `@layer ui-sdk;\n${readFileSync(join(repo, "tooling", "fixtures", "shadcn-init-neutral.css"), "utf8")}\n`,
+    dependencies: ["tw-animate-css"],
+    devDependencies: ["prettier"],
+    items: ["theme", ...componentsWithCss],
+    addTwice: true,
+    format: true,
+    stylesheetOnly: true,
+  },
   aliases: {
     css: `@layer ui-sdk;\n@import "tailwindcss";\n`,
     alias: "~",
@@ -1659,8 +1675,6 @@ const scenarios = {
     items: ["theme", "app-next-backend"],
     files: [
       "src/admin/app.ts",
-      "src/admin/messages/en.json",
-      "src/admin/permissions.ts",
       "src/admin/resources.ts",
       "src/admin/providers.tsx",
       "src/app/sign-in/page.tsx",
@@ -2205,9 +2219,9 @@ async function runNextScenario(name, scenario) {
   for (const file of ["src/admin/providers.tsx", "src/admin/screen.tsx", "src/admin/sign-in-screen.tsx"]) {
     if (!readFileSync(join(app, file), "utf8").startsWith('"use client"')) throw new Error(`${file} lost "use client"`)
   }
-  // Spec: the starter passes, untouched, the two checks its skill asks for before a step is done.
+  // Spec: the starter passes, untouched, the check its skill asks for before a step is done. Its words are in its
+  // definitions, so it has no catalog for `app-sdk i18n check` to read.
   await exec(["app-sdk", "check", "--strict"])
-  await exec(["app-sdk", "i18n", "check", "--strict"])
   await exec(["next", "build"])
   await checkNextApp(app, { tenants: false })
   addTenants(app)
@@ -2358,6 +2372,10 @@ export default defineConfig({
     await prettier()
     // Workaround: shadcn writes back every declaration it owns unformatted, so the file only matches once formatted again.
     await addAgain("Adding the items to a formatted stylesheet added rules", prettier)
+  }
+  if (scenario.stylesheetOnly) {
+    console.log(`Consumer check (${name}) passed with ${pm} in ${app}`)
+    return
   }
 
   if (scenario.files) checkPlacement(app, scenario)

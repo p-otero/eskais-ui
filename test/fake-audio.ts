@@ -2,7 +2,7 @@ import { vi } from "vitest"
 
 class FakeTrack extends EventTarget {
   kind = "audio"
-  readyState: "live" | "ended" = "live"
+  readyState: MediaStreamTrackState = "live"
   stop() {
     this.readyState = "ended"
   }
@@ -103,6 +103,7 @@ const pendingFrames = () => frames.size
 
 function setHidden(hidden: boolean) {
   Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (hidden ? "hidden" : "visible") })
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden })
   document.dispatchEvent(new Event("visibilitychange"))
 }
 

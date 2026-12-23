@@ -40,6 +40,9 @@ const months = [
   { month: "June", desktop: 264, mobile: 140, tablet: 102 },
 ]
 
+const ChartDevice = { desktop: "desktop", mobile: "mobile" } as const
+type ChartDevice = (typeof ChartDevice)[keyof typeof ChartDevice]
+
 const deviceConfig = {
   month: { label: "Month" },
   desktop: { label: "Desktop", color: "var(--chart-1)" },
@@ -174,7 +177,7 @@ function StackedAreaChart() {
 }
 
 function InteractiveBarChart() {
-  const [device, setDevice] = useState<"desktop" | "mobile">("desktop")
+  const [device, setDevice] = useState<ChartDevice>(ChartDevice.desktop)
   const total = days.reduce((sum, day) => sum + day[device], 0)
   return (
     <ChartCard

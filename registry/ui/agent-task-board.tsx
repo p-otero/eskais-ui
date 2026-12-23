@@ -15,9 +15,11 @@ import {
   type ColumnConfig,
   type TaskFilters,
   type TaskMove,
+  BoardMode,
+  BoardView,
 } from "@/lib/agent-task-board-model"
-import type { AgentTaskBoardProps, ColumnAccent } from "@/components/ui/agent-task-board-props"
-import type { TaskStatus, TaskView } from "@/lib/agent-task-types"
+import { type AgentTaskBoardProps, ColumnAccent, DetailPresentation } from "@/components/ui/agent-task-board-props"
+import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 import { ActionRefusedError } from "@/lib/action-refusal"
 import { useLocale } from "@/lib/locale"
 import { cn } from "@/lib/utils"
@@ -39,14 +41,19 @@ import { useNow } from "@/components/ui/relative-time"
 import type { TaskDisplayOptions } from "@/components/ui/task-card"
 import { taskStatusAccentTones } from "@/components/ui/task-status"
 import { useBoardFocus } from "@/components/ui/use-board-focus"
+import { ChangeReason } from "@/lib/change-reason"
 
 const NO_FILTERS: TaskFilters = {}
 
 type BoardController = ReturnType<typeof createAgentTaskBoardController>
-type PanelCloseReason = "close-press" | "escape-key" | "outside-press" | "imperative"
+type PanelCloseReason =
+  | typeof ChangeReason.closePress
+  | typeof ChangeReason.escapeKey
+  | typeof ChangeReason.outsidePress
+  | typeof ChangeReason.imperative
 
 function deselectToleratingRefusal(controller: BoardController, reason: PanelCloseReason) {
-  if (reason !== "imperative") return controller.selectTask(null, { reason })
+  if (reason !== ChangeReason.imperative) return controller.selectTask(null, { reason })
   try {
     return controller.selectTask(null, { reason })
   } catch (error) {
@@ -56,7 +63,7 @@ function deselectToleratingRefusal(controller: BoardController, reason: PanelClo
 }
 
 function defaultCanMoveTask(task: TaskView, to: TaskStatus) {
-  return task.status === to || (task.status !== "proposed" && to !== "proposed")
+  return task.status === to || (task.status !== TaskStatus.proposed && to !== TaskStatus.proposed)
 }
 const NO_COLUMNS: ColumnConfig[] = []
 
@@ -74,7 +81,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
   const { onMoveTask, canMoveTask = defaultCanMoveTask } = props
   const tones = useMemo(() => ({ ...taskStatusAccentTones, ...props.columnTones }), [props.columnTones])
   const labels = useMemo(() => resolveLabels(props.labels), [props.labels])
-  const now = useNow({ now: mode === "snapshot" ? generatedAt : props.now })
+  const now = useNow({ now: mode === BoardMode.snapshot ? generatedAt : props.now })
   const locale = useLocale(props.locale)
   const [controller] = useState(createAgentTaskBoardController)
   const [view, setView] = useControllable(props.view, props.defaultView ?? "board")
@@ -100,10 +107,10 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
     [grouped],
   )
   const selected = selectedId === null ? undefined : tasks.find((task) => task.id === selectedId)
-  const live = mode === "live"
+  const live = mode === BoardMode.live
 
   const { bodyRef, focusPanelNext, focusCardNext, cardOfLastTask } = useBoardFocus(selectedId, {
-    modal: detailPresentation !== "side",
+    modal: detailPresentation !== DetailPresentation.side,
   })
   const selectTask = useCallback(
     (id: string) => {
@@ -180,9 +187,9 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
         onClear={clearFilters}
       />
     )
-  } else if (view === "table") {
+  } else if (view === BoardView.table) {
     content = <AgentTaskBoardTable tasks={filtered} selected={selectedId} display={display} />
-  } else if (view === "backlog") {
+  } else if (view === BoardView.backlog) {
     content = (
       <AgentTaskBoardBacklog
         tasks={filtered}
@@ -197,7 +204,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
         columns={grouped}
         selected={selectedId}
         display={display}
-        tones={columnAccent === "tint" ? tones : undefined}
+        tones={columnAccent === ColumnAccent.tint ? tones : undefined}
         renderCardActions={renderCardActions}
         onMoveTask={onMoveTask}
         canMoveTask={canMoveTask}
@@ -259,7 +266,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
           aria-label={labels.moves.group}
           className="sr-only"
           tasks={filtered}
-          statuses={view === "board" ? movableStatuses : undefined}
+          statuses={view === BoardView.board ? movableStatuses : undefined}
           canMove={canMoveTask}
           agentApproval={agentApproval}
           agentConfirm={labels.moves.agentConfirm}
@@ -274,7 +281,7 @@ function AgentTaskBoard(props: AgentTaskBoardProps) {
                 view={view}
                 labels={labels}
                 controller={controller}
-                generatedAt={mode === "snapshot" ? generatedAt : undefined}
+                generatedAt={mode === BoardMode.snapshot ? generatedAt : undefined}
                 locale={locale}
                 timeZone={timeZone}
                 stages={stages}

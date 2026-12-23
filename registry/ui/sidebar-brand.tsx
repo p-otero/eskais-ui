@@ -3,10 +3,13 @@
 import { use, type ReactNode } from "react"
 import { ChevronsUpDownIcon } from "lucide-react"
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Button } from "@/components/ui/button"
 import { Link, type LinkProps } from "@/components/ui/link"
+import type { BrandMenuProps } from "@/components/ui/sidebar-brand-menu"
 import { SidebarRailContext } from "@/components/ui/sidebar-rail"
 import { ControlTooltip } from "@/components/ui/tooltip"
+import { askFor, LoadStart, lazyModule } from "@/components/ui/use-lazy-module"
+import { useLazyTrigger } from "@/components/ui/use-lazy-trigger"
 import { cn } from "@/lib/utils"
 
 type SidebarBrandProps = {
@@ -71,6 +74,41 @@ function BrandContent({ icon, tile = true, title, subtitle, chevron }: BrandCont
   )
 }
 
+// Perf: the switcher's menu loads only for a brand that declares one.
+const menuPart = lazyModule(() => import("@/components/ui/sidebar-brand-menu"), { start: LoadStart.used })
+
+// Spec: the brand is there from the first render. Its menu takes its place once it's here, and a press waits for it, or
+// asks again for one that failed to load.
+function BrandMenu({ name, rail, className, content, menu }: BrandMenuProps) {
+  const { loaded, pressed, trigger } = useLazyTrigger(menuPart, { opensMenu: true })
+  askFor(menuPart)
+  if (loaded !== undefined)
+    return (
+      <loaded.BrandMenu
+        name={name}
+        rail={rail}
+        className={className}
+        content={content}
+        menu={menu}
+        defaultOpen={pressed}
+      />
+    )
+  return (
+    <Button
+      variant="ghost"
+      aria-label={name}
+      aria-haspopup="menu"
+      aria-expanded={false}
+      tooltip={rail && name !== undefined ? { content: name, side: "end" } : false}
+      className={className}
+      render={(part) => <button {...part} data-slot="sidebar-brand" />}
+      {...trigger}
+    >
+      {content}
+    </Button>
+  )
+}
+
 /**
  * A sidebar's brand: an icon tile, a title and an optional line under it, as a link or the trigger of a switcher
  * menu. In the icon rail it shrinks to the tile, named by `label` in a tooltip.
@@ -82,28 +120,16 @@ function SidebarBrand({ icon, tile, title, subtitle, href, link, menu, label, cl
     <BrandContent icon={icon} tile={tile} title={title} subtitle={subtitle} chevron={menu !== undefined} />
   )
 
-  if (menu !== undefined) {
+  if (menu !== undefined)
     return (
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          variant="ghost"
-          aria-label={name}
-          tooltip={rail ? { content: name, side: "end" } : false}
-          className={cn(rowClassName, "font-normal", className)}
-          render={(part) => <button {...part} data-slot="sidebar-brand" />}
-        >
-          {content}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          side={rail ? "end" : "bottom"}
-          align="start"
-          className="min-w-(--anchor-width) narrow:min-w-56"
-        >
-          {menu}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <BrandMenu
+        name={name}
+        rail={rail}
+        className={cn(rowClassName, "font-normal", className)}
+        content={content}
+        menu={menu}
+      />
     )
-  }
 
   if (href !== undefined) {
     const anchor = (

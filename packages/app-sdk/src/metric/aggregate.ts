@@ -1,6 +1,6 @@
 import { ServiceErrorKind } from "../core/constants.ts"
 import { ServiceFailure, serviceError } from "../core/errors.ts"
-import { isBoolean, isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
+import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
 import { timeOf } from "../core/instant.ts"
 import { isActive, matchesFilter, matchesSearch, valueAt } from "../services/memory-query.ts"
 
@@ -47,8 +47,6 @@ export type AggregateResult = {
   truncated?: boolean | undefined
 }
 
-const aggregates = valuesOf(Aggregate)
-const buckets = valuesOf(TimeBucket)
 const day = 86_400_000
 
 function numberOf(value: unknown): number | undefined {
@@ -148,36 +146,6 @@ export function aggregateRows<F>(rows: readonly unknown[], query: AggregateQuery
     count: matched.length,
     ...(groupBy === undefined ? {} : { groups: groupsOf(query, matched, groupBy) }),
     ...(bucket === undefined ? {} : { series: seriesOf(query, matched, bucket) }),
-  }
-}
-
-function rangeOf(value: unknown): AggregateRange | undefined {
-  if (!isRecord(value) || !isString(value.field) || !isString(value.from) || !isString(value.to)) return undefined
-  return { field: value.field, from: value.from, to: value.to }
-}
-
-/** Reads the `aggregate` parameter `restService` writes; `undefined` for anything else. */
-export function parseAggregateSpec(raw: string): AggregateSpec | undefined {
-  let value: unknown
-  try {
-    value = JSON.parse(raw)
-  } catch {
-    return undefined
-  }
-  if (!isRecord(value) || !isOneOf(aggregates, value.fn)) return undefined
-  const field = isString(value.field) ? value.field : undefined
-  const groupBy = isString(value.groupBy) ? value.groupBy : undefined
-  const bucket =
-    isRecord(value.bucket) && isString(value.bucket.field) && isOneOf(buckets, value.bucket.unit)
-      ? { field: value.bucket.field, unit: value.bucket.unit }
-      : undefined
-  const range = rangeOf(value.range)
-  return {
-    aggregate: value.fn,
-    ...(field === undefined ? {} : { field }),
-    ...(groupBy === undefined ? {} : { groupBy }),
-    ...(bucket === undefined ? {} : { bucket }),
-    ...(range === undefined ? {} : { range }),
   }
 }
 

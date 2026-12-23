@@ -1,40 +1,20 @@
-import { readFile, writeFile } from "node:fs/promises"
+import { writeFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
 import { chromium } from "playwright"
 
+import { brand, brandCss, cardDocument } from "../apps/site/build/social-card.ts"
+
 const root = resolve(import.meta.dirname, "..")
-const read = (path) => readFile(resolve(root, path), "utf8")
-const font = async (path) => (await readFile(resolve(root, "node_modules", path))).toString("base64")
 
-const theme = await read("registry/styles/theme.css")
-const symbol = await read("apps/site/src/brand/eskais-symbol.svg")
-const sans = await font("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2")
-const mono = await font("@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2")
-
-const html = `<!doctype html>
-<html lang="en">
-<meta charset="utf-8">
-<style>${theme}</style>
-<style>
-@font-face { font-family: "Geist Variable"; font-weight: 100 900; src: url(data:font/woff2;base64,${sans}) }
-@font-face { font-family: "Geist Mono Variable"; font-weight: 100 900; src: url(data:font/woff2;base64,${mono}) }
-* { box-sizing: border-box; margin: 0 }
+const css = `${brandCss}
 body {
-  position: relative;
-  overflow: hidden;
-  width: 1200px;
-  height: 630px;
   padding: 72px;
-  color: var(--foreground);
-  font-family: "Geist Variable";
   background:
     radial-gradient(760px 520px at 8% -8%, color-mix(in oklch, var(--link-brand) 20%, transparent), transparent),
     radial-gradient(640px 460px at 100% 0%, color-mix(in oklch, var(--violet) 18%, transparent), transparent),
     var(--background);
 }
-.brand { display: flex; align-items: center; gap: 16px; font-size: 34px; font-weight: 600; letter-spacing: -0.012em }
-.brand svg { width: 52px }
 h1 { width: 590px; margin-top: 84px; font-size: 62px; line-height: 1.06; font-weight: 650; letter-spacing: -0.03em }
 h1 span { color: var(--muted-foreground) }
 .address { position: absolute; left: 72px; bottom: 68px; font: 500 25px "Geist Mono Variable"; color: var(--muted-foreground) }
@@ -55,9 +35,11 @@ h1 span { color: var(--muted-foreground) }
 .actions { display: flex; gap: 12px }
 .button { flex: 1; padding: 15px; border: 1px solid var(--input); border-radius: 99px; text-align: center; font-size: 20px; font-weight: 500 }
 .primary { border-color: transparent; background: var(--primary); color: var(--primary-foreground) }
-</style>
-<body>
-<div class="brand">${symbol}Eskais UI</div>
+`
+
+const html = await cardDocument(
+  css,
+  `${await brand()}
 <h1>React components people <span>and their agents can operate.</span></h1>
 <div class="address">ui.eskais.com</div>
 <div class="stack">
@@ -69,9 +51,8 @@ h1 span { color: var(--muted-foreground) }
     <div class="bar"><i></i><i></i><i></i></div>
     <div class="actions"><span class="button primary">Approve</span><span class="button">Reject</span></div>
   </div>
-</div>
-</body>
-</html>`
+</div>`,
+)
 
 const out = resolve(root, "apps", "site", "public", "og.png")
 const browser = await chromium.launch({ channel: "chrome" })

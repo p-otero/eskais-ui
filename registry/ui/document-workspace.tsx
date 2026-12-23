@@ -11,7 +11,7 @@ import {
   type DocumentHeading,
   type DocumentSaveState,
   type DocumentWorkspaceLabels,
-  type DocumentWorkspaceMode,
+  DocumentWorkspaceMode,
 } from "@/components/ui/document-workspace-context"
 import { WorkspaceColumns, WorkspaceDrawers } from "@/components/ui/document-workspace-panels"
 import { DocumentOutline, type DocumentOutlineProps } from "@/components/ui/document-workspace-parts"
@@ -155,6 +155,7 @@ export {
   DocumentWorkspace,
   documentWorkspaceLabels,
   useDocumentWorkspace,
+  DocumentWorkspaceMode,
 }
 export type {
   DocumentEditor,
@@ -167,6 +168,5 @@ export type {
   DocumentQuickOpenSourceProps,
   DocumentSaveState,
   DocumentWorkspaceLabels,
-  DocumentWorkspaceMode,
   DocumentWorkspaceProps,
 }

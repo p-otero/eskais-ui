@@ -1,16 +1,10 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
-import {
-  createBackendClient,
-  createSession,
-  defineUpload,
-  isRecord,
-  ServiceFailure,
-  UploadAuth,
-  uploadAuthFor,
-  uploadRequest,
-  UploadTransportKind,
-} from "../../src/index.ts"
+import { createBackendClient } from "../../src/entry/auth.ts"
+import { createSession, ServiceFailure } from "../../src/index.ts"
+import { defineUpload, UploadTransportKind } from "../../src/entry/files.ts"
+import { isRecord } from "../../src/entry/blocks.ts"
+import { UploadAuth, uploadAuthFor, uploadRequest, type UploadRequest } from "../../src/upload/request.ts"
 import { isText } from "../../src/core/guards.ts"
 import { FakeFailure, fakeXhr, type FakeAnswer } from "./fake-xhr.ts"
 
@@ -19,7 +13,7 @@ afterEach(() => {
 })
 
 const pdf = () => new File(["x"], "factura.pdf", { type: "application/pdf" })
-const session = createSession({ user: { id: "u1" }, token: () => Promise.resolve("t0k3n") })
+const session = { ...createSession({ user: { id: "u1" } }), token: () => Promise.resolve("t0k3n") }
 
 const cloudinary = (auth?: UploadAuth) =>
   defineUpload({
@@ -113,6 +107,30 @@ describe("upload auth and the backend client", () => {
     await expect(
       uploadRequest({ method: "PUT", url: "https://storage.test/session", body: new Blob(["x"]) }, { signal }),
     ).rejects.toBeInstanceOf(ServiceFailure)
+  })
+
+  test("a request's own Authorization never goes with the session; its token replaces the backend client's", async () => {
+    const { FakeXhr, sent } = fakeXhr(() => ({ status: 200, body: {} }))
+    vi.stubGlobal("XMLHttpRequest", FakeXhr)
+    const backend = createBackendClient({
+      baseUrl: "https://api.example.test",
+      headers: () => ({ Authorization: "Basic YmFja2VuZA==" }),
+    })
+    const request: UploadRequest = {
+      method: "PUT",
+      url: "/api/files/1",
+      body: new Blob(["x"]),
+      headers: { Authorization: "Basic b3du" },
+    }
+    const signal = new AbortController().signal
+    const named = (index: number) =>
+      Object.entries(sent[index]?.headers ?? {}).flatMap(([name, value]) =>
+        name.toLowerCase() === "authorization" ? [value] : [],
+      )
+    await uploadRequest(request, { signal, session, backend })
+    expect(named(0)).toEqual(["Bearer t0k3n"])
+    await uploadRequest(request, { signal, session: createSession({ user: { id: "u1" } }), backend })
+    expect(named(1)).toEqual(["Basic YmFja2VuZA=="])
   })
 
   test("open gives a queue whose close cancels what's being sent; queue still works", async () => {

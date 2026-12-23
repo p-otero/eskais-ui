@@ -1,140 +1,29 @@
 "use client"
 
-import { FieldKind, type ResolvedField } from "@eskais/app-sdk"
-import { useDataLayer } from "@eskais/app-sdk/react"
+import { dataLabelsOf, type ResolvedField } from "@eskais/app-sdk"
+import { useLabels } from "@eskais/app-sdk/react"
 import { Button } from "@ui-sdk/react/button"
-import { createComboboxController } from "@ui-sdk/react/combobox"
-import { createDatePickerController } from "@ui-sdk/react/date-picker"
-import { createSelectController } from "@ui-sdk/react/select"
-import {
-  useId,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from "react"
+import { useId, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react"
 import { flushSync } from "react-dom"
 
-import { CalendarMonths } from "@/components/ui/calendar"
-import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "@/components/ui/date-picker"
-import { ResourceCombobox } from "@/components/ui/resource-combobox"
-import { dateLabels, embeddedTitles } from "@/components/ui/resource-kit"
-import { Select } from "@/components/ui/select"
-import { useFieldOptions } from "@/components/ui/use-field-options"
-import { stringOf } from "@/lib/narrow"
-import { cn } from "@/lib/utils"
+import {
+  CellPressReason,
+  controlOf,
+  type CellEditorOpening,
+  type FieldControlModule,
+} from "@/components/ui/field-parts"
+import { toast } from "@/components/ui/toast"
+import { ControlTooltip } from "@/components/ui/tooltip"
+import { LazyStatus, preloadOn, statusOf } from "@/components/ui/use-lazy-module"
 
+// Spec: a cell's value reads as text, not a button: no hit area beyond the row, no press shift. On a touch screen the
+// cell grows to a finger's height, as the rows it stacks in can't overlap.
 const atRestClassName =
-  "inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-control px-inline py-px text-start outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:hover:bg-transparent data-pending:text-muted-foreground"
-
-const editorClassName = "h-control-sm min-h-0 w-full bg-popover px-inline py-0 text-body"
+  "inline-flex min-w-0 max-w-full cursor-pointer items-center rounded-control px-inline py-px text-start outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring aria-disabled:cursor-default aria-disabled:hover:bg-transparent data-pending:text-muted-foreground pointer-coarse:min-h-(--control-height-touch)"
 
 const reasonsToLeaveTheCell: ReadonlySet<string> = new Set(["outside-press", "focus-out"])
 
 type Choice = { value: unknown; label?: string | undefined }
-
-function createOpening(kind: FieldKind): Opening {
-  if (kind === FieldKind.date) return { date: createDatePickerController() }
-  if (kind === FieldKind.resource) return { record: createComboboxController() }
-  return { select: createSelectController() }
-}
-
-type Opening = {
-  date?: ReturnType<typeof createDatePickerController>
-  record?: ReturnType<typeof createComboboxController<string>>
-  select?: ReturnType<typeof createSelectController<string>>
-}
-
-type EditorProps<T> = {
-  opening: Opening
-  field: ResolvedField<T>
-  row: T
-  value: unknown
-  /** The title of a record chosen a moment ago, until the row brings it. */
-  shown?: string | undefined
-  label: string
-  onChoose: (choice: Choice) => void
-  onOpenChange: (open: boolean, details: { reason: string }) => void
-}
-
-function SelectEditor<T>({ opening, field, value, label, onChoose, onOpenChange }: EditorProps<T>) {
-  const { labels } = useDataLayer()
-  const { options } = useFieldOptions(field.options)
-  return (
-    <Select
-      options={options}
-      value={value === undefined || value === null ? null : stringOf(value)}
-      controller={opening.select}
-      onOpenChange={onOpenChange}
-      onValueChange={(next) => {
-        onChoose({ value: next, label: options.find((option) => option.value === next)?.label ?? labels.notSet })
-      }}
-      {...(field.required ? {} : { emptyOption: labels.notSet })}
-      aria-label={label}
-      triggerProps={{ className: editorClassName }}
-    />
-  )
-}
-
-function DateEditor<T>({ opening, value, label, onChoose, onOpenChange }: EditorProps<T>) {
-  const { labels } = useDataLayer()
-  return (
-    <DatePicker
-      defaultValue={typeof value === "string" && value !== "" ? value.slice(0, 10) : null}
-      controller={opening.date}
-      onOpenChange={onOpenChange}
-      onValueChange={(next) => {
-        onChoose({ value: next })
-      }}
-    >
-      <div
-        className={cn(
-          "flex items-center gap-inline rounded-control border border-input-strong focus-within:ring-1 focus-within:ring-ring",
-          editorClassName,
-        )}
-      >
-        <DatePickerInput aria-label={label} />
-        <DatePickerTrigger aria-label={label} tooltip={false} className="size-5" />
-      </div>
-      <DatePickerContent>
-        <CalendarMonths labels={dateLabels(labels)} />
-      </DatePickerContent>
-    </DatePicker>
-  )
-}
-
-function RecordEditor<T>({ opening, field, row, value, shown, label, onChoose, onOpenChange }: EditorProps<T>) {
-  const target = field.resource?.()
-  if (target === undefined) return null
-  const id = value === undefined || value === null ? undefined : target.idKey(value)
-  const titles = embeddedTitles(field, row) ?? (id === undefined ? {} : { [id]: shown ?? id })
-  return (
-    <ResourceCombobox
-      resource={target}
-      value={value}
-      controller={opening.record}
-      onOpenChange={onOpenChange}
-      onValueChange={(next: unknown, change) => {
-        onChoose({ value: next, label: next === null ? undefined : change?.labels[target.idKey(next)] })
-      }}
-      valueLabels={titles}
-      aria-label={label}
-      className={editorClassName}
-    />
-  )
-}
-
-function ChoiceEditor<T>(props: EditorProps<T>) {
-  switch (props.field.kind) {
-    case FieldKind.date:
-      return <DateEditor {...props} />
-    case FieldKind.resource:
-      return <RecordEditor {...props} />
-    default:
-      return <SelectEditor {...props} />
-  }
-}
 
 type ResourceCellChoiceProps<T> = {
   field: ResolvedField<T>
@@ -167,18 +56,32 @@ function ResourceCellChoice<T>({
   children,
 }: ResourceCellChoiceProps<T>) {
   const id = useId()
-  const [editing, setEditing] = useState<Opening>()
+  const labels = useLabels(dataLabelsOf)
+  const control = controlOf(field.ui)
+  const [editing, setEditing] = useState<CellEditorOpening>()
   const returnFocus = useRef(false)
-  const open = (event: ReactMouseEvent | ReactKeyboardEvent) => {
-    if (refused !== undefined) return
-    const opening = createOpening(field.kind)
+  const openWith = (module: FieldControlModule | undefined, event: Event) => {
+    const opening = module?.openInCell?.()
+    if (opening === undefined) return
     flushSync(() => {
       setEditing(opening)
     })
-    const press = { reason: "trigger-press", event: event.nativeEvent } as const
-    const controller = opening.date ?? opening.record ?? opening.select
-    controller?.setOpen(true, press)
-    opening.record?.focus()
+    opening.open({ reason: CellPressReason.trigger, event })
+  }
+  const open = ({ nativeEvent }: MouseEvent | KeyboardEvent) => {
+    if (refused !== undefined || control === undefined) return
+    if (statusOf([control]) === LazyStatus.ready) {
+      openWith(control.loaded(), nativeEvent)
+      return
+    }
+    control.load().then(
+      (module) => {
+        openWith(module, nativeEvent)
+      },
+      () => {
+        toast.error(labels.failed)
+      },
+    )
   }
   const close = (back: boolean) => {
     returnFocus.current = back
@@ -190,8 +93,7 @@ function ResourceCellChoice<T>({
         <>
           <span className="invisible min-w-0 truncate px-inline py-px">{pending ?? children}</span>
           <div className="absolute start-0 top-1/2 z-10 w-full min-w-44 -translate-y-1/2">
-            <ChoiceEditor
-              opening={editing}
+            <editing.Editor
               field={field}
               row={row}
               value={value}
@@ -209,30 +111,32 @@ function ResourceCellChoice<T>({
         </>
       ) : (
         <>
-          <Button
-            ref={(button: HTMLButtonElement | null) => {
-              if (!button || !returnFocus.current) return
-              returnFocus.current = false
-              button.focus()
-            }}
-            aria-labelledby={`${id}-label ${id}-value`}
-            aria-describedby={`${id}-hint`}
-            disabled={refused !== undefined}
-            focusableWhenDisabled
-            title={refused}
-            data-pending={pending === undefined ? undefined : ""}
-            onClick={open}
-            onKeyDown={(event) => {
-              if (event.key !== "F2") return
-              event.preventDefault()
-              open(event)
-            }}
-            className={atRestClassName}
-          >
-            <span id={`${id}-value`} className="min-w-0 truncate">
-              {pending ?? children}
-            </span>
-          </Button>
+          <ControlTooltip reason={refused} iconOnly={false}>
+            <Button
+              ref={(button: HTMLButtonElement | null) => {
+                if (!button || !returnFocus.current) return
+                returnFocus.current = false
+                button.focus()
+              }}
+              aria-labelledby={`${id}-label ${id}-value`}
+              aria-describedby={`${id}-hint`}
+              disabled={refused !== undefined}
+              focusableWhenDisabled
+              data-pending={pending === undefined ? undefined : ""}
+              {...(control === undefined ? {} : preloadOn(control))}
+              onClick={open}
+              onKeyDown={(event) => {
+                if (event.key !== "F2") return
+                event.preventDefault()
+                open(event)
+              }}
+              className={atRestClassName}
+            >
+              <span id={`${id}-value`} className="min-w-0 truncate">
+                {pending ?? children}
+              </span>
+            </Button>
+          </ControlTooltip>
           <span id={`${id}-label`} hidden>
             {label}
           </span>

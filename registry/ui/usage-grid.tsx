@@ -16,13 +16,17 @@ const usageGridMetrics: [UsageMetric, UsageKind][] = [
   ["activeMs", "duration"],
 ]
 
+/** Tiles with a label each, or one compact row. */
+export const UsageGridVariant = { tiles: "tiles", compact: "compact" } as const
+export type UsageGridVariant = (typeof UsageGridVariant)[keyof typeof UsageGridVariant]
+
 type UsageGridProps = Omit<PartProps<"div">, "children"> & {
   usage?: UsageSummary
   labels?: Partial<UsageLabels>
   locale?: string
   formatCurrency?: (usd: number) => string
   /** `"compact"` lists the figures as term and value rows, for a narrow side column. */
-  variant?: "tiles" | "compact"
+  variant?: UsageGridVariant
 }
 
 function UsageGrid({
@@ -37,7 +41,7 @@ function UsageGrid({
   ...props
 }: UsageGridProps) {
   const text = { ...usageLabels, ...labels }
-  const compact = variant === "compact"
+  const compact = variant === UsageGridVariant.compact
   return renderElement(
     "div",
     {

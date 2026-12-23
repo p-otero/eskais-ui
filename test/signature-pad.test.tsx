@@ -13,6 +13,7 @@ import {
   type SignatureValue,
 } from "@/components/ui/signature-pad"
 import { signaturePad, SignatureMode } from "@/components/ui/signature-pad-primitive"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -187,7 +188,7 @@ test("an agent signs by typing, can't undo an empty pad, and clears only with a 
   const onValueChange = vi.fn()
   render(<SignaturePad labels={{ pad: "Lease signature" }} onValueChange={onValueChange} />)
   await settle()
-  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== SnapshotTail.more)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const pad = entries.find((entry) => entry.component === "signature-pad")
   expect(pad?.label).toBe("Lease signature")

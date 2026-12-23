@@ -1,7 +1,8 @@
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { ModelScan } from "@/components/ui/model-scan"
+import { ModelScan, ModelScanStage } from "@/components/ui/model-scan"
+import { ModelScanControlsPlacement } from "@/components/ui/model-scan-controls"
 import { ModelViewer } from "@/components/ui/model-viewer"
 
 import {
@@ -16,6 +17,7 @@ import {
   type EngineErrorCode,
 } from "../sections/model-fixtures"
 import { useModelProbe } from "./use-model-probe"
+import { ObjectFit } from "@/lib/object-fit"
 
 const rest = {}
 const morphed = { jawOpen: 1, mouthSmileLeft: 1, mouthSmileRight: 1, browInnerUp: 1 }
@@ -30,15 +32,19 @@ function ModelCheck() {
   const slowdown = Number(params.get("slowdown") ?? "9")
   const failCode = params.get("fail")
   const failing = params.has("fail")
-  const fit = params.get("fit") === "cover" ? "cover" : "contain"
+  const fit = params.get("fit") === ObjectFit.cover ? ObjectFit.cover : ObjectFit.contain
   const stageRatio = params.has("stage") ? Number(params.get("stage")) : undefined
   const holdAt = params.get("hold")
+  const holdStages = [ModelScanStage.detecting, ModelScanStage.building, ModelScanStage.refining]
   const replay = useScanReplay({
     slowdown,
     mask: params.get("mask") !== "off",
-    holdAt: holdAt === "detecting" || holdAt === "building" || holdAt === "refining" ? holdAt : undefined,
+    holdAt: holdStages.find((stage) => stage === holdAt),
   })
-  const placement = params.get("controls") === "below" ? "below" : "overlay"
+  const placement =
+    params.get("controls") === ModelScanControlsPlacement.below
+      ? ModelScanControlsPlacement.below
+      : ModelScanControlsPlacement.overlay
   const photoTone = params.get("photo")
   const scanOnly = params.has("scan-only")
   const fake = useFakeModelScan(engineModels, {
@@ -108,7 +114,9 @@ function ModelCheck() {
           width={shot.width}
           height={shot.height}
           {...scan.props}
-          model={!failing && scan.props.stage === "ready" ? { glb: character[scanStyle] } : scan.props.model}
+          model={
+            !failing && scan.props.stage === ModelScanStage.ready ? { glb: character[scanStyle] } : scan.props.model
+          }
           modelAlt="A 3D character"
           fit={fit}
           aspectRatio={stageRatio}

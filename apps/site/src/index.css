@@ -21,6 +21,8 @@
 @import "../../../registry/styles/retro-tv.css";
 @import "../../../registry/styles/pill-dialog.css";
 @import "../../../registry/styles/terminal.css";
+@import "../../../registry/styles/page-assistant.css";
+@import "../../../registry/styles/page-copilot.css";
 
 /* The fallbacks take Geist's widths and line box, so text stays in place when the fonts arrive. */
 @font-face {
@@ -89,6 +91,42 @@
     line-height: var(--type-section-leading);
     font-weight: 400;
     letter-spacing: -0.025em;
+  }
+
+  /* Perf: the scroll area sets these attributes only when its content starts or stops overflowing and when it reaches
+     an end, so the mask changes at the edges and never repaints during a scroll. */
+  [data-scroll-fade]:is([data-overflow-y]:not([data-at-y-end]), [data-overflow-x]:not([data-at-x-end])) {
+    --scroll-fade-y: 0px;
+    --scroll-fade-x: 0px;
+    mask-image:
+      linear-gradient(to bottom, #000 calc(100% - var(--scroll-fade-y)), transparent),
+      linear-gradient(to right, #000 calc(100% - var(--scroll-fade-x)), transparent);
+    mask-composite: intersect;
+  }
+  [data-scroll-fade][data-overflow-y]:not([data-at-y-end]) {
+    --scroll-fade-y: 2.5rem;
+  }
+  [data-scroll-fade][data-overflow-x]:not([data-at-x-end]) {
+    --scroll-fade-x: 2.5rem;
+  }
+
+  /* A docs preview's sideways scroller (a board's columns, a wide table) fades at each edge it can still scroll to. */
+  [data-slot="preview"] [data-slot="scroll-area"][data-overflow-x]:is(:not([data-at-x-start]), :not([data-at-x-end])) {
+    --scroll-fade-start: 0px;
+    --scroll-fade-end: 0px;
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 var(--scroll-fade-start),
+      #000 calc(100% - var(--scroll-fade-end)),
+      transparent
+    );
+  }
+  [data-slot="preview"] [data-slot="scroll-area"][data-overflow-x]:not([data-at-x-start]) {
+    --scroll-fade-start: 2.5rem;
+  }
+  [data-slot="preview"] [data-slot="scroll-area"][data-overflow-x]:not([data-at-x-end]) {
+    --scroll-fade-end: 2.5rem;
   }
 }
 

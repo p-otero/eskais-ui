@@ -1,18 +1,23 @@
 import { createChange, createController, definePrimitive, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
-import { toggleIds, type DataTableSort, type SortDirection } from "@/lib/data-table-model"
+import { toggleIds, type DataTableSort } from "@/lib/data-table-model"
+import { SortDirection } from "@/lib/sort-direction"
 import { isRecord, isStringArray, stringOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
-type DataTableSortChangeReason = "item-press" | "imperative"
-type DataTableSelectionChangeReason = "press" | "select-all" | "imperative"
+type DataTableSortChangeReason = typeof ChangeReason.itemPress | typeof ChangeReason.imperative
+type DataTableSelectionChangeReason =
+  | typeof ChangeReason.press
+  | typeof ChangeReason.selectAll
+  | typeof ChangeReason.imperative
 type DataTablePageChangeReason =
-  | "previous-press"
-  | "next-press"
-  | "first-press"
-  | "last-press"
-  | "item-press"
-  | "imperative"
+  | typeof ChangeReason.previousPress
+  | typeof ChangeReason.nextPress
+  | typeof ChangeReason.firstPress
+  | typeof ChangeReason.lastPress
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.imperative
 
 type DataTableItem = { value: string; label: string }
 
@@ -53,7 +58,7 @@ interface DataTableController {
 
 function refusalReason<Reason extends string>(
   options: ChangeOptions<Reason> | undefined,
-): { reason: Reason | "imperative"; event?: Event } {
+): { reason: Reason | typeof ChangeReason.imperative; event?: Event } {
   // Spec: an agent's options arrive unchecked.
   if (!isRecord(options)) return { reason: "imperative" }
   const { reason = "imperative", event } = options
@@ -113,9 +118,9 @@ const dataTable = definePrimitive({
         }
         const current = context.store.get().sort
         const next: SortDirection =
-          direction === "ascending" || direction === "descending"
+          direction === SortDirection.ascending || direction === SortDirection.descending
             ? direction
-            : current?.columnId === columnId && current.direction === "ascending"
+            : current?.columnId === columnId && current.direction === SortDirection.ascending
               ? "descending"
               : "ascending"
         return settled(

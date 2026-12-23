@@ -12,6 +12,7 @@ import { layoutDay, stepCell, Step, CellKind } from "@/components/ui/day-schedul
 import { daySchedule } from "@/components/ui/day-schedule-primitive"
 import {
   addDays,
+  formatDateRange,
   formatTime,
   instantOf,
   isInside,
@@ -24,6 +25,7 @@ import {
 } from "@/components/ui/day-schedule-time"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -57,6 +59,16 @@ function Schedule(props: Partial<DayScheduleProps>) {
 }
 
 const cell = (name: string | RegExp) => screen.getByRole("gridcell", { name })
+
+test("a range of days reads the same whatever spaces this runtime's ICU writes in it", () => {
+  const format = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+  const [from, to] = [Date.UTC(2026, 11, 14), Date.UTC(2026, 11, 20)]
+  expect(formatDateRange(format, from, to)).toBe("14 – 20 Dec 2026")
+  for (const written of ["14–20 Dec 2026", "14\u2009–\u200920 Dec 2026", "14 – 20\u202fDec 2026"]) {
+    vi.spyOn(format, "formatRange").mockReturnValue(written)
+    expect(formatDateRange(format, from, to)).toBe("14 – 20 Dec 2026")
+  }
+})
 
 test("time helpers read times of day, instants in a zone, slots and overlaps", () => {
   expect(parseTime("9:30")).toBe(570)
@@ -205,9 +217,7 @@ test("an agent selects a slot, creates and opens bookings and moves between days
   render(<Schedule label="Room bookings" onCreate={onCreate} onOpen={onOpen} />)
   const entry = agent.snapshot().find((component) => component.label === "Room bookings")
   expect(entry?.actions).toEqual(["selectSlot", "book", "openBooking", "previousDay", "nextDay", "goToDay"])
-  for (const component of agent
-    .snapshot()
-    .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")) {
+  for (const component of agent.snapshot().filter(isOnPage)) {
     expect(component.label, `${component.component} ${component.ref} has no name`).toBeTruthy()
   }
   const run = (action: string, ...args: unknown[]) =>

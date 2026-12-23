@@ -1,13 +1,13 @@
 export const appLocalesCode = `import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
-import { defineLocale, defineLocales } from "@eskais/app-sdk"
+import { defineApp, defineLocale } from "@eskais/app-sdk"
 
-// The app's languages, once: every definition, method and block speaks the current one.
-export const appLocales = defineLocales({
-  locales: [defineLocale("en", { base: en, messages: enMessages }), defineLocale("es", { base: es, messages: esMessages })],
-  default: "en",
-  persist: { cookie: "locale" },
+// The app's languages, once, the default first: every definition, method and block speaks the current one.
+export const app = defineApp({
+  locales: [defineLocale("en", { base: en }), defineLocale("es", { base: es, words: spanishWords })],
+  localeChoice: { persist: { cookie: "locale" } },
 })
+export const appLocales = app.locales
 
 errors.text(error) // in the current language, on the server the request's
 cancelOrder.in(english).label // an override for one call, never how the language arrives`
@@ -38,5 +38,5 @@ export function SignedOut({ locale, at }: { locale: string; at: string }) {
 function SignedOutAt({ at }: { at: string }) {
   const t = useText()
   const fmt = useFormat()
-  return <p>{t("signedOut.at", { when: fmt.dateTime(at) })}</p>
+  return <p>{t(words.signedOutAt({ when: fmt.dateTime(at) }))}</p>
 }`

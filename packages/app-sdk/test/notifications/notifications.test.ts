@@ -1,30 +1,32 @@
+import { runGoverned } from "../../src/action/governed.ts"
 import { describe, expect, test, vi } from "vitest"
 
 import en from "../../locales/en.json"
 import es from "../../locales/es.json"
 import {
-  ActionTargetKind,
-  AppActionRefusedError,
   createSession,
   defineLocale,
   defineNav,
+  FieldKind,
+  memoryRouter,
+  navItem,
+  TargetKind,
+  ActionRefusedError,
+} from "../../src/index.ts"
+import { checkAction, schemaFields, SnoozePreset } from "../../src/entry/blocks.ts"
+import {
   defineNotificationPreferences,
   defineNotifications,
   memoryNotifications,
-  memoryPreferences,
-  memoryRouter,
-  navItem,
   NotificationAct,
-  NotificationCount,
-  ResourceAction,
-  schemaFields,
-  snoozeUntil,
-  SnoozePreset,
-  FieldKind,
   type Notification,
-} from "../../src/index.ts"
+} from "../../src/entry/live.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
+import { NotificationCount } from "../../src/notifications/notification-types.ts"
+import { snoozeUntil } from "../../src/notifications/snooze.ts"
 import { isFunction } from "../../src/core/guards.ts"
 import { backoffice } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const NotificationKind = { invoicePaid: "invoicePaid", mention: "mention", digest: "digest" } as const
 type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind]
@@ -45,6 +47,9 @@ function rows(): Notification<NotificationKind>[] {
   ]
 }
 
+const Permission = { customersRead: "customers.read" } as const
+const sales = createSession({ user: { name: "Lucía" }, permissions: [Permission.customersRead] })
+
 const kinds = {
   [NotificationKind.invoicePaid]: { tone: "success" },
   [NotificationKind.mention]: { link: () => "/inbox/mentions" },
@@ -53,15 +58,12 @@ const kinds = {
 
 function setup(options: { preferences?: ReturnType<typeof preferencesFor> } = {}) {
   const backend = memoryNotifications<NotificationKind>({ rows: rows() })
-  const { customers } = backoffice({ count: 5 })
-  const router = memoryRouter("/")
-  const session = createSession({
-    user: { name: "Ana" },
-    can: (action, subject) =>
-      subject?.resource === "customers" && action === ResourceAction.get
-        ? { allowed: false, reason: "Solo ventas." }
-        : true,
+  const { customers } = backoffice({
+    count: 5,
+    can: { get: ({ has }) => has(Permission.customersRead) || { allowed: false, reason: "Solo ventas." } },
   })
+  const router = memoryRouter("/")
+  const session = createSession({ user: { name: "Ana" } })
   const nav = defineNav({ router, items: [navItem(customers)] })
   const notifications = defineNotifications({
     id: "inbox",
@@ -70,7 +72,7 @@ function setup(options: { preferences?: ReturnType<typeof preferencesFor> } = {}
     nav,
     ...(options.preferences ? { preferences: options.preferences } : {}),
   })
-  return { backend, notifications, nav, router, session, customers }
+  return { backend, notifications, nav, router, session, sales, customers }
 }
 
 function preferencesFor() {
@@ -118,17 +120,17 @@ describe("defineNotifications", () => {
   test("counts unseen apart from unread: seeing leaves them unread, reading takes them out of both", async () => {
     const { notifications, backend } = setup()
     expect(await notifications.counts()).toEqual({ unseen: 1, unread: 2 })
-    await notifications.actions.markSeen.execute({ kind: ActionTargetKind.none }, { until: at(2) })
+    await runGoverned(notifications.actions.markSeen, { kind: TargetKind.none }, { until: at(2) })
     expect(await notifications.counts()).toEqual({ unseen: 0, unread: 2 })
     const paid = backend.rows().find((row) => row.id === "n1")
-    await notifications.actions.markRead.execute({ kind: ActionTargetKind.row, row: paid! }, undefined)
+    await runGoverned(notifications.actions.markRead, { kind: TargetKind.row, row: paid! }, undefined)
     expect(await notifications.counts()).toEqual({ unseen: 0, unread: 1 })
   })
 
   test("marking all read stops at `until`, so one that arrived later stays unread", async () => {
     const { notifications, backend } = setup()
     backend.push({ id: "n4", kind: NotificationKind.mention, at: at(9) })
-    await notifications.actions.markAllRead.execute({ kind: ActionTargetKind.none }, { until: at(3) })
+    await runGoverned(notifications.actions.markAllRead, { kind: TargetKind.none }, { until: at(3) })
     const unread = backend.rows().filter((row) => notifications.isUnread(row))
     expect(unread.map((row) => row.id)).toEqual(["n4"])
   })
@@ -136,9 +138,10 @@ describe("defineNotifications", () => {
   test("archived and snoozed ones leave the inbox; unarchive brings one back", async () => {
     const { notifications, backend } = setup()
     const [paid, mention] = rows()
-    await notifications.actions.archive.execute({ kind: ActionTargetKind.row, row: paid! }, undefined)
-    await notifications.actions.snooze.execute(
-      { kind: ActionTargetKind.row, row: mention! },
+    await runGoverned(notifications.actions.archive, { kind: TargetKind.row, row: paid! }, undefined)
+    await runGoverned(
+      notifications.actions.snooze,
+      { kind: TargetKind.row, row: mention! },
       { until: new Date(Date.now() + 3_600_000).toISOString() },
     )
     const inbox = await backend.service.list(
@@ -151,7 +154,7 @@ describe("defineNotifications", () => {
       call,
     )
     expect(archived.items.map((row) => row.id)).toEqual(["n1"])
-    await notifications.actions.unarchive.execute({ kind: ActionTargetKind.row, row: paid! }, undefined)
+    await runGoverned(notifications.actions.unarchive, { kind: TargetKind.row, row: paid! }, undefined)
     expect(await notifications.counts()).toEqual({ unseen: 1, unread: 1 })
   })
 
@@ -168,7 +171,7 @@ describe("defineNotifications", () => {
     const until = snoozeUntil(SnoozePreset.tomorrow)
     const snoozed = notifications.actions.snooze.options.optimistic?.(paid!, { until })
     expect(notifications.isSnoozed(snoozed!)).toBe(true)
-    expect(notifications.actions.markRead.options.requires).toBe(false)
+    expect(notifications.actions.markRead.options.can).toBeUndefined()
   })
 
   test("leads to the kind's link or the linked record, and checks it with the nav and the session", async () => {
@@ -178,15 +181,12 @@ describe("defineNotifications", () => {
     expect(notifications.pathOf(mention!)).toBe("/inbox/mentions")
     expect(notifications.pathOf(digest!)).toBeUndefined()
     expect(notifications.targetOf(paid!)?.resource).toBe(customers)
-    expect(notifications.checkOpen(paid!, { session })).toEqual({ allowed: false, reason: "Solo ventas." })
-    expect(notifications.checkOpen(paid!)).toBe(true)
-    expect(notifications.checkOpen(digest!)).toEqual({
-      allowed: false,
-      reason: "This notification doesn't lead anywhere.",
-    })
-    await expect(notifications.open(paid!, { session })).rejects.toBeInstanceOf(AppActionRefusedError)
+    expect(notifications.checkOpen(paid!, { session })).toEqual(denied("Solo ventas."))
+    expect(notifications.checkOpen(paid!, { session: sales })).toEqual(allowed)
+    expect(notifications.checkOpen(digest!)).toEqual(denied("This notification doesn't lead anywhere."))
+    await expect(notifications.open(paid!, { session })).rejects.toBeInstanceOf(ActionRefusedError)
     await expect(notifications.open(paid!, { session })).rejects.toThrow("[unavailable:open]")
-    expect(await notifications.open(paid!, { router })).toBe("/customers/3")
+    expect(await notifications.open(paid!, { router, session: sales })).toBe("/customers/3")
     expect(router.location().pathname).toBe("/customers/3")
   })
 
@@ -203,26 +203,23 @@ describe("defineNotifications", () => {
     const [paid, mention, digest] = rows()
     expect(notifications.shouldToast(paid!)).toBe(true)
     expect(notifications.shouldToast(digest!)).toBe(false)
-    expect(await preferences.set({ muted: [NotificationKind.mention] })).toBe(true)
+    expect(await preferences.set({ muted: [NotificationKind.mention] })).toEqual(allowed)
     expect(notifications.isMuted(NotificationKind.mention)).toBe(true)
     expect(notifications.shouldToast(mention!)).toBe(false)
-    expect(await preferences.set({ toasts: false })).toBe(true)
+    expect(await preferences.set({ toasts: false })).toEqual(allowed)
     expect(notifications.shouldToast(paid!)).toBe(false)
   })
 
   test("mutes a kind it defines in its preferences, and refuses without them", async () => {
     const preferences = preferencesFor()
     const { notifications } = setup({ preferences })
-    expect(notifications.checkMute("nope")).toMatchObject({ allowed: false })
+    expect(notifications.checkMute("nope")).toEqual(denied())
     expect(await notifications.mute(NotificationKind.digest)).toBe(true)
     expect(await notifications.mute(NotificationKind.digest)).toBe(true)
     expect(preferences.getSnapshot().values.muted).toEqual([NotificationKind.digest])
     await expect(notifications.mute("nope")).rejects.toThrow("[unavailable:mute]")
     const bare = setup().notifications.in(defineLocale("es", { base: es }))
-    expect(bare.checkMute(NotificationKind.digest)).toEqual({
-      allowed: false,
-      reason: "Este tipo no se puede silenciar aquí.",
-    })
+    expect(bare.checkMute(NotificationKind.digest)).toEqual(denied("Este tipo no se puede silenciar aquí."))
   })
 
   test("tells the other tabs while attached, on its own channel", () => {
@@ -268,23 +265,20 @@ describe("a backend with fewer acts", () => {
       NotificationAct.markAllRead,
       NotificationAct.archive,
     ])
-    expect(notifications.checkAct(NotificationAct.snooze)).toEqual({
-      allowed: false,
-      reason: "the backend doesn't support it",
-    })
-    expect(notifications.in(defineLocale("es", { base: es })).checkAct(NotificationAct.remove)).toEqual({
-      allowed: false,
-      reason: "el servidor no lo admite",
-    })
+    expect(notifications.checkAct(NotificationAct.snooze)).toEqual(denied("the backend doesn't support it"))
+    expect(notifications.in(defineLocale("es", { base: es })).checkAct(NotificationAct.remove)).toEqual(
+      denied("el servidor no lo admite"),
+    )
     await expect(
-      notifications.actions.unarchive.execute({ kind: ActionTargetKind.row, row: paid! }, undefined),
-    ).rejects.toThrow("unarchive isn't available: the backend doesn't support it. [unavailable:unarchive]")
+      runGoverned(notifications.actions.unarchive, { kind: TargetKind.row, row: paid! }, undefined),
+    ).rejects.toThrow("inbox.unarchive was refused: the backend doesn't support it. [refused:inbox.unarchive]")
     const session = createSession({ user: { name: "Ana" } })
-    expect(notifications.actions.snooze.check({ kind: ActionTargetKind.row, row: paid! }, { session })).toEqual({
-      allowed: false,
-      reason: "the backend doesn't support it",
-    })
-    expect(notifications.actions.archive.check({ kind: ActionTargetKind.row, row: paid! }, { session })).toBe(true)
+    expect(checkAction(notifications.actions.snooze, { kind: TargetKind.row, row: paid! }, { session })).toEqual(
+      denied("the backend doesn't support it"),
+    )
+    expect(checkAction(notifications.actions.archive, { kind: TargetKind.row, row: paid! }, { session })).toEqual(
+      allowed,
+    )
   })
 
   test("without markSeen, unseen is unread: the counts, the badge's filter and each row", async () => {
@@ -300,7 +294,7 @@ describe("a backend with fewer acts", () => {
     const { notifications } = setup()
     const [paid, mention] = rows()
     expect(notifications.actions.remove.destructive).toBe(true)
-    const confirm = notifications.actions.remove.confirmFor({ kind: ActionTargetKind.rows, rows: [paid!, mention!] })
+    const confirm = notifications.actions.remove.confirmFor({ kind: TargetKind.rows, rows: [paid!, mention!] })
     expect(confirm?.title).toBe("Delete 2 notifications?")
   })
 })
@@ -339,7 +333,7 @@ describe("defineNotificationPreferences", () => {
       native: [NotificationKind.invoicePaid, NotificationKind.mention, NotificationKind.digest],
       sound: [NotificationKind.invoicePaid, NotificationKind.mention, NotificationKind.digest],
     })
-    expect(await preferences.set({ sound: [NotificationKind.mention] })).toBe(true)
+    expect(await preferences.set({ sound: [NotificationKind.mention] })).toEqual(allowed)
     const values = preferences.getSnapshot().values
     const delivery = (kind: NotificationKind) => ({
       native: values.native.includes(kind),
@@ -362,8 +356,8 @@ describe("defineNotificationPreferences", () => {
       muted: [],
       email: [NotificationKind.invoicePaid, NotificationKind.mention, NotificationKind.digest],
     })
-    expect(await preferences.apply({ muted: ["nope"] })).toMatchObject({ allowed: false })
-    expect(await preferences.set({ email: [NotificationKind.digest] })).toBe(true)
+    expect(await preferences.apply({ muted: ["nope"] })).toEqual(denied())
+    expect(await preferences.set({ email: [NotificationKind.digest] })).toEqual(allowed)
     expect(preferences.getSnapshot().values.email).toEqual([NotificationKind.digest])
   })
 

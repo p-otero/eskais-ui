@@ -1,4 +1,4 @@
-import { hasGroups } from "@/lib/filter-ast"
+import { FilterOp, hasGroups } from "@/lib/filter-ast"
 import {
   isActiveValue,
   searchFieldOf,
@@ -57,6 +57,8 @@ function joinList(values: readonly string[]) {
   return values.map((value) => value.replaceAll("\\", "\\\\").replaceAll(",", "\\,")).join(",")
 }
 
+const LIST_SEPARATOR = ","
+
 function splitList(text: string) {
   const values: string[] = []
   let current = ""
@@ -64,7 +66,7 @@ function splitList(text: string) {
     const char = text.charAt(index)
     if (char === "\\" && index + 1 < text.length) {
       current += text.charAt(++index)
-    } else if (char === ",") {
+    } else if (char === LIST_SEPARATOR) {
       values.push(current)
       current = ""
     } else current += char
@@ -98,7 +100,7 @@ function encodeField(field: FilterField, value: unknown): string | undefined {
     case "number": {
       if (!isNumberFilter(value)) return undefined
       if (value.op === "between") return `${String(value.min)}..${String(value.max)}`
-      return value.op === "eq" ? String(value.value) : `${value.op}:${String(value.value)}`
+      return value.op === FilterOp.eq ? String(value.value) : `${value.op}:${String(value.value)}`
     }
     case "date":
       return isDateInput(value) ? dateText(value) : undefined

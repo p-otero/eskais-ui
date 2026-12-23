@@ -3,6 +3,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
 
 import { HeavyPieces } from "../apps/site/src/landing/heavy-pieces"
+import { SnapshotTail } from "@/lib/page-step-agent"
 
 vi.mock("../apps/site/src/examples/terminal", () => ({ default: () => <p>Live terminal</p> }))
 
@@ -28,7 +29,7 @@ test("each heavy piece has a value line, its docs and a poster until someone run
 test("an agent runs a piece by the tile's name, and gets the poster back", async () => {
   render(<HeavyPieces />)
   await settle()
-  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more")
+  const components = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== SnapshotTail.more)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
 
   const run = await agent.act({ steps: [{ ref: "Run it here: Terminal", action: "press" }] })

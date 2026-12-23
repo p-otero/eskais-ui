@@ -32,9 +32,27 @@ const alias = {
   "@/components/ui": root("./registry/ui"),
   "@/components": root("./registry/blocks"),
   "@eskais/app-sdk/locales": root("./packages/app-sdk/locales"),
+  "@eskais/app-sdk/features/react": root("./packages/app-sdk/src/react/entry/features.ts"),
+  "@eskais/app-sdk/settings/react": root("./packages/app-sdk/src/react/entry/settings.ts"),
+  "@eskais/app-sdk/history/react": root("./packages/app-sdk/src/react/entry/history.ts"),
+  "@eskais/app-sdk/blocks/react": root("./packages/app-sdk/src/react/entry/blocks.ts"),
+  "@eskais/app-sdk/files/react": root("./packages/app-sdk/src/react/entry/files.ts"),
+  "@eskais/app-sdk/live/react": root("./packages/app-sdk/src/react/entry/live.ts"),
+  "@eskais/app-sdk/auth/react": root("./packages/app-sdk/src/react/entry/auth.ts"),
+  "@eskais/app-sdk/features": root("./packages/app-sdk/src/entry/features.ts"),
+  "@eskais/app-sdk/settings": root("./packages/app-sdk/src/entry/settings.ts"),
+  "@eskais/app-sdk/i18n": root("./packages/app-sdk/src/entry/i18n.ts"),
+  "@eskais/app-sdk/spring": root("./packages/app-sdk/src/entry/spring.ts"),
+  "@eskais/app-sdk/history": root("./packages/app-sdk/src/entry/history.ts"),
+  "@eskais/app-sdk/blocks": root("./packages/app-sdk/src/entry/blocks.ts"),
+  "@eskais/app-sdk/files": root("./packages/app-sdk/src/entry/files.ts"),
+  "@eskais/app-sdk/live": root("./packages/app-sdk/src/entry/live.ts"),
+  "@eskais/app-sdk/auth": root("./packages/app-sdk/src/entry/auth.ts"),
   "@eskais/app-sdk/react": root("./packages/app-sdk/src/react/index.ts"),
+  "@eskais/app-sdk/appearance": root("./packages/app-sdk/src/appearance/light.ts"),
   "@eskais/app-sdk/next/server": root("./packages/app-sdk/src/next/server/index.ts"),
   "@eskais/app-sdk/openapi": root("./packages/app-sdk/src/openapi/index.ts"),
+  "@eskais/app-sdk/query": root("./packages/app-sdk/src/query/index.ts"),
   "@eskais/app-sdk/testing": root("./packages/app-sdk/src/testing/index.ts"),
   "@eskais/app-sdk/next": root("./packages/app-sdk/src/next/index.ts"),
   "@eskais/app-sdk": root("./packages/app-sdk/src/index.ts"),
@@ -45,6 +63,7 @@ const alias = {
 // files exercise browser globals (`document`, `window`, `localStorage`, `location`) and join the `dom` project
 // alongside `.test.tsx` files.
 const domTsTests = [
+  "test/theme-order.test.ts",
   "packages/app-sdk/test/appearance/appearance.test.ts",
   "packages/app-sdk/test/backend/backend-session.test.ts",
   "packages/app-sdk/test/files/download.test.ts",
@@ -71,6 +90,8 @@ const domTsTests = [
 ]
 
 // Workaround: tests that mutate `process.env.TZ` across tests need process isolation (`forks`) rather than `threads`.
+// Spec: a fixture project's own tests are what `app-sdk migrate` rewrites, not tests of this repository.
+const fixtureTests = ["packages/*/test/fixtures/**"]
 const forkNodeTests = ["test/values-format.test.ts"]
 
 // Workaround: tests that stub `globalThis.document` or rely on cross-realm `FormData`/structured DOM prototypes under
@@ -88,6 +109,7 @@ export default defineConfig({
     // Chrome, a test took three to five times its time alone and the slowest passed their timeouts on a busy machine.
     maxWorkers: "50%",
     sequence: { sequencer: HeavyFirstSequencer },
+    globalSetup: ["./test/repo-leak-guard.ts"],
     projects: [
       {
         extends: true,
@@ -97,7 +119,7 @@ export default defineConfig({
           pool: "threads",
           setupFiles: [],
           include: ["test/**/*.test.ts", "packages/*/test/**/*.test.ts"],
-          exclude: [...domTsTests, ...forkNodeTests],
+          exclude: [...domTsTests, ...forkNodeTests, ...fixtureTests],
         },
       },
       {
@@ -119,7 +141,7 @@ export default defineConfig({
           pool: "vmForks",
           setupFiles: ["./test/setup.ts"],
           include: ["test/**/*.test.tsx", "packages/*/test/**/*.test.tsx", ...domTsTests],
-          exclude: forkDomTests,
+          exclude: [...forkDomTests, ...fixtureTests],
         },
       },
       {

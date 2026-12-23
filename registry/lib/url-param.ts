@@ -15,21 +15,32 @@ type UrlParamAdapter = {
   href?: (value: string | null) => string
 }
 
+/** Where the param lives: `location.search`, or the query of a hash route. */
+export const UrlParamPlace = { search: "search", hash: "hash" } as const
+export type UrlParamPlace = (typeof UrlParamPlace)[keyof typeof UrlParamPlace]
+
 type UrlParamOptions = {
   /**
    * `search` (default) keeps it in `location.search`, which hash routers never read, so their route is untouched.
    * `hash` keeps it in the query of a hash route, `#/devices?device=a1`, where a hash router's `useSearchParams`
    * sees it too. Ignored with `router`.
    */
-  in?: "search" | "hash"
+  in?: UrlParamPlace
   /**
    * Reads and writes through a router adapter instead of `location`: `hashRouter()` or `historyRouter()` from
    * `@/lib/url-router`, or one over your router's own API, so the route it owns stays its own.
    */
   router?: UrlRouter
   /** `push` (default) adds a history entry, so Back undoes the change; `replace` doesn't. */
-  history?: "push" | "replace"
+  history?: HistoryMode
 }
+
+/** How a change reaches the browser's history: `push` adds an entry, `replace` rewrites the current one. */
+export const HistoryMode = {
+  push: "push",
+  replace: "replace",
+} as const
+export type HistoryMode = (typeof HistoryMode)[keyof typeof HistoryMode]
 
 function hashParts(hash: string) {
   const at = hash.indexOf("?")
@@ -54,13 +65,13 @@ function routerParam(name: string, router: UrlRouter, replace: boolean): UrlPara
 /** A `UrlParamAdapter` over `history`: deep links, Back and Forward work in plain, history and hash routers. */
 function createUrlParam(
   name: string,
-  { in: where = "search", router, history: mode = "push" }: UrlParamOptions = {},
+  { in: where = UrlParamPlace.search, router, history: mode = "push" }: UrlParamOptions = {},
 ): UrlParamAdapter {
-  if (router) return routerParam(name, router, mode === "replace")
+  if (router) return routerParam(name, router, mode === HistoryMode.replace)
   const listeners = new Set<() => void>()
   const params = () => {
     if (typeof location === "undefined") return new URLSearchParams()
-    return new URLSearchParams(where === "search" ? location.search : hashParts(location.hash).query)
+    return new URLSearchParams(where === UrlParamPlace.search ? location.search : hashParts(location.hash).query)
   }
   const urlWith = (value: string | null) => {
     const next = params()
@@ -68,7 +79,7 @@ function createUrlParam(
     else next.set(name, value)
     const query = next.toString()
     const url = new URL(location.href)
-    if (where === "search") url.search = query
+    if (where === UrlParamPlace.search) url.search = query
     else url.hash = `${hashParts(location.hash).route}${query ? `?${query}` : ""}`
     return url
   }
@@ -78,7 +89,7 @@ function createUrlParam(
       if (typeof location === "undefined" || adapter.read() === value) return
       const url = urlWith(value)
       const state: unknown = history.state
-      if (mode === "push") history.pushState(state, "", url)
+      if (mode === HistoryMode.push) history.pushState(state, "", url)
       else history.replaceState(state, "", url)
       for (const listener of listeners) listener()
     },
@@ -96,7 +107,7 @@ function createUrlParam(
     href(value) {
       if (typeof location === "undefined") return ""
       const url = urlWith(value)
-      return where === "search" ? `${url.pathname}${url.search}${url.hash}` : url.hash
+      return where === UrlParamPlace.search ? `${url.pathname}${url.search}${url.hash}` : url.hash
     },
   }
   return adapter

@@ -4,15 +4,12 @@ import type { ChangeDetails } from "@ui-sdk/core"
 import { createParts, usePart, usePrimitive, type PartProps } from "@ui-sdk/react/primitive"
 import { lazy, useMemo, useState, type ComponentType, type ReactNode } from "react"
 
-import {
-  ModelScanControls,
-  type ModelScanControlsPlacement,
-  type ModelScanStyle,
-} from "@/components/ui/model-scan-controls"
+import { ModelScanControls, ModelScanControlsPlacement, type ModelScanStyle } from "@/components/ui/model-scan-controls"
 import { modelScanLabels, type ModelScanLabels } from "@/components/ui/model-scan-labels"
 import type { ModelScanIntroProps } from "@/components/ui/model-scan-intro"
 import { ModelScanLandmarks } from "@/components/ui/model-scan-landmarks"
 import { maskImages, personMask, type ModelScanMask } from "@/components/ui/model-scan-mask"
+import { isScanModel, type ModelScanModel } from "@/components/ui/model-scan-model"
 import {
   pointGroups,
   pointsAspect,
@@ -26,7 +23,7 @@ import {
   modelScan,
   type ModelScanActionReason,
   type ModelScanAnnouncements,
-  type ModelScanStage,
+  ModelScanStage,
 } from "@/components/ui/model-scan-primitive"
 import {
   ModelViewer,
@@ -42,6 +39,8 @@ import type { ModelViewerBody, ModelViewerBodyProps } from "@/components/ui/mode
 import { useModelScanFocus } from "@/components/ui/use-model-scan-focus"
 import { useModelScanSkip } from "@/components/ui/use-model-scan-skip"
 import { cn, cnState, cssVars } from "@/lib/utils"
+import { ObjectFit } from "@/lib/object-fit"
+import { ModelViewerStatus } from "@/components/ui/model-viewer-math"
 
 const {
   Photo: ModelScanPhoto,
@@ -63,15 +62,6 @@ function SkippedIntro(props: ModelScanIntroProps) {
 }
 
 type ModelScanEventDetails = ChangeDetails<ModelScanActionReason>
-
-/**
- * A model as an engine sends it: the GLB (bytes or a URL) and its target names. A new one (a refined character) fades
- * in over the last, or replaces it at once when it looks the same, keeping its weights.
- */
-type ModelScanModel = { glb: ArrayBuffer | Uint8Array | string; targetNames?: readonly string[] }
-
-const isScanModel = (model: ModelViewerSource | ModelScanModel): model is ModelScanModel =>
-  typeof model === "object" && "glb" in model
 
 type ModelScanViewerProps = Omit<
   ModelViewerProps,
@@ -156,7 +146,7 @@ type ModelScanProps = Omit<PartProps<"div">, "children"> &
     /** The stage's width over its height; the photo's by default. */
     aspectRatio?: number
     /** How the photo fills a stage of another `aspectRatio`: whole (`contain`) or cropped (`cover`). Points follow it. */
-    fit?: "contain" | "cover"
+    fit?: ObjectFit
     /** More ModelViewer props for the model: framing, material, floor, summary, labels… */
     viewer?: ModelScanViewerProps
     /** More controls, beside the stage's own in each one. */
@@ -259,7 +249,11 @@ function ModelScan({
   const modelNames = model && isScanModel(model) ? model.targetNames : undefined
   const announcements: ModelScanAnnouncements = {
     stage: (next) =>
-      next === "photo" || next === "error" ? undefined : next === stage && statusText ? statusText : labels.stage[next],
+      next === ModelScanStage.photo || next === ModelScanStage.error
+        ? undefined
+        : next === stage && statusText
+          ? statusText
+          : labels.stage[next],
     progress: labels.progress,
     error: error ?? labels.error,
   }
@@ -268,7 +262,7 @@ function ModelScan({
   const [introDone, setIntroDone] = useState(false)
   const [handle, setHandle] = useState<ModelViewerHandle | null>(null)
   const viewerState = useModelViewerControls(handle)
-  if ((stage === "photo" || stage === "detecting") && (handedOff || introDone)) {
+  if ((stage === ModelScanStage.photo || stage === ModelScanStage.detecting) && (handedOff || introDone)) {
     setHandedOff(false)
     setIntroDone(false)
   }
@@ -304,8 +298,8 @@ function ModelScan({
     introDone,
     announcements,
   })
-  const intro = threeD.includes(stage) || (stage === "error" && handedOff)
-  const shownModel = handedOff && stage !== "photo" && stage !== "detecting"
+  const intro = threeD.includes(stage) || (stage === ModelScanStage.error && handedOff)
+  const shownModel = handedOff && stage !== ModelScanStage.photo && stage !== ModelScanStage.detecting
 
   const overlay = (
     <ModelScanPhoto handedOff={handedOff} className={photoClassName}>
@@ -319,7 +313,7 @@ function ModelScan({
         onLoad={(event) => {
           measure(event.currentTarget)
         }}
-        className={cn(imageClassName, fit === "cover" ? "object-cover" : "object-contain")}
+        className={cn(imageClassName, fit === ObjectFit.cover ? "object-cover" : "object-contain")}
       />
       <div data-fit={fit} className={layerClassName}>
         <ModelScanEffect className={effectClassNames.root}>
@@ -347,8 +341,8 @@ function ModelScan({
     </ModelScanPhoto>
   )
 
-  const no3D = viewerState?.status === "error" || viewerState?.status === "unsupported"
-  const ready = stage === "ready" && (introDone || no3D)
+  const no3D = viewerState?.status === ModelViewerStatus.error || viewerState?.status === ModelViewerStatus.unsupported
+  const ready = stage === ModelScanStage.ready && (introDone || no3D)
   const stageControls = (
     <ModelScanControls
       stage={stage}
@@ -365,13 +359,15 @@ function ModelScan({
       bodies={bodies}
       selectedBody={selectedBody}
       onBodyChange={onBodyChange}
-      start={onStart && stage === "photo" ? (event) => scan.api.start(event) : undefined}
+      start={onStart && stage === ModelScanStage.photo ? (event) => scan.api.start(event) : undefined}
       cancel={onCancel && working.includes(stage) ? (event) => scan.api.cancel(event) : undefined}
-      retry={onRetry && stage === "error" ? (event) => scan.api.retry(event) : undefined}
+      retry={onRetry && stage === ModelScanStage.error ? (event) => scan.api.retry(event) : undefined}
       startOver={
-        onStartOver && (stage === "error" || stage === "ready") ? (event) => scan.api.restart(event) : undefined
+        onStartOver && (stage === ModelScanStage.error || stage === ModelScanStage.ready)
+          ? (event) => scan.api.restart(event)
+          : undefined
       }
-      download={onDownload && stage === "ready" ? (event) => scan.api.download(event) : undefined}
+      download={onDownload && stage === ModelScanStage.ready ? (event) => scan.api.download(event) : undefined}
       handle={handle}
       viewer={viewerState}
       actions={actions}
@@ -393,8 +389,8 @@ function ModelScan({
           aspectRatio={stageRatio}
           weights={weights}
           scaledWeights={scaledWeights}
-          load={stage !== "photo" && (stage !== "error" || handedOff)}
-          controls={stage === "ready" ? "gestures" : false}
+          load={stage !== ModelScanStage.photo && (stage !== ModelScanStage.error || handedOff)}
+          controls={stage === ModelScanStage.ready ? "gestures" : false}
           handleRef={setHandle}
           playing={ready ? playing : false}
           onPlayingChange={(next, details) => {
@@ -421,13 +417,13 @@ function ModelScan({
             ) : null
           }
         />
-        {controls === "overlay" ? (
+        {controls === ModelScanControlsPlacement.overlay ? (
           <div ref={controlsRow} data-slot="model-scan-controls" className={overlayClassName}>
             {stageControls}
           </div>
         ) : null}
       </div>
-      {controls === "below" ? (
+      {controls === ModelScanControlsPlacement.below ? (
         <div ref={controlsRow} data-slot="model-scan-controls">
           {stageControls}
         </div>
@@ -449,7 +445,7 @@ function ModelScan({
   )
 }
 
-export { ModelScan, modelScanLabels }
+export { ModelScan, modelScanLabels, ModelScanStage }
 export type {
   ModelViewerBody as ModelScanBody,
   ModelScanControlsPlacement,
@@ -463,6 +459,5 @@ export type {
   ModelScanPointList,
   ModelScanPoints,
   ModelScanProps,
-  ModelScanStage,
   ModelScanStyle,
 }

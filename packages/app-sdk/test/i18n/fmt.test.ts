@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import { defineLocale, DurationStyle, DurationUnit, format, formatMessage, ListJoin } from "../../src/index.ts"
+import { defineLocale, DurationStyle, DurationUnit, format } from "../../src/index.ts"
+import { formatMessage } from "../../src/i18n/format.ts"
+import { ListJoin } from "../../src/i18n/fmt.ts"
 
 const placed = Date.UTC(2026, 11, 3, 23, 30)
 
@@ -66,7 +68,8 @@ describe("format", () => {
     expect(en.number(1234.5)).toBe("1,234.5")
     expect(en.currency(1234.5)).toBe("€1,234.50")
     expect(es.currency(1234.5, "EUR")).toBe("1234,50 €")
-    expect(() => es.currency(1)).toThrow(TypeError)
+    expect(es.currency(1234.5)).toBe("1234,5, unknown currency")
+    expect(en.currency(3, null)).toBe("3, unknown currency")
     expect(en.percent(0.425)).toBe("43%")
     expect(en.percent(0.425, 1)).toBe("42.5%")
     expect(en.fileSize(820)).toBe("820 byte")

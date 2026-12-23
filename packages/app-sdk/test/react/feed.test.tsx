@@ -6,17 +6,19 @@ import { z } from "zod"
 
 import {
   createSession,
+  data,
+  defineApp,
   defineResource,
-  isPagePosition,
-  isRecord,
   PagePositionKind,
-  sessionScope,
-  TotalKind,
-  ValueType,
+  textField,
   type ResourceService,
   type Session,
 } from "../../src/index.ts"
-import { DataLayer, useResourceFeed, useResourceList, useSession } from "../../src/react/index.ts"
+import { isPagePosition, isRecord } from "../../src/entry/blocks.ts"
+import { sessionScope } from "../../src/index.ts"
+import { TotalKind, ValueType } from "../../src/core/constants.ts"
+import { DataLayer, useResourceList } from "../../src/react/index.ts"
+import { useResourceFeed } from "../../src/react/entry/live.ts"
 import { spanish } from "../fixtures/locales.ts"
 
 const note = z.object({ id: z.string(), owner: z.string(), text: z.string() })
@@ -58,16 +60,16 @@ function notesService(position: PagePositionKind = PagePositionKind.cursor): Res
   }
 }
 
-function signedIn(id: string) {
-  return createSession({ user: { id } })
-}
+type User = { id: string }
+
+const signedIn = (id: string): User => ({ id })
 
 function layer() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  function wrapperFor(session: Session) {
+  function wrapperFor(user: User) {
     return function wrapper({ children }: { children: ReactNode }) {
       return (
-        <DataLayer locale={spanish} client={client} session={session}>
+        <DataLayer locale={spanish} client={client} app={defineApp()} user={user}>
           {children}
         </DataLayer>
       )
@@ -78,7 +80,17 @@ function layer() {
 
 describe("useResourceFeed", () => {
   test("reads page after page by cursor, each row once, until there's none", async () => {
-    const notes = defineResource<Note>()({ key: "notes", schema: note, service: notesService() })
+    const notes = defineResource("notes", {
+      one: "Note",
+      other: "Notes",
+      service: notesService(),
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
+      },
+    })
     const { wrapperFor } = layer()
     const { result } = renderHook(() => useResourceFeed(notes, { size: 5 }), { wrapper: wrapperFor(signedIn("ana")) })
     await waitFor(() => expect(result.current.rows).toHaveLength(5))
@@ -92,10 +104,16 @@ describe("useResourceFeed", () => {
   })
 
   test("reads by page number when the service pages", async () => {
-    const notes = defineResource<Note>()({
-      key: "paged-notes",
-      schema: note,
+    const notes = defineResource("paged-notes", {
+      one: "Note",
+      other: "Notes",
       service: notesService(PagePositionKind.page),
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
+      },
     })
     const { wrapperFor } = layer()
     const { result } = renderHook(() => useResourceFeed(notes, { size: 8 }), { wrapper: wrapperFor(signedIn("ana")) })
@@ -106,22 +124,32 @@ describe("useResourceFeed", () => {
   })
 
   test("switching user never shows the previous user's rows", async () => {
-    const notes = defineResource<Note>()({ key: "private-notes", schema: note, service: notesService() })
+    const notes = defineResource("private-notes", {
+      one: "Note",
+      other: "Notes",
+      service: notesService(),
+      title: (row) => row.owner,
+      fields: {
+        id: data(z.string()),
+        owner: textField(),
+        text: textField(),
+      },
+    })
     const { wrapperFor } = layer()
-    let session = signedIn("ana")
+    let user = signedIn("ana")
     const seen: string[][] = []
     const { result, rerender } = renderHook(
       () => {
         const feed = useResourceFeed(notes, { size: 5 })
         const list = useResourceList(notes)
-        seen.push([...feed.rows, ...list.rows].map((row) => `${userOf(session)}:${row.owner}`))
+        seen.push([...feed.rows, ...list.rows].map((row) => `${user.id}:${row.owner}`))
         return { feed, list }
       },
-      { wrapper: ({ children }) => wrapperFor(session)({ children }) },
+      { wrapper: ({ children }) => wrapperFor(user)({ children }) },
     )
     await waitFor(() => expect(result.current.feed.rows).toHaveLength(5))
     await waitFor(() => expect(result.current.list.rows).toHaveLength(12))
-    session = signedIn("luis")
+    user = signedIn("luis")
     rerender()
     await waitFor(() => expect(result.current.feed.rows.map((row) => row.owner)).toEqual(Array(5).fill("luis")))
     await waitFor(() => expect(result.current.list.rows.every((row) => row.owner === "luis")).toBe(true))
@@ -130,37 +158,6 @@ describe("useResourceFeed", () => {
       return viewer !== owner
     })
     expect(leaks).toEqual([])
-  })
-
-  test("a session that reports its own change switches user without a new object", async () => {
-    const notes = defineResource<Note>()({ key: "live-notes", schema: note, service: notesService() })
-    const { wrapperFor } = layer()
-    let user = { id: "ana" }
-    const listeners = new Set<() => void>()
-    const live: Session & { claims: { role: string } } = {
-      get user() {
-        return user
-      },
-      can: () => true,
-      claims: { role: "admin" },
-      subscribe(listener) {
-        listeners.add(listener)
-        return () => listeners.delete(listener)
-      },
-    }
-    const wrapper = wrapperFor(live)
-    const { result } = renderHook(() => ({ list: useResourceList(notes), session: useSession() }), { wrapper })
-    await waitFor(() => expect(result.current.list.rows.every((row) => row.owner === "ana")).toBe(true))
-    expect(result.current.session).toBe(live)
-
-    act(() => {
-      user = { id: "luis" }
-      for (const listener of listeners) listener()
-    })
-    expect(userOf(result.current.session)).toBe("luis")
-    expect(result.current.session).toMatchObject({ claims: { role: "admin" } })
-    await waitFor(() => expect(result.current.list.rows.every((row) => row.owner === "luis")).toBe(true))
-    expect(result.current.list.rows.length).toBeGreaterThan(0)
   })
 
   test("the session's scope reads its tenant and user", () => {

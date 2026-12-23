@@ -5,18 +5,24 @@ import { expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
-  createSession,
+  data,
+  defineApp,
   defineErrors,
   defineResource,
+  flagField,
   memoryRouter,
   memoryService,
-  ResourceAction,
-  TargetKind,
+  textField,
+  type CanAnswer,
 } from "../../src/index.ts"
+import { TargetKind } from "../../src/index.ts"
 import { DataLayer, useResource, useResourceMutations } from "../../src/react/index.ts"
 
 const note = z.object({ id: z.number(), text: z.string(), locked: z.boolean() })
 type Note = z.infer<typeof note>
+
+const refuse = (reason: string): CanAnswer => ({ allowed: false, reason })
+const unlocked = ({ row }: { row: Note | undefined }) => row?.locked !== true || refuse("It's locked.")
 
 function setup() {
   const service = memoryService(note, {
@@ -25,22 +31,23 @@ function setup() {
       { id: 2, text: "Locked", locked: true },
     ],
   })
-  const notes = defineResource<Note>()({
-    schema: note,
-    label: { one: "Note", other: "Notes" },
-    title: (row) => row.text,
-    key: "notes",
+  const notes = defineResource("notes", {
+    one: "Note",
+    other: "Notes",
     service,
-    can: (action, row) =>
-      action === ResourceAction.create || row?.locked === true
-        ? { allowed: false, reason: action === ResourceAction.create ? "Only editors add notes." : "It's locked." }
-        : true,
+    title: (row) => row.text,
+    fields: {
+      id: data(z.number()),
+      text: textField(),
+      locked: flagField(),
+    },
+    can: { create: () => refuse("Only editors add notes."), update: unlocked, remove: unlocked },
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { id: "ana" } })
+  const user = { id: "ana" }
   const errors = defineErrors({ retry: { attempts: 0 } })
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <DataLayer client={client} session={session} router={memoryRouter("/notes")} errors={errors}>
+    <DataLayer client={client} app={defineApp()} user={user} router={memoryRouter("/notes")} errors={errors}>
       {children}
     </DataLayer>
   )
@@ -64,7 +71,7 @@ test("a write the session may not make fails with why and never reaches the serv
   expect(create).not.toHaveBeenCalled()
 })
 
-test("a rule about the record reads the cached one, and a refused optimistic change never shows", async () => {
+test("a can about the record reads the cached one, and a refused optimistic change never shows", async () => {
   const { service, notes, wrapper } = setup()
   const update = vi.spyOn(service, "update")
   const remove = vi.spyOn(service, "remove")

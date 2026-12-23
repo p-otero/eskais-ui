@@ -1,9 +1,14 @@
-import type { SkyBackground, SkyRenderer, SkyScene } from "@/components/ui/live-sky-backdrop"
+import {
+  SkyBackgroundKind,
+  type SkyBackground,
+  type SkyRenderer,
+  type SkyScene,
+} from "@/components/ui/live-sky-backdrop"
 import { lightFacadesInto, lightPhotoInto } from "@/components/ui/live-sky-canvas-light"
 import { paintClouds } from "@/components/ui/live-sky-clouds"
 import type { GlassDrop } from "@/components/ui/live-sky-glass"
 import { cssColour } from "@/components/ui/live-sky-palette"
-import type { Fall } from "@/components/ui/live-sky-precipitation"
+import { FallKind, type Fall } from "@/components/ui/live-sky-precipitation"
 import { seededRandom } from "@/components/ui/live-sky-street"
 import { context2d, createSurface, type Surface, type Surface2D } from "@/components/ui/live-sky-surface"
 
@@ -53,7 +58,7 @@ function drawFall(context: Surface2D, scene: SkyScene, layer: Fall, seeds: Seed[
     const width = Math.max(0.8, (layer.diameter * camera.focal) / z)
     const fade = Math.min(1, phase / 0.12, (1 - phase) / 0.12) * Math.min(1, (layer.depth - z) / (layer.depth * 0.4))
     context.strokeStyle = cssColour(layer.colour, Math.max(0, layer.alpha * fade))
-    context.lineWidth = layer.kind === "snow" ? width * 1.6 : width
+    context.lineWidth = layer.kind === FallKind.snow ? width * 1.6 : width
     context.beginPath()
     context.moveTo(tailX, tailY)
     context.lineTo(headX, headY)
@@ -110,11 +115,11 @@ function createCanvasRenderer(canvas: Surface, context: Surface2D): SkyRenderer 
   const relight = (current: SkyScene, shown: SkyBackground) => {
     const facadeContext = context2d(back)
     if (!facadeContext) return
-    const size = shown.kind === "street" ? shown.gbuffer : shown
+    const size = shown.kind === SkyBackgroundKind.street ? shown.gbuffer : shown
     if (back.width !== size.width) back.width = size.width
     if (back.height !== size.height) back.height = size.height
     const pixels = facadeContext.createImageData(size.width, size.height)
-    if (shown.kind === "street") {
+    if (shown.kind === SkyBackgroundKind.street) {
       facadeContext.putImageData(lightFacadesInto(pixels, shown.gbuffer, current.lighting, current.camera), 0, 0)
       return
     }

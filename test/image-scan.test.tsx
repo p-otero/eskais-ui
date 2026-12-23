@@ -11,10 +11,12 @@ import {
   type ImageScanProps,
   type ImageScanRegion,
 } from "@/components/ui/image-scan"
-import { clampBox, imageScan, mapRegionBox } from "@/components/ui/image-scan-primitive"
+import { ImageScanStatus, clampBox, imageScan, mapRegionBox } from "@/components/ui/image-scan-primitive"
 import { readAnnouncements } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { ChangeSource } from "@/lib/change-reason"
 
 const announced = vi.hoisted(() => [] as string[])
 
@@ -112,9 +114,12 @@ describe("primitive", () => {
           outcome(() => view.api.cancel()),
           outcome(() => view.api.retry()),
         ]).toEqual([
-          status === "uploaded" || `scan works only before a scan (status: ${status}). [unavailable:scan]`,
-          status === "scanning" || `cancel works only while scanning (status: ${status}). [unavailable:cancel]`,
-          status === "error" || `retry works only after an error (status: ${status}). [unavailable:retry]`,
+          status === ImageScanStatus.uploaded ||
+            `scan works only before a scan (status: ${status}). [unavailable:scan]`,
+          status === ImageScanStatus.scanning ||
+            `cancel works only while scanning (status: ${status}). [unavailable:cancel]`,
+          status === ImageScanStatus.error ||
+            `retry works only after an error (status: ${status}). [unavailable:retry]`,
         ])
       } finally {
         view.unmount()
@@ -356,8 +361,7 @@ test("an agent can scan, cancel, select a region and retry", async () => {
   const { rerender, unmount } = render(<Scan {...handlers} />)
   await tick()
 
-  const entries = () =>
-    agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = () => agent.snapshot().filter(isOnPage)
   for (const entry of entries()) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const scan = entries().find((entry) => entry.component === "image-scan")
   expect(scan?.label).toBe("A potted plant")
@@ -391,7 +395,7 @@ test("an agent can scan, cancel, select a region and retry", async () => {
 })
 
 const refuse = (details: { source: string; cancel: () => void }) => {
-  if (details.source === "agent") details.cancel()
+  if (details.source === ChangeSource.agent) details.cancel()
 }
 const step = (action: string, args?: unknown[]) => agent.act({ steps: [{ ref: "A potted plant", action, args }] })
 const status = () => screen.getByRole("group", { name: "A potted plant" }).dataset.status

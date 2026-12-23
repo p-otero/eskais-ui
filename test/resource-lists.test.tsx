@@ -1,10 +1,9 @@
+import { dataLabelsEn } from "@eskais/app-sdk/testing"
 import {
-  ActionScope,
-  dataLabelsEn,
   defineAction,
   defineNav,
   defineResource,
-  FilterKind,
+  FlagControl,
   memoryRouter,
   memoryService,
   navItem,
@@ -23,6 +22,7 @@ import { NavScreen } from "@/components/ui/nav-screen"
 import { Pagination } from "@/components/ui/pagination"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { filterSchemaOf } from "@/components/ui/resource-filter-schema"
+import { data, text, relation, flag, number } from "@/components/ui/fields"
 
 afterEach(cleanup)
 
@@ -37,7 +37,7 @@ function Layer({ children, router }: { children: ReactNode; router: RouterAdapte
 
 type Project = { id: number; name: string }
 type Task = { id: number; projectId: number; title: string; assigneeId: string; lowStock: boolean }
-type Member = { id: number; name: string; role: string }
+type Member = { id: string; name: string; role: string }
 
 const projectSchema = z.object({ id: z.number(), name: z.string() })
 const taskSchema = z.object({
@@ -47,25 +47,28 @@ const taskSchema = z.object({
   assigneeId: z.string(),
   lowStock: z.boolean(),
 })
-const memberSchema = z.object({ id: z.number(), name: z.string(), role: z.string() })
+const memberSchema = z.object({ id: z.string(), name: z.string(), role: z.string() })
 
 function workspace() {
-  const members = defineResource<Member>()({
-    key: "members",
-    label: { one: "Member", other: "Members" },
-    schema: memberSchema,
-    service: memoryService<Member, number>(memberSchema, {
+  const members = defineResource("members", {
+    one: "Member",
+    other: "Members",
+    service: memoryService<Member, string>(memberSchema, {
       rows: [
-        { id: 1, name: "Ana", role: "admin" },
-        { id: 2, name: "Bruno", role: "member" },
+        { id: "1", name: "Ana", role: "admin" },
+        { id: "2", name: "Bruno", role: "member" },
       ],
     }),
     title: (row) => row.name,
+    fields: {
+      id: data(z.string()),
+      name: text(),
+      role: text(),
+    },
   })
-  const projects = defineResource<Project>()({
-    key: "projects",
-    label: { one: "Project", other: "Projects" },
-    schema: projectSchema,
+  const projects = defineResource("projects", {
+    one: "Project",
+    other: "Projects",
     service: memoryService<Project, number>(projectSchema, {
       rows: [
         { id: 7, name: "Launch" },
@@ -73,12 +76,14 @@ function workspace() {
       ],
     }),
     title: (row) => row.name,
-    columns: [{ key: "name", link: true }],
+    fields: {
+      id: data(z.number()),
+      name: text({ column: { link: true } }),
+    },
   })
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    label: { one: "Task", other: "Tasks" },
-    schema: taskSchema,
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service: memoryService<Task, number>(taskSchema, {
       rows: [
         { id: 1, projectId: 7, title: "Copy", assigneeId: "1", lowStock: true },
@@ -87,20 +92,26 @@ function workspace() {
       ],
     }),
     title: (row) => row.title,
-    columns: [{ key: "title", link: true }, { key: "projectId" }],
-    filters: [
-      { key: "lowStock", as: FilterKind.checkbox, label: "Low stock" },
-      {
-        key: "assigneeId",
+    fields: {
+      id: data(z.number()),
+      title: text({ column: { link: true } }),
+      assigneeId: relation(() => members, {
         label: "Assignee",
-        resource: () => members,
-        tokens: [
-          { value: "me", label: "Me" },
-          { value: "none", label: "Unassigned" },
-        ],
-        allLabel: "Anyone",
-      },
-    ],
+        required: true,
+        show: "name",
+        load: true,
+        filter: {
+          allLabel: "Anyone",
+          tokens: [
+            { value: "me", label: "Me" },
+            { value: "none", label: "Unassigned" },
+          ],
+        },
+        column: false,
+      }),
+      lowStock: flag({ label: "Low stock", control: FlagControl.checkbox, filter: true, column: false }),
+      projectId: number({ required: true }),
+    },
     scope: { parent: () => projects, key: "projectId" },
   })
   return { members, projects, tasks }
@@ -148,17 +159,21 @@ describe("a resource with a scope under NavScreen", () => {
 describe("ResourceTable for a resource with no page per record", () => {
   test("rows don't open, and each row's actions are named buttons in the row", async () => {
     const { members } = workspace()
-    const promote = defineAction<Member>({
+    const promote = defineAction(members, {
       id: "members.promote",
       label: "Make admin",
-      resource: members,
-      scope: [ActionScope.row],
       run: () => Promise.resolve(),
     })
     const router = memoryRouter("/members")
     render(
       <Layer router={router}>
-        <ResourceTable resource={members} actions={[promote]} onRowOpen={false} inlineActions toolbar={false} />
+        <ResourceTable
+          resource={members}
+          rowActions={[promote]}
+          bulkActions={[promote]}
+          onRowOpen={false}
+          inlineActions
+        />
       </Layer>,
     )
     const table = await screen.findByRole("table", { name: "Members" })

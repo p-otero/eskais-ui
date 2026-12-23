@@ -1,0 +1,5 @@
+{
+  "name": "migrate-fixture",
+  "private": true,
+  "type": "module"
+}

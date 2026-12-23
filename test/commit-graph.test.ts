@@ -11,6 +11,8 @@ import {
 import { createLaneLayout, type LaneRow } from "@/lib/commit-lanes"
 import { commitSubject, parseCommitMessage } from "@/lib/commit-message"
 
+const ALL = "all"
+
 function c(id: string, ...parents: string[]): Commit {
   return { id, parents, message: id, date: 0 }
 }
@@ -19,9 +21,9 @@ function depths(graph: CommitGraph) {
   return graph.commits.map((commit) => `${commit.id}:${String(graph.depth[graph.rowOf.get(commit.id) ?? 0])}`)
 }
 
-function lanes(commits: Commit[], expanded: Iterable<string> | "all" = "all", maxLanes?: number) {
+function lanes(commits: Commit[], expanded: Iterable<string> | typeof ALL = ALL, maxLanes?: number) {
   const graph = createCommitGraph(commits)
-  const open = new Set(expanded === "all" ? mergeIds(graph) : expanded)
+  const open = new Set(expanded === ALL ? mergeIds(graph) : expanded)
   const visible = visibleRows(graph, open)
   const layout = createLaneLayout(graph, visible, { maxLanes })
   const rows: Record<string, LaneRow> = {}

@@ -7,10 +7,12 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
-type View = "board" | "table" | "timeline"
+const View = { board: "board", table: "table", timeline: "timeline" } as const
+type View = (typeof View)[keyof typeof View]
 
 function ViewSwitch({ onValueChange }: { onValueChange?: (value: View | null) => void }) {
   return (
@@ -84,9 +86,7 @@ test("an agent can find the view switch and pick a view by its label", async () 
   render(<ViewSwitch onValueChange={onValueChange} />)
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

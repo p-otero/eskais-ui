@@ -4,11 +4,16 @@ import { BrainIcon, ListIcon, MessageSquareIcon, OctagonXIcon, WifiIcon, WifiOff
 import { ConversationList, type ConversationListItem } from "@/components/conversation-list"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Conversation, ConversationMessage } from "@/components/ui/conversation"
+import {
+  Conversation,
+  ConversationMessage,
+  ConversationMessageStatus,
+  ConversationRole,
+} from "@/components/ui/conversation"
 import { ConversationActivity } from "@/components/ui/conversation-activity"
 import { ConversationComposer } from "@/components/ui/conversation-composer"
 import { ConversationMarkdown } from "@/components/ui/conversation-markdown"
-import { ConversationSeparator } from "@/components/ui/conversation-separator"
+import { ConversationSeparator, ConversationConnectionState } from "@/components/ui/conversation-separator"
 import { KillSwitch } from "@/components/ui/kill-switch"
 import type { KillSwitchState } from "@/components/ui/kill-switch-primitive"
 import { MemoryCard, type Memory } from "@/components/ui/memory-card"
@@ -16,19 +21,21 @@ import { MemoryForgetResult, type MemoryRelated } from "@/components/ui/memory-f
 import { MobileNav, type MobileNavItem } from "@/components/ui/mobile-nav"
 import { useNow } from "@/components/ui/relative-time"
 import { ToolApproval } from "@/components/ui/tool-approval"
+import { ToolApprovalState } from "@/components/ui/tool-approval-primitive"
 
-import type { ChatItem, FakeAgent } from "./fake-agent"
+import { type ChatItem, type FakeAgent, ChatItemKind } from "./fake-agent"
 import { useFakeAgent } from "./use-fake-agent"
 
 const params = new URLSearchParams(location.search)
-const view = params.get("view") ?? "chat"
+const DemoView = { chat: "chat", threads: "threads", memory: "memory", stop: "stop" } as const
+const view = params.get("view") ?? DemoView.chat
 const fast = params.has("fast")
 
 const views = [
-  { id: "chat", label: "Chat", icon: <MessageSquareIcon /> },
-  { id: "threads", label: "Threads", icon: <ListIcon /> },
-  { id: "memory", label: "Memory", icon: <BrainIcon /> },
-  { id: "stop", label: "Stop", icon: <OctagonXIcon /> },
+  { id: DemoView.chat, label: "Chat", icon: <MessageSquareIcon /> },
+  { id: DemoView.threads, label: "Threads", icon: <ListIcon /> },
+  { id: DemoView.memory, label: "Memory", icon: <BrainIcon /> },
+  { id: DemoView.stop, label: "Stop", icon: <OctagonXIcon /> },
 ]
 
 const navItems: MobileNavItem[] = views.map((each) => ({
@@ -53,15 +60,15 @@ const approvalText = {
 }
 
 function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; now: number }) {
-  if (item.kind === "date") return <ConversationSeparator kind="date">{item.text}</ConversationSeparator>
-  if (item.kind === "connection") {
+  if (item.kind === ChatItemKind.date) return <ConversationSeparator kind="date">{item.text}</ConversationSeparator>
+  if (item.kind === ChatItemKind.connection) {
     const words = { offline: "Offline: messages wait", reconnecting: "Reconnecting…", reconnected: "Back online" }
     return (
       <ConversationSeparator
         kind="connection"
         state={item.state}
         action={
-          item.state === "offline" ? (
+          item.state === ConversationConnectionState.offline ? (
             <Button size="sm" variant="outline" onClick={() => agent.connection("reconnecting")}>
               Try now
             </Button>
@@ -72,7 +79,7 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
       </ConversationSeparator>
     )
   }
-  if (item.kind === "activity") {
+  if (item.kind === ChatItemKind.activity) {
     return (
       <ConversationActivity
         kind={item.activity}
@@ -87,7 +94,7 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
       </ConversationActivity>
     )
   }
-  if (item.kind === "approval") {
+  if (item.kind === ChatItemKind.approval) {
     return (
       <div className="flex flex-col gap-items rounded-surface border bg-card p-inset-surface">
         <ToolApproval
@@ -98,7 +105,7 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
           onApprove={() => agent.decide(item.id, "approved")}
           onReject={() => agent.decide(item.id, "rejected")}
         />
-        {item.state === "pending" && item.request.revision === "sha256:4f1c" ? (
+        {item.state === ToolApprovalState.pending && item.request.revision === "sha256:4f1c" ? (
           <Button variant="link" size="sm" className="self-start" onClick={() => agent.changeApproval(item.id)}>
             Change the request
           </Button>
@@ -106,7 +113,7 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
       </div>
     )
   }
-  const assistant = item.from === "assistant"
+  const assistant = item.from === ConversationRole.assistant
   return (
     <ConversationMessage
       messageId={item.id}
@@ -122,11 +129,17 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
       time={Math.min(item.at, now)}
       now={now}
       status={item.status}
-      statusText={item.status === "interrupted" ? "Stopped. The text so far is kept." : undefined}
+      statusText={
+        item.status === ConversationMessageStatus.interrupted ? "Stopped. The text so far is kept." : undefined
+      }
       onRetry={() => agent.retry(item.id)}
       labels={{ retry: "Try again" }}
     >
-      {assistant ? <ConversationMarkdown markdown={item.text} streaming={item.status === "streaming"} /> : item.text}
+      {assistant ? (
+        <ConversationMarkdown markdown={item.text} streaming={item.status === ConversationMessageStatus.streaming} />
+      ) : (
+        item.text
+      )}
     </ConversationMessage>
   )
 }
@@ -134,22 +147,16 @@ function ChatItemView({ item, agent, now }: { item: ChatItem; agent: FakeAgent; 
 function ChatView() {
   const [state, agent] = useFakeAgent(fast ? { step: 400, tick: 16 } : {})
   const now = useNow({ intervalMs: 10_000 })
-  const connection = state.items.find((item) => item.kind === "connection")
+  const connection = state.items.find((item) => item.kind === ChatItemKind.connection)
+  const offline =
+    connection?.kind === ChatItemKind.connection && connection.state === ConversationConnectionState.offline
   return (
     <main className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-items border-b px-inset-surface py-items">
         <h1 className="text-title tracking-tight">Agent</h1>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            agent.connection(
-              connection?.kind === "connection" && connection.state === "offline" ? "reconnected" : "offline",
-            )
-          }
-        >
-          {connection?.kind === "connection" && connection.state === "offline" ? <WifiIcon /> : <WifiOffIcon />}
-          {connection?.kind === "connection" && connection.state === "offline" ? "Reconnect" : "Drop connection"}
+        <Button size="sm" variant="outline" onClick={() => agent.connection(offline ? "reconnected" : "offline")}>
+          {offline ? <WifiIcon /> : <WifiOffIcon />}
+          {offline ? "Reconnect" : "Drop connection"}
         </Button>
       </div>
       <div className="min-h-0 flex-1">
@@ -341,11 +348,11 @@ function StopView() {
 function AgentChatDemo() {
   return (
     <div className="mx-auto flex h-dvh w-full max-w-2xl flex-col pb-(--mobile-nav-offset)">
-      {view === "threads" ? (
+      {view === DemoView.threads ? (
         <ThreadsView />
-      ) : view === "memory" ? (
+      ) : view === DemoView.memory ? (
         <MemoryView />
-      ) : view === "stop" ? (
+      ) : view === DemoView.stop ? (
         <StopView />
       ) : (
         <ChatView />

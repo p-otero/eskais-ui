@@ -2,6 +2,7 @@ import { ProblemSeverity } from "../app/check-app.ts"
 import { valuesOf } from "../core/guards.ts"
 import { formatMessage, messageArguments } from "../i18n/format.ts"
 import { std, stdField, stdState } from "../i18n/standard.ts"
+import { knownKeys, type CatalogPart, type KeyUse } from "./known-keys.ts"
 import { onlySomeLanguages, wordCount } from "./words.ts"
 
 export const ProblemCode = {
@@ -43,8 +44,6 @@ export type LocaleCatalog = {
 
 export type CatalogSet = { dir: string; locales: readonly LocaleCatalog[] }
 
-export type KeyUse = { key: string; file: string; line: number }
-
 export type CheckOptions = {
   /** The locale the others are compared with: `en` when there is one, else the first. */
   reference?: string
@@ -57,6 +56,8 @@ export type CheckOptions = {
 export type CheckInput = {
   sets: readonly CatalogSet[]
   uses: readonly KeyUse[]
+  /** What of the catalogs a `defineLocale` is given, when it isn't all. */
+  parts?: readonly CatalogPart[]
   /** The package's own catalogs by language code. */
   shipped: ReadonlyMap<string, Readonly<Record<string, string>>>
   options?: CheckOptions
@@ -305,11 +306,10 @@ function machineTranslations(set: CatalogSet, reference: LocaleCatalog, problems
 }
 
 function unknownKeys(input: CheckInput, problems: Problem[]) {
-  const known = (key: string) =>
-    input.sets.some((set) => set.locales.some((locale) => key in locale.messages)) ||
-    [...input.shipped.values()].some((messages) => key in messages)
+  const messages = input.sets.flatMap((set) => set.locales.map((locale) => locale.messages))
+  const known = knownKeys(messages, [...input.shipped.values()], input.parts ?? [])
   for (const use of input.uses) {
-    if (known(use.key)) continue
+    if (known(use)) continue
     problems.push({
       severity: ProblemSeverity.error,
       code: ProblemCode.unknownKey,

@@ -2,13 +2,27 @@ import {
   notifyManager,
   partialMatchKey,
   type InfiniteData,
+  type FetchStatus as QueryFetchStatus,
   type Query,
+  type QueryCacheNotifyEvent,
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query"
 
 import { assumeType } from "@/lib/narrow"
 import type { PageResult } from "@/lib/page-source"
+
+/** Whether TanStack Query is fetching a query, paused for the network, or idle, in its words. */
+const FetchStatus = { fetching: "fetching", paused: "paused", idle: "idle" } as const satisfies Record<
+  string,
+  QueryFetchStatus
+>
+
+/** What changed in TanStack Query's query cache, in its words. */
+const CacheEvent = { added: "added", removed: "removed", updated: "updated" } as const satisfies Record<
+  string,
+  QueryCacheNotifyEvent["type"]
+>
 
 // Workaround: TanStack's `cancelRefetch` joins a first load, and a read that left before a write may answer with
 // the data from before it, so every read in flight is cancelled silently and fetched again by the caller.
@@ -41,26 +55,36 @@ function refreshKey(client: QueryClient, key: readonly unknown[], throwOnError =
   return reloadKey(client, key, throwOnError).done
 }
 
+/** What a query under a source's key holds: one page, the pages of an infinite list, the count, or a resource. */
+const ServerQueryKind = { page: "page", infinite: "infinite", total: "total", resource: "resource" } as const
+type ServerQueryKind = (typeof ServerQueryKind)[keyof typeof ServerQueryKind]
+
+/** What a patch does with a read in flight under a query it writes: start it again, or stop it. */
+const PatchInFlight = { restart: "restart", cancel: "cancel" } as const
+type PatchInFlight = (typeof PatchInFlight)[keyof typeof PatchInFlight]
+
 /**
  * What kind of query this is under the source's key. The hooks mark theirs; a query no hook has observed, such as one
  * filled with `setQueryData` or by a resource's `seeds`, is told by the segment after the key, and anything else is a
  * resource.
  */
-function queryKind(query: Query, key: readonly unknown[]): "page" | "infinite" | "total" | "resource" {
+function queryKind(query: Query, key: readonly unknown[]): ServerQueryKind {
   const marked = query.meta?.serverData
   const kind = typeof marked === "string" ? marked : query.queryKey[key.length]
-  return kind === "page" || kind === "infinite" || kind === "total" ? kind : "resource"
+  return kind === ServerQueryKind.page || kind === ServerQueryKind.infinite || kind === ServerQueryKind.total
+    ? kind
+    : ServerQueryKind.resource
 }
 
 /** A page or infinite query's data with each page's rows updated; `undefined` for any other query or no data. */
 function mapItems<T>(kind: unknown, data: unknown, update: (items: T[]) => T[]): unknown {
   if (data === undefined) return undefined
-  if (kind === "page") {
+  if (kind === ServerQueryKind.page) {
     // Workaround: TanStack's cache types data as unknown; the hooks store a `PageResult<T>` under a "page" query.
     const page = assumeType<PageResult<T>>(data)
     return { ...page, items: update(page.items) }
   }
-  if (kind === "infinite") {
+  if (kind === ServerQueryKind.infinite) {
     // Workaround: TanStack's cache types data as unknown; the hooks store pages of `PageResult<T>` under an "infinite" query.
     const infinite = assumeType<InfiniteData<PageResult<T>>>(data)
     return {
@@ -121,7 +145,7 @@ type PatchOptions = {
    * starts it again; `"cancel"` stops it and keeps the patch, as a mutation's `settle`. A first read the patch leaves
    * empty restarts either way, or its query would stay pending.
    */
-  inFlight?: "restart" | "cancel"
+  inFlight?: PatchInFlight
   /**
    * Resolves once every read in the result's `restarted` has settled, following each query through later restarts
    * (another write, an invalidation) to its latest read. Starts no read of its own. Default false.
@@ -157,14 +181,14 @@ function latestRead(client: QueryClient, query: Query): Promise<void> {
   return new Promise((resolve, reject) => {
     const settled = (removed: boolean) => {
       if (removed) resolve()
-      else if (query.state.fetchStatus !== "idle") return false
+      else if (query.state.fetchStatus !== FetchStatus.idle) return false
       else if (query.state.errorUpdateCount > errors && query.state.error) reject(query.state.error)
       else resolve()
       return true
     }
     if (settled(cache.get(query.queryHash) !== query)) return
     const unsubscribe = cache.subscribe((event) => {
-      if (event.query === query && settled(event.type === "removed")) unsubscribe()
+      if (event.query === query && settled(event.type === CacheEvent.removed)) unsubscribe()
     })
   })
 }
@@ -256,7 +280,7 @@ function runPatch<T, Data>(
 ): Promise<PatchResult> {
   const refetch = options.refetch === true
   const throwOnError = options.throwOnError === true
-  const cancel = options.inFlight === "cancel"
+  const cancel = options.inFlight === PatchInFlight.cancel
   const written = new Set<Query>()
   const cancelled: Query[] = []
   const stale: Query[] = []
@@ -265,7 +289,7 @@ function runPatch<T, Data>(
       const current = query.state.data
       const kind = queryKind(query, key)
       const next =
-        kind === "resource"
+        kind === ServerQueryKind.resource
           ? // Workaround: TanStack's cache types data as unknown; a resource under the source's key holds the patch's `Data`.
             patch.resource?.(assumeType<Data | undefined>(current), query.queryKey)
           : patch.items && mapItems<T>(kind, current, patch.items)
@@ -323,6 +347,9 @@ function patchSource<T, Data = unknown>(
 }
 
 export {
+  CacheEvent,
+  FetchStatus,
+  PatchInFlight,
   holdOver,
   holds,
   isPaused,
@@ -330,6 +357,7 @@ export {
   mapItems,
   patchSource,
   pausedRead,
+  ServerQueryKind,
   queryKind,
   refreshKey,
   runPatch,

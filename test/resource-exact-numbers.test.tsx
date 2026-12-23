@@ -1,13 +1,16 @@
 import {
-  ColumnKind,
+  ChoiceControl,
   defineResource,
-  embeds,
-  FieldKind,
+  defineValues,
   hasMany,
+  Hidden,
   memoryRouter,
   memoryService,
+  MoneyUnits,
   quantityTimes,
   RowsMode,
+  textField as bareText,
+  withUi,
 } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -18,8 +21,11 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { NavDialogs } from "@/components/ui/nav-dialogs"
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
+import { choice, data, group, lines, money, number, text as textField } from "@/components/ui/fields"
+import { lazyControl } from "@/components/ui/field-parts"
 
 const agent = createAgent()
 
@@ -34,30 +40,43 @@ function Layer({ children, locale }: { children: ReactNode; locale: string }) {
     <DataLayer client={client} router={memoryRouter("/")} locale={locale}>
       {children}
       <ToastStack labels={{ close: "Close" }} />
+      <NavDialogs />
     </DataLayer>
   )
 }
 
 const part = z.object({
   id: z.number(),
-  name: z.string().meta({ title: "Name" }),
-  weight: z.number().min(0).meta({ title: "Weight" }),
-  unitCost: z.number().min(0.01).max(99.95).multipleOf(0.01).meta({ title: "Unit cost" }),
-  stock: z.int().meta({ title: "Stock" }),
-  pack: z.int().min(0).multipleOf(6).meta({ title: "Pack" }),
+  name: z.string(),
+  weight: z.number().min(0),
+  unitCost: z.number().min(0.01).max(99.95).multipleOf(0.01),
+  stock: z.int(),
+  pack: z.int().min(0).multipleOf(6),
 })
-type Part = z.infer<typeof part>
-
 function partsForm(locale = "en-US") {
   document.documentElement.lang = locale
   const service = memoryService(part, { rows: [] })
-  const parts = defineResource<Part>()({
-    key: "exact-parts",
-    label: { one: "Part", other: "Parts" },
-    schema: part,
+  const parts = defineResource("exact-parts", {
+    one: "Part",
+    other: "Parts",
     service,
-    columns: [{ key: "unitCost", as: ColumnKind.currency, currency: "EUR" }],
-    fields: [{ key: "name" }, { key: "weight" }, { key: "unitCost" }, { key: "stock" }, { key: "pack" }],
+    title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: textField({ label: "Name", column: false }),
+      weight: number({ label: "Weight", required: true, min: 0, column: false }),
+      unitCost: money({
+        label: "Unit cost",
+        required: true,
+        units: MoneyUnits.major,
+        currency: "EUR",
+        min: 0.01,
+        max: 99.95,
+        schema: z.number().multipleOf(0.01),
+      }),
+      stock: number({ label: "Stock", required: true, integer: true, column: false }),
+      pack: number({ label: "Pack", required: true, integer: true, min: 0, step: 6, column: false }),
+    },
   })
   render(
     <Layer locale={locale}>
@@ -80,7 +99,7 @@ async function retype(name: string | RegExp, text: string) {
   await person.type(box(name), text)
 }
 
-const save = () => user().click(screen.getByRole("button", { name: "Save" }))
+const save = (name: string) => user().click(screen.getByRole("button", { name }))
 
 async function saved<Row>(service: { rows(): readonly Row[] }) {
   await waitFor(() => expect(service.rows()).toHaveLength(1))
@@ -92,7 +111,7 @@ describe("a ResourceForm saves the number a person typed or an agent set", () =>
     const service = partsForm()
     await retype("Weight", "0.15")
     await retype("Unit cost", "12.34")
-    await save()
+    await save("Create part")
     expect(await saved(service)).toMatchObject({ weight: 0.15, unitCost: 12.34 })
   })
 
@@ -115,22 +134,39 @@ describe("a ResourceForm saves the number a person typed or an agent set", () =>
       ],
     })
     expect(result.ok, result.error?.message).toBe(true)
-    await save()
+    await save("Create part")
     expect(await saved(service)).toMatchObject({ weight: 0.15, unitCost: 12.34 })
   })
 
-  test("past the schema's maximum it goes to the maximum itself", async () => {
+  test("past a limit it stays as typed, with the error, and isn't saved", async () => {
     const service = partsForm()
-    await retype("Unit cost", "120")
-    await save()
-    expect(await saved(service)).toMatchObject({ unitCost: 99.95 })
+    await retype("Unit cost", "0")
+    await user().tab()
+    expect(box(/^Unit cost/u).value).toBe("0")
+    await save("Create part")
+    await waitFor(() => expect(box(/^Unit cost/u).getAttribute("aria-invalid")).toBe("true"))
+    expect(screen.getByText("Enter 0.01 or more.")).toBeTruthy()
+    await retype(/^Unit cost/u, "120{Enter}")
+    expect(await screen.findByText("Enter 99.95 or less.")).toBeTruthy()
+    expect(box(/^Unit cost/u).value).toBe("120")
+    expect(service.rows()).toHaveLength(0)
+    await user().type(box(/^Unit cost/u), "{ArrowDown}")
+    expect(Number(box(/^Unit cost/u).value)).toBeLessThanOrEqual(99.95)
+  })
+
+  test("an agent's past a limit is refused with why, and never changed to the limit", async () => {
+    partsForm()
+    await waitFor(() => expect(agent.snapshot().some((entry) => entry.label === "Unit cost")).toBe(true))
+    const result = await agent.act({ steps: [{ ref: "Unit cost", action: "setValue", args: [0] }] })
+    expect(result.error?.message).toContain("takes a number from 0.01 to 99.95, not 0")
+    expect(box("Unit cost").value).toBe("1")
   })
 
   test("a number the schema refuses stays as typed, with the schema's error, and isn't saved", async () => {
     const service = partsForm()
     await retype("Stock", "2.6")
     await retype("Unit cost", "12.345")
-    await save()
+    await save("Create part")
     await waitFor(() => expect(box(/^Stock/u).getAttribute("aria-invalid")).toBe("true"))
     expect(box(/^Stock/u).value).toBe("2.6")
     expect(box(/^Unit cost/u).value).toBe("12.345")
@@ -138,7 +174,7 @@ describe("a ResourceForm saves the number a person typed or an agent set", () =>
     expect(service.rows()).toHaveLength(0)
     await retype(/^Stock/u, "7")
     await retype(/^Unit cost/u, "12.35")
-    await save()
+    await save("Create part")
     expect(await saved(service)).toMatchObject({ stock: 7, unitCost: 12.35 })
   })
 
@@ -161,49 +197,63 @@ describe("a ResourceForm saves the number a person typed or an agent set", () =>
   })
 })
 
-const line = z.object({
-  id: z.number().optional().meta({ title: "Id" }),
-  status: z.enum(["open", "in_stock", "sold_out", "lost"]).meta({ title: "Status" }),
-  quantity: z.number().min(0.01).meta({ title: "Quantity" }),
-  unitCost: z.number().min(0).multipleOf(0.01).meta({ title: "Unit cost" }),
-  taxId: z.number().optional().meta({ title: "Tax" }),
-  note: z.string().optional().meta({ title: "Note" }),
-  locked: z.string().optional().meta({ title: "Locked" }),
+const LineStatus = { open: "open", inStock: "in_stock", soldOut: "sold_out", lost: "lost" } as const
+
+const drawn = withUi(bareText, {
+  cell: undefined,
+  control: lazyControl(() => Promise.resolve({ default: () => <output>Drawn by the app</output> })),
 })
-const order = z.object({ id: z.number(), lines: z.array(line).meta({ title: "Lines" }) })
+
+const line = z.object({
+  id: z.number().optional(),
+  status: z.enum(LineStatus),
+  quantity: z.number().min(0.01),
+  unitCost: z.number().min(0).multipleOf(0.01),
+  taxId: z.number().optional(),
+  note: z.string().optional(),
+  locked: z.string().optional(),
+})
+const order = z.object({ id: z.number(), lines: z.array(line) })
 type Order = z.infer<typeof order>
 
 function ordersForm(defaults: Partial<Order>, locale = "en-US") {
   document.documentElement.lang = locale
   const service = memoryService(order, { rows: [] })
-  const orders = defineResource<Order>()({
-    key: "exact-orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
+  const orders = defineResource("exact-orders", {
+    one: "Order",
+    other: "Orders",
     service,
-    relations: { lines: embeds(z.array(line)) },
-    fields: [
-      {
-        key: "lines",
-        total: { amount: quantityTimes("unitCost"), currency: "EUR" },
-        fields: [
-          { key: "id", hidden: true },
-          { key: "status", valueLabels: { in_stock: "Ready to ship" }, placeholder: "Pick one" },
-          { key: "unitCost", as: FieldKind.currency },
-          {
-            key: "taxId",
-            as: FieldKind.select,
-            options: () =>
+    title: (row) => String(row.id),
+    fields: {
+      id: data(z.number()),
+      lines: lines(
+        {
+          id: number({ label: "Id", form: false }),
+          status: choice(
+            defineValues({ open: "Open", in_stock: "Ready to ship", sold_out: "Sold out", lost: "Lost" }),
+            { label: "Status", placeholder: "Pick one", required: true },
+          ),
+          quantity: number({ label: "Quantity", required: true, min: 0.01 }),
+          unitCost: money({ label: "Unit cost", required: true, units: MoneyUnits.major, currency: "EUR", min: 0 }),
+          taxId: choice(
+            () =>
               Promise.resolve([
-                { value: "4", label: "Reduced" },
-                { value: "21", label: "Standard" },
+                { value: 4, label: "Reduced" },
+                { value: 21, label: "Standard" },
               ]),
-          },
-          { key: "note", render: () => <output>Drawn by the app</output> },
-          { key: "locked", readOnly: (_row, { values }) => values.status === "lost" },
-        ],
-      },
-    ],
+            { label: "Tax", control: ChoiceControl.select },
+          ),
+          note: drawn({ label: "Note" }),
+          locked: textField({ label: "Locked" }),
+        },
+        {
+          label: "Lines",
+          column: false,
+          total: { amount: quantityTimes("unitCost"), currency: "EUR" },
+          locked: { locked: ({ status }) => status === LineStatus.lost },
+        },
+      ),
+    },
   })
   render(
     <Layer locale={locale}>
@@ -221,7 +271,7 @@ describe("lines", () => {
     expect(await screen.findByText(/1,85\s€/u)).toBeTruthy()
     const result = await agent.act({ steps: [{ ref: "Quantity 1", action: "setValue", args: [2.6] }] })
     expect(result.ok, result.error?.message).toBe(true)
-    await save()
+    await save("Create order")
     expect((await saved(service))?.lines[0]).toMatchObject({ quantity: 2.6, unitCost: 12.34 })
   })
 
@@ -231,7 +281,7 @@ describe("lines", () => {
     await user().click(screen.getByRole("button", { name: "Add line" }))
     expect(document.activeElement).toBe(screen.getByRole("combobox", { name: /^Status 2/u }))
     await user().click(screen.getByRole("button", { name: "Remove line 2" }))
-    await save()
+    await save("Create order")
     expect((await saved(service))?.lines[0]?.id).toBe(8)
   })
 
@@ -248,7 +298,7 @@ describe("lines", () => {
     await person.click(screen.getByRole("option", { name: "Ready to ship" }))
     await person.click(screen.getByRole("combobox", { name: /^Tax 1/u }))
     await person.click(await screen.findByRole("option", { name: "Standard" }))
-    await save()
+    await save("Create order")
     expect((await saved(service))?.lines[0]).toMatchObject({ status: "in_stock", taxId: 21 })
   })
 
@@ -267,38 +317,41 @@ describe("lines", () => {
   })
 
   test("a child only for another role isn't in the form", () => {
-    const customer = z.object({ id: z.number(), name: z.string().meta({ title: "Name" }) })
+    const customer = z.object({ id: z.number(), name: z.string() })
     const visit = z.object({
       id: z.number(),
       customerId: z.number(),
-      reason: z.string().meta({ title: "Reason" }),
-      diagnosis: z.string().meta({ title: "Diagnosis" }),
+      reason: z.string(),
+      diagnosis: z.string(),
     })
-    defineResource<z.infer<typeof visit>>()({
-      key: "exact-visits",
-      schema: visit,
+    defineResource("exact-visits", {
+      one: "Visit",
+      other: "Visits",
       service: memoryService(visit, { rows: [] }),
+      title: (row) => row.reason,
+      fields: {
+        id: data(z.number()),
+        customerId: number({ required: true }),
+        reason: textField({ label: "Why" }),
+        diagnosis: textField({ label: "Diagnosis", can: ({ has }) => has("visits.diagnose") || Hidden }),
+      },
     })
-    const customers = defineResource<z.infer<typeof customer>>()({
-      key: "exact-customers",
-      schema: customer,
+    const customers = defineResource("exact-customers", {
+      one: "Customer",
+      other: "Customers",
       service: memoryService(customer, { rows: [] }),
-      relations: { visits: hasMany("exact-visits", { foreignKey: "customerId", mode: RowsMode.inline }) },
-      fields: [
-        {
-          key: "visits",
-          fields: [
-            { key: "reason", label: "Why" },
-            { key: "diagnosis", requires: "visits.diagnose" },
-          ],
-        },
-      ],
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField({ label: "Name", readOnly: true }),
+      },
+      related: { visits: hasMany("exact-visits", { foreignKey: "customerId", mode: RowsMode.inline }) },
     })
     const client = new QueryClient()
-    const session = { user: { id: "1" }, can: (operation: string) => operation !== "visits.diagnose" }
     render(
-      <DataLayer client={client} router={memoryRouter("/")} locale="en-US" session={session}>
+      <DataLayer client={client} router={memoryRouter("/")} locale="en-US" user={{ id: "1", permissions: [] }}>
         <ResourceForm resource={customers} draft={false} />
+        <NavDialogs />
       </DataLayer>,
     )
     const headers = within(screen.getByRole("table")).getAllByRole("columnheader")
@@ -308,27 +361,28 @@ describe("lines", () => {
 
 test("an embedded subdocument saves its decimals and takes what its fields declare", async () => {
   const price = z.object({
-    amount: z.number().min(0).meta({ title: "Amount" }),
-    unit: z.enum(["kg", "piece"]).meta({ title: "Unit" }),
-    source: z.string().optional().meta({ title: "Source" }),
+    amount: z.number().min(0),
+    unit: z.enum(["kg", "piece"]),
+    source: z.string().optional(),
   })
-  const product = z.object({ id: z.number(), price: price.meta({ title: "Price" }) })
+  const product = z.object({ id: z.number(), price: price })
   const service = memoryService(product, { rows: [] })
-  const products = defineResource<z.infer<typeof product>>()({
-    key: "exact-products",
-    schema: product,
+  const products = defineResource("exact-products", {
+    one: "Product",
+    other: "Products",
     service,
-    relations: { price: embeds(price) },
-    fields: [
-      {
-        key: "price",
-        fields: [
-          { key: "amount", description: "Without tax" },
-          { key: "unit", valueLabels: { kg: "Per kilo" } },
-          { key: "source", hidden: true },
-        ],
-      },
-    ],
+    title: (row) => String(row.id),
+    fields: {
+      id: data(z.number()),
+      price: group(
+        {
+          amount: number({ label: "Amount", description: "Without tax", required: true, min: 0 }),
+          unit: choice(defineValues({ kg: "Per kilo", piece: "Piece" }), { label: "Unit", required: true }),
+          source: textField({ label: "Source", form: false }),
+        },
+        { label: "Price", required: true, column: false },
+      ),
+    },
   })
   render(
     <Layer locale="en-US">
@@ -339,6 +393,6 @@ test("an embedded subdocument saves its decimals and takes what its fields decla
   expect(screen.getByText("Per kilo")).toBeTruthy()
   expect(screen.queryByText("Source")).toBeNull()
   await retype("Amount", "12.34")
-  await save()
+  await save("Create product")
   expect(await saved(service)).toMatchObject({ price: { amount: 12.34, unit: "kg" } })
 })

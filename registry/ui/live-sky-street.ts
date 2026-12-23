@@ -1,13 +1,15 @@
 import type { SkyPaletteKey } from "@/components/ui/live-sky-palette"
 
 /** How a building is built: granite ashlar, painted render with blinds, white glazed galleries, or modern balconies. */
-type BuildingStyle = "stone" | "render" | "galeria" | "modern"
+export const BuildingStyle = { stone: "stone", render: "render", galeria: "galeria", modern: "modern" } as const
+export type BuildingStyle = (typeof BuildingStyle)[keyof typeof BuildingStyle]
 
 /** A window opening, in metres: its width and height, how high its sill sits above the floor, and how deep it's set in. */
 type WindowShape = { width: number; height: number; sill: number; recess: number }
 
 /** Balconies: none, one small one per window on some floors, or a slab along the whole front on every floor. */
-type Balconies = "none" | "windows" | "continuous"
+export const Balconies = { none: "none", windows: "windows", continuous: "continuous" } as const
+export type Balconies = (typeof Balconies)[keyof typeof Balconies]
 
 /** One building's street front: on the west (-1) or east (1) side, from `start` to `end` north of the viewer, in metres. */
 type Building = {
@@ -84,8 +86,9 @@ function pickStyle(random: () => number): BuildingStyle {
 }
 
 function windowFor(style: BuildingStyle, bayWidth: number, floorHeight: number, random: () => number): WindowShape {
-  if (style === "modern") return { width: bayWidth * 0.78, height: floorHeight - 0.45, sill: 0.15, recess: 0.12 }
-  if (style === "stone") return { width: 1.05 + random() * 0.2, height: 1.75, sill: 0.85, recess: 0.38 }
+  if (style === BuildingStyle.modern)
+    return { width: bayWidth * 0.78, height: floorHeight - 0.45, sill: 0.15, recess: 0.12 }
+  if (style === BuildingStyle.stone) return { width: 1.05 + random() * 0.2, height: 1.75, sill: 0.85, recess: 0.38 }
   return { width: 1.1 + random() * 0.3, height: 1.6 + random() * 0.25, sill: 0.9, recess: 0.2 }
 }
 
@@ -98,15 +101,15 @@ function buildingsAlong(side: -1 | 1, random: () => number): Building[] {
     const width = 9 + random() * 15
     const style = pickStyle(random)
     const floors = 5 + Math.floor(random() * 6)
-    const floorHeight = style === "modern" ? 3.05 : 3.1 + random() * 0.45
-    const bayWidth = style === "modern" ? 3.2 + random() * 0.8 : 2.4 + random() * 0.9
+    const floorHeight = style === BuildingStyle.modern ? 3.05 : 3.1 + random() * 0.45
+    const bayWidth = style === BuildingStyle.modern ? 3.2 + random() * 0.8 : 2.4 + random() * 0.9
     const shade = 1 + (random() - 0.5) * tintRange * 2
     buildings.push({
       side,
       start,
       end: start + width,
       height: floors * floorHeight + 1,
-      setback: style === "modern" && random() < 0.4 ? random() * 1.2 : 0,
+      setback: style === BuildingStyle.modern && random() < 0.4 ? random() * 1.2 : 0,
       floorHeight,
       bayWidth,
       style,
@@ -114,9 +117,15 @@ function buildingsAlong(side: -1 | 1, random: () => number): Building[] {
       tint: [shade * (1 + (random() - 0.5) * 0.06), shade, shade * (1 + (random() - 0.5) * 0.06)],
       window: windowFor(style, bayWidth, floorHeight, random),
       balconies:
-        style === "modern" ? "continuous" : style === "galeria" ? "none" : random() < 0.55 ? "windows" : "none",
-      darkFrames: style === "modern" || (style !== "galeria" && random() < 0.35),
-      cornice: style === "modern" ? 0.25 : 0.45 + random() * 0.35,
+        style === BuildingStyle.modern
+          ? "continuous"
+          : style === BuildingStyle.galeria
+            ? "none"
+            : random() < 0.55
+              ? "windows"
+              : "none",
+      darkFrames: style === BuildingStyle.modern || (style !== BuildingStyle.galeria && random() < 0.35),
+      cornice: style === BuildingStyle.modern ? 0.25 : 0.45 + random() * 0.35,
       lamp: random() < 0.45 ? start + 1.5 + random() * (width - 3) : null,
       seed: random(),
       neighbours: [0, 0],
@@ -139,4 +148,4 @@ function streetFor(latitude: number, longitude: number): Street {
 }
 
 export { seededRandom, streetFor }
-export type { Balconies, Building, BuildingStyle, Street, WindowShape }
+export type { Building, Street, WindowShape }

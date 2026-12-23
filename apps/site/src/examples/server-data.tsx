@@ -6,6 +6,7 @@ import { usePageController, useServerPage } from "@/components/ui/use-server-dat
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { arraySource } from "@/lib/array-source"
+import { TotalKind } from "@/lib/page-source"
 
 type City = { id: string; name: string; country: string }
 
@@ -75,7 +76,7 @@ export default function ServerDataDemo() {
           Next page
         </Button>
         <output className="text-body-sm text-muted-foreground tabular-nums">
-          {controller.statusText(page.result, page.total.kind === "exact" ? page.total.value : undefined)}
+          {controller.statusText(page.result, page.total.kind === TotalKind.exact ? page.total.value : undefined)}
         </output>
       </div>
     </div>

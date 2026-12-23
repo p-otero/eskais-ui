@@ -1,5 +1,14 @@
 /** A run of text as written, or one character that would not show, with its code point. */
-type TextSegment = { kind: "text"; text: string } | { kind: "hidden"; text: string; codePoint: string }
+/** A run of text as written, or one character that would not show. */
+export const TextSegmentKind = {
+  text: "text",
+  hidden: "hidden",
+} as const
+export type TextSegmentKind = (typeof TextSegmentKind)[keyof typeof TextSegmentKind]
+
+type TextSegment =
+  | { kind: typeof TextSegmentKind.text; text: string }
+  | { kind: typeof TextSegmentKind.hidden; text: string; codePoint: string }
 
 // Security: controls, format characters (bidi overrides and isolates, zero-width joiners, the BOM), line and paragraph
 // separators, lone surrogates, noncharacters, every default-ignorable code point (variation selectors, tags, fillers)
@@ -21,7 +30,7 @@ function visibleSegments(text: string): TextSegment[] {
   let from = 0
   for (const match of text.matchAll(hiddenCharacter)) {
     if (match.index > from) segments.push({ kind: "text", text: text.slice(from, match.index) })
-    segments.push({ kind: "hidden", text: match[0], codePoint: codePointName(match[0]) })
+    segments.push({ kind: TextSegmentKind.hidden, text: match[0], codePoint: codePointName(match[0]) })
     from = match.index + match[0].length
   }
   if (from < text.length) segments.push({ kind: "text", text: text.slice(from) })

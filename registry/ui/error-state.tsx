@@ -12,7 +12,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
-  type EmptySize,
+  EmptySize,
 } from "@/components/ui/empty"
 import { cn } from "@/lib/utils"
 
@@ -61,7 +61,7 @@ function ErrorState({
     >
       {/* Spec: role="alert" announces everything inside it, so the buttons stay outside. */}
       <EmptyHeader role="alert">
-        {size === "inline" ? null : (
+        {size === EmptySize.inline ? null : (
           <EmptyMedia variant="icon" className="bg-destructive/10 text-destructive">
             <CircleExclamationPointIcon />
           </EmptyMedia>

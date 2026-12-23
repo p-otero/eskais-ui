@@ -1,13 +1,11 @@
 "use client"
 
-import {
-  AppActionRefusedError,
-  refusalReason,
-  ThreadMessageKind,
-  type Thread,
-  type ThreadMessage,
-} from "@eskais/app-sdk"
-import { useDataLayer, useErrorText, useThread, type ThreadState } from "@eskais/app-sdk/react"
+import { ActionRefusedError } from "@eskais/app-sdk"
+import { DecisionKind } from "@eskais/app-sdk"
+import { ThreadMessageKind, type Thread, type ThreadMessage } from "@eskais/app-sdk/features"
+import { dataLabelsOf, threadLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useErrorText, useLabels } from "@eskais/app-sdk/react"
+import { useThread, type ThreadState } from "@eskais/app-sdk/features/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState, type SyntheticEvent } from "react"
 
@@ -59,19 +57,21 @@ type ComposerState<P> = {
 }
 
 function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>): ComposerState<P> {
-  const { labels, errors, locale } = useDataLayer()
+  const { errors, locale } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const threadLabels = useLabels(threadLabelsOf)
   const errorText = useErrorText()
-  const offered = thread.kinds.find((kind) => state.can(kind) === true)
+  const offered = thread.kinds.find((kind) => state.can(kind).kind === DecisionKind.allowed)
   const [chosen, setKind] = useState<ThreadMessageKind | undefined>(undefined)
   const kind = chosen ?? offered ?? thread.kinds[0] ?? ThreadMessageKind.reply
   const [text, setText] = useState("")
   const [failure, setFailure] = useState<Failure>({})
   const refuse = (wanted: string, body: string) => {
-    if (!isOneOf(thread.kinds, wanted)) return labels.thread.notAllowed
+    if (!isOneOf(thread.kinds, wanted)) return threadLabels.notAllowed
     const allowed = state.can(wanted)
-    if (allowed !== true) return allowed.reason
+    if (allowed.kind !== DecisionKind.allowed) return allowed.reason
     if (state.isPending) return labels.loading
-    if (body.trim() === "") return labels.thread.emptyMessage
+    if (body.trim() === "") return threadLabels.emptyMessage
     return undefined
   }
   const send = (wanted: ThreadMessageKind, body: string) => {
@@ -81,12 +81,12 @@ function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>):
         setText((now) => (now === body ? "" : now))
       },
       (error: unknown) => {
-        if (error instanceof AppActionRefusedError) {
-          setFailure({ general: error.text })
+        if (error instanceof ActionRefusedError) {
+          setFailure({ general: error.decision.reason })
           throw error
         }
         const failed = errors.classify(error)
-        const texts = errors.fieldTexts(failed, locale, () => labels.thread.message)
+        const texts = errors.fieldTexts(failed, locale, () => threadLabels.message)
         const field = Object.entries(texts).find(([path]) => bodyPaths.has(path))?.[1]
         const general = field === undefined ? errorText(failed) : undefined
         setFailure({ ...(field === undefined ? {} : { field }), ...(general === undefined ? {} : { general }) })
@@ -98,12 +98,12 @@ function useComposer<P, Id, F>(thread: Thread<P, Id, F>, state: ThreadState<P>):
 }
 
 function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: readonly ThreadMessageKind[] }) {
-  const { labels } = useDataLayer()
-  const text = labels.thread
+  const threadLabels = useLabels(threadLabelsOf)
+  const text = threadLabels
   const { kind, state, failure } = composer
   const note = kind === ThreadMessageKind.note
   const allowed = state.can(kind)
-  const refusal = refusalReason(allowed)
+  const refusal = allowed.kind === DecisionKind.allowed ? undefined : allowed.reason
   const submit = () => {
     if (composer.refuse(kind, composer.text) !== undefined) return
     composer.send(kind, composer.text).catch(() => undefined)
@@ -129,7 +129,7 @@ function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: r
         >
           <SegmentedControlIndicator />
           {kinds.map((entry) => (
-            <SegmentedControlItem key={entry} value={entry} disabled={state.can(entry) !== true}>
+            <SegmentedControlItem key={entry} value={entry} disabled={state.can(entry).kind !== DecisionKind.allowed}>
               {entry === ThreadMessageKind.note ? text.note : text.reply}
             </SegmentedControlItem>
           ))}
@@ -165,9 +165,10 @@ function Composer<P>({ composer, kinds }: { composer: ComposerState<P>; kinds: r
 }
 
 function Message({ message, now }: { message: ThreadMessage; now: number }) {
-  const { labels, localeCode: locale, timeZone } = useDataLayer()
+  const { localeCode: locale, timeZone } = useDataLayer()
+  const threadLabels = useLabels(threadLabelsOf)
   const note = message.kind === ThreadMessageKind.note
-  const author = message.author?.name ?? message.author?.id ?? labels.thread.someone
+  const author = message.author?.name ?? message.author?.id ?? threadLabels.someone
   return (
     <li
       data-slot="resource-thread-message"
@@ -187,7 +188,7 @@ function Message({ message, now }: { message: ThreadMessage; now: number }) {
           {...(timeZone === undefined ? {} : { timeZone })}
           className="text-caption text-muted-foreground"
         />
-        {note ? <Badge tone="warning">{labels.thread.internal}</Badge> : null}
+        {note ? <Badge tone="warning">{threadLabels.internal}</Badge> : null}
       </div>
       <p data-slot="resource-thread-body" className="text-body break-words whitespace-pre-wrap">
         {message.body}
@@ -201,27 +202,28 @@ function useHandle<P, Id, F>(
   state: ThreadState<P>,
   composer: ComposerState<P> | undefined,
 ): ResourceThreadHandle {
-  const { labels } = useDataLayer()
-  const refusal = refusalReason(state.allowed)
+  const labels = useLabels(dataLabelsOf)
+  const threadLabels = useLabels(threadLabelsOf)
+  const refusal = state.decision.kind === DecisionKind.allowed ? undefined : state.decision.reason
   const kindWord = (kind: ThreadMessageKind) =>
-    kind === ThreadMessageKind.note ? labels.thread.internal : labels.thread.reply
+    kind === ThreadMessageKind.note ? threadLabels.internal : threadLabels.reply
   return {
     refusal: labels.refusal,
     gate: () => refusal ?? (state.isLoading ? labels.loading : undefined),
-    refuseMore: () => (state.hasMore ? (state.isLoadingMore ? labels.loading : undefined) : labels.thread.noMore),
+    refuseMore: () => (state.hasMore ? (state.isLoadingMore ? labels.loading : undefined) : threadLabels.noMore),
     loadMore: () => {
       state.loadMore()
     },
-    refusePost: (kind, text) => (composer ? composer.refuse(kind, text) : labels.thread.notAllowed),
+    refusePost: (kind, text) => (composer ? composer.refuse(kind, text) : threadLabels.notAllowed),
     post: (kind, text) => {
-      if (!composer || !isOneOf(thread.kinds, kind)) return Promise.reject(new Error(labels.thread.notAllowed))
+      if (!composer || !isOneOf(thread.kinds, kind)) return Promise.reject(new Error(threadLabels.notAllowed))
       composer.setKind(kind)
       return composer.send(kind, text)
     },
     messages: () =>
       state.messages.map((message) => ({
         value: message.id,
-        label: `${message.author?.name ?? message.author?.id ?? labels.thread.someone} (${kindWord(message.kind)}): ${message.body.slice(0, 200)}`,
+        label: `${message.author?.name ?? message.author?.id ?? threadLabels.someone} (${kindWord(message.kind)}): ${message.body.slice(0, 200)}`,
       })),
   }
 }
@@ -239,15 +241,16 @@ function ResourceThread<P, Id, F>({
   composer = true,
   className,
 }: ResourceThreadProps<P, Id, F>) {
-  const { labels } = useDataLayer()
-  const text = labels.thread
+  const labels = useLabels(dataLabelsOf)
+  const threadLabels = useLabels(threadLabelsOf)
+  const text = threadLabels
   const now = useNow()
   const state = useThread(thread, id, { row, ...(size === undefined ? {} : { size }) })
   const composing = useComposer(thread, state)
   const handle = useHandle(thread, state, composer ? composing : undefined)
-  const refusal = refusalReason(state.allowed)
+  const refusal = state.decision.kind === DecisionKind.allowed ? undefined : state.decision.reason
   const name = row === undefined ? text.title : text.of(thread.resource.title(row))
-  const shown = thread.kinds.filter((kind) => state.can(kind) === true)
+  const shown = thread.kinds.filter((kind) => state.can(kind).kind === DecisionKind.allowed)
 
   const body = () => {
     if (refusal !== undefined)
@@ -318,11 +321,11 @@ function ResourceThread<P, Id, F>({
  * same `size` on the page. Agents get "reply" and "note".
  */
 function ResourceThreadComposer<P, Id, F>({ thread, id, row, size, className }: ThreadProps<P, Id, F>) {
-  const { labels } = useDataLayer()
+  const threadLabels = useLabels(threadLabelsOf)
   const state = useThread(thread, id, { row, enabled: false, ...(size === undefined ? {} : { size }) })
   const composing = useComposer(thread, state)
   const handle = useHandle(thread, { ...state, hasMore: false }, composing)
-  const name = row === undefined ? labels.thread.title : labels.thread.of(thread.resource.title(row))
+  const name = row === undefined ? threadLabels.title : threadLabels.of(thread.resource.title(row))
   return (
     <ThreadRoot handle={handle} aria-label={name} className={cn("min-w-0", className)}>
       <Composer composer={composing} kinds={thread.kinds} />

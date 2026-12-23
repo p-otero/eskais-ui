@@ -1,19 +1,18 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { createSession, HttpMethod } from "../../src/index.ts"
+import { CursorDirection } from "../../src/core/constants.ts"
+import { eventSourceLive } from "../../src/live/event-source-live.ts"
 import {
-  createSession,
-  CursorDirection,
-  eventSourceLive,
-  HttpMethod,
   LiveEventType,
   memoryNotifications,
-  isNotification,
   NotificationAct,
   restNotifications,
   type EventSourceLike,
   type LiveSink,
   type Notification,
-} from "../../src/index.ts"
+} from "../../src/entry/live.ts"
+import { isNotification } from "../../src/notifications/rest-notifications.ts"
 import { isFunction } from "../../src/core/guards.ts"
 import { backendProxy, eventStream, notificationsHandler } from "../../src/next/server/index.ts"
 
@@ -187,7 +186,7 @@ function server(options: { supports?: readonly NotificationAct[]; storeSupports?
     rows: [row("n1", 1), row("n2", 2), row("n3", 3)],
     ...(options.storeSupports ? { supports: options.storeSupports } : {}),
   })
-  const session = createSession({ user: { name: "Ana" }, token: () => Promise.resolve("t-1") })
+  const session = { ...createSession({ user: { name: "Ana" } }), token: () => Promise.resolve("t-1") }
   let signedIn = true
   const handler = notificationsHandler({ store, session: () => (signedIn ? session : undefined), heartbeat: 0 })
   const seen: Request[] = []

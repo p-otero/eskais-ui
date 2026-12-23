@@ -1,15 +1,19 @@
 import { z } from "zod"
 
+import { toServiceError } from "../src/entry/blocks.ts"
 import {
-  toServiceError,
-  type ServiceError,
+  choiceField,
+  data,
   defineResource,
-  FilterKind,
+  defineValues,
   memoryService,
   MobileSlot,
-  ColumnKind,
-  ResourceAction,
+  relationField,
   SortDirection,
+  textField,
+  TextFormat,
+  type ResourceCan,
+  type ServiceError,
 } from "../src/index.ts"
 
 export const CustomerStatus = { active: "active", blocked: "blocked" } as const
@@ -36,7 +40,15 @@ export const seedCountries: Country[] = [
   { id: 351, code: "PT", name: "Portugal" },
 ]
 
-export function backoffice(options: { count?: number; versioned?: boolean; softDelete?: boolean } = {}) {
+type BackofficeOptions = {
+  count?: number
+  versioned?: boolean
+  softDelete?: boolean
+  /** Verbs of the customers' `can`, over the fixture's own. */
+  can?: ResourceCan<Customer>
+}
+
+export function backoffice(options: BackofficeOptions = {}) {
   const countryService = memoryService(country, { rows: seedCountries })
   const customerService = memoryService(customer, {
     seed: 7,
@@ -45,40 +57,58 @@ export function backoffice(options: { count?: number; versioned?: boolean; softD
     versioned: options.versioned ?? false,
     softDelete: options.softDelete ?? false,
   })
-  const countries = defineResource<Country>()({
-    key: "countries",
-    label: { one: "País", other: "Países" },
-    schema: country,
+  const countries = defineResource("countries", {
+    one: "País",
+    other: "Países",
     service: countryService,
     title: (row) => row.name,
-    can: (action) => action === ResourceAction.list || action === ResourceAction.get,
+    fields: {
+      id: data(z.number()),
+      code: textField(),
+      name: textField(),
+    },
+    can: { create: false, update: false, remove: false, export: false, import: false },
   })
-  const customers = defineResource<Customer>()({
-    key: "customers",
-    label: { one: "Cliente", other: "Clientes" },
+  const customers = defineResource<Customer>()("customers", {
+    one: "Cliente",
+    other: "Clientes",
     schema: customer,
     service: customerService,
     title: (row) => row.name,
-    description: (row) => row.email,
-    columns: [
-      { key: "name", sortable: true, mobile: MobileSlot.title },
-      { key: "email", mobile: MobileSlot.description },
-      {
-        key: "status",
-        as: ColumnKind.status,
-        tones: { [CustomerStatus.active]: "success", [CustomerStatus.blocked]: "destructive" },
-      },
-    ],
-    filters: [
-      { key: "status", as: FilterKind.select },
-      { key: "countryId", resource: () => countries },
-    ],
+    fields: {
+      id: data(z.number()),
+      name: textField({
+        label: "Nombre",
+        required: true,
+        maxLength: 120,
+        sortable: true,
+        column: { mobile: MobileSlot.title },
+      }),
+      email: textField({ required: true, format: TextFormat.email, column: { mobile: MobileSlot.description } }),
+      countryId: relationField(() => countries, {
+        required: true,
+        show: "name",
+        load: true,
+        filter: true,
+        column: false,
+      }),
+      status: choiceField(
+        defineValues({
+          active: { label: "Active", tone: "success" },
+          blocked: { label: "Blocked", tone: "destructive" },
+        }),
+        { required: true, filter: true },
+      ),
+      notes: textField({ format: TextFormat.multiline, maxLength: 2000, column: false }),
+    },
+    can: {
+      remove: ({ row }) =>
+        row?.status === CustomerStatus.active ? { allowed: false, reason: "Bloquéalo antes de borrarlo." } : true,
+      ...options.can,
+    },
     defaultSort: [{ field: "name", direction: SortDirection.asc }],
+    description: (row) => row.email,
     audit: { createdAt: "createdAt", updatedAt: "updatedAt" },
-    can: (action, row) =>
-      action === ResourceAction.remove && row?.status === CustomerStatus.active
-        ? { allowed: false, reason: "Bloquéalo antes de borrarlo." }
-        : true,
   })
   return { countries, customers, countryService, customerService }
 }

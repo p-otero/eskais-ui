@@ -6,7 +6,7 @@ import {
   type QueryClient,
   type QueryKey,
   type QueryObserverResult,
-} from "@tanstack/react-query"
+} from "@tanstack/query-core"
 
 import {
   defineController,
@@ -19,7 +19,8 @@ import type { CountContext } from "../core/contracts.ts"
 import { toServiceError, type ServiceError } from "../core/errors.ts"
 import { isRecord, isString } from "../core/guards.ts"
 import { defineErrors, type Errors } from "../errors/define-errors.ts"
-import { refreshPolicy, searchKey, type RefreshPolicy, type Resource } from "../resource/resource.ts"
+import { refreshPolicy, type RefreshPolicy, type Resource } from "../resource/resource.ts"
+import { searchKey } from "../resource/query-keys.ts"
 import type { ResolvedRefresh } from "../resource/resource-types.ts"
 import { parentFilter } from "../resource/scope.ts"
 import { sessionScope } from "../session/scope.ts"
@@ -225,7 +226,10 @@ export function createResourceCountBinding<T, Id, F>(
       ctrlCtx = ctx
       const batched = notifyManager.batchCalls(ctx.notify)
 
-      ctx.isBusy(() => observer.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => observer.getCurrentResult().isFetching,
+        () => observer.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stop = observer.subscribe(batched)
@@ -250,7 +254,13 @@ export function createResourceCountBinding<T, Id, F>(
         actions: { refetch },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    {
+      autoStart: options.autoStart,
+      equal: sameSnapshot,
+      scope: options.scope,
+      name: "count",
+      resource: initialResource.key,
+    },
   )
 
   function sync(inputs: ResourceCountBindingInputs<T, Id, F>): void {

@@ -3,7 +3,11 @@ import { announce, definePrimitive } from "@ui-sdk/core"
 import { unavailable } from "@/lib/action-refusal"
 import { isThenable } from "@/lib/narrow"
 
-type DeviceDecision = "approve" | "deny"
+export const DeviceDecision = {
+  approve: "approve",
+  deny: "deny",
+} as const
+export type DeviceDecision = (typeof DeviceDecision)[keyof typeof DeviceDecision]
 
 type DeviceApprovalOptions = {
   /** Approves the device; a returned Promise keeps the block pending, and a rejection shows the error. */
@@ -59,13 +63,13 @@ const deviceApproval = definePrimitive({
       if (pending !== null) return unavailable(decision, "isn't available while a decision is being sent", call)
       if (expired) return unavailable(decision, "isn't available: the request has expired", call)
       const options = context.options()
-      const blocked = decision === "approve" ? options.approveBlocked : null
+      const blocked = decision === DeviceDecision.approve ? options.approveBlocked : null
       if (blocked) return unavailable(decision, `isn't available: ${blocked}`, call)
-      const run = decision === "approve" ? options.onApprove : options.onDeny
+      const run = decision === DeviceDecision.approve ? options.onApprove : options.onDeny
       if (!run)
         return unavailable(
           decision,
-          `isn't available: the block has no on${decision === "approve" ? "Approve" : "Deny"}`,
+          `isn't available: the block has no on${decision === DeviceDecision.approve ? "Approve" : "Deny"}`,
           call,
         )
       context.store.set({ pending: decision, error: null })
@@ -166,10 +170,4 @@ const deviceApprovalApprove = definePrimitive({
 })
 
 export { deviceApproval, deviceApprovalApprove }
-export type {
-  DeviceApprovalApproveOptions,
-  DeviceApprovalApproveState,
-  DeviceApprovalOptions,
-  DeviceApprovalState,
-  DeviceDecision,
-}
+export type { DeviceApprovalApproveOptions, DeviceApprovalApproveState, DeviceApprovalOptions, DeviceApprovalState }

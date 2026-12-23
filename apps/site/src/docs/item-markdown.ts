@@ -1,5 +1,6 @@
 import { categoryOf } from "../content/categories"
 import { itemNotes } from "../content/items"
+import { alwaysInstalled, themeRole } from "../content/theme-items"
 import { shadcnAdd, shadcnAddWithRegistry } from "../package-manager"
 import { pageOfItem } from "../pages"
 import { componentPath, markdownPath } from "../paths"
@@ -69,13 +70,21 @@ function agentMarkdown(item: RegistryItem, details: ItemDetails) {
 }
 
 function dependenciesMarkdown(details: ItemDetails) {
-  const packages = details.dependencies.filter((dependency) => !dependency.startsWith("@ui-sdk/"))
+  const packages = details.install?.packages ?? details.dependencies
+  const themes = details.install?.themes ?? []
   const items = details.registryDependencies
     .map((dependency) => dependency.replace("@eskais/", ""))
-    .filter((name) => !["utils", "theme"].includes(name))
+    .filter((name) => !alwaysInstalled.has(name) && !themes.includes(name))
+  const total = details.install && details.install.items > 1 ? details.install : undefined
   return bullets([
     ...(items.length > 0 ? [`Brings along: ${items.map(inlineCode).join(", ")}`] : []),
-    ...(packages.length > 0 ? [`npm packages: ${packages.map(inlineCode).join(", ")}`] : []),
+    ...(themes.length > 0
+      ? [`Adds CSS to your stylesheet: ${themes.map((name) => `${inlineCode(name)}, ${themeRole(name)}`).join("; ")}`]
+      : []),
+    ...(total ? [`Installs ${String(total.items)} items and ${String(total.files)} files in all`] : []),
+    ...(packages.length > 0
+      ? [`npm packages, with those of the items it brings: ${packages.map(inlineCode).join(", ")}`]
+      : []),
   ])
 }
 
@@ -117,8 +126,9 @@ type ItemMarkdownInput = {
 function itemMarkdown({ item, details, examples, adapters }: ItemMarkdownInput) {
   const notes = itemNotes[item.name]
   const route = componentPath(item.name)
-  const snippet = importSnippet(details.modules)
-  const exampleAdapters = notes?.exampleAdapters ?? []
+  const snippet = importSnippet(details.modules, item.name)
+  const exampleItems = [...new Set([...(notes?.exampleAdapters ?? []), ...(details.exampleNeeds?.items ?? [])])]
+  const examplePackages = details.exampleNeeds?.packages ?? []
   return blocks(
     `# ${item.title ?? item.name}`,
     item.description && `> ${plain(item.description.replace(/\n/g, " "))}`,
@@ -131,11 +141,13 @@ function itemMarkdown({ item, details, examples, adapters }: ItemMarkdownInput) 
     fence(shadcnAddWithRegistry("npm", `@eskais/${item.name}`), "bash"),
     "The first line adds the `@eskais` registry to `components.json` and is safe to repeat.",
     dependenciesMarkdown(details),
-    exampleAdapters.length > 0 &&
+    exampleItems.length > 0 &&
       blocks(
-        `The example also uses the ${exampleAdapters.join(", ")} adapters:`,
-        fence(shadcnAdd("npm", exampleAdapters.map((name) => `@eskais/${name}`).join(" ")), "bash"),
+        `The example also uses ${exampleItems.join(", ")}, which this item doesn't bring:`,
+        fence(shadcnAdd("npm", exampleItems.map((name) => `@eskais/${name}`).join(" ")), "bash"),
       ),
+    examplePackages.length > 0 &&
+      `It also imports ${examplePackages.map(inlineCode).join(", ")}, which you install yourself.`,
     adaptersMarkdown(item, adapters),
     "## Usage",
     snippet && fence(snippet, "tsx"),
@@ -171,7 +183,7 @@ function itemSummaryMarkdown(item: RegistryItem, details: ItemDetails) {
     item.description && `> ${plain(item.description.replace(/\n/g, " "))}`,
     `Full page with its example and API table: ${markdownUrl(componentPath(item.name))}`,
     fence(addCommand(item.name), "bash"),
-    importSnippet(details.modules) && fence(importSnippet(details.modules), "tsx"),
+    importSnippet(details.modules, item.name) && fence(importSnippet(details.modules, item.name), "tsx"),
     notes?.usage && plain(notes.usage),
     details.docs,
     props.length > 0 && blocks("Props:", bullets(props)),

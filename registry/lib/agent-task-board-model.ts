@@ -1,6 +1,27 @@
-import { effectiveAgent, type AttemptView, type TaskStatus, type TaskView } from "@/lib/agent-task-types"
-import type { Quantity } from "@/lib/quantity"
+import { AnalysisMode, effectiveAgent, type AttemptView, TaskStatus, type TaskView } from "@/lib/agent-task-types"
+import { SortDirection } from "@/lib/sort-direction"
+import { Quality, type Quantity } from "@/lib/quantity"
 import { recordOf } from "@/lib/narrow"
+
+export const AgentApproval = {
+  confirm: "confirm",
+  allow: "allow",
+  deny: "deny",
+} as const
+export type AgentApproval = (typeof AgentApproval)[keyof typeof AgentApproval]
+
+export const BoardMode = {
+  snapshot: "snapshot",
+  live: "live",
+} as const
+export type BoardMode = (typeof BoardMode)[keyof typeof BoardMode]
+
+export const BoardView = {
+  board: "board",
+  table: "table",
+  backlog: "backlog",
+} as const
+export type BoardView = (typeof BoardView)[keyof typeof BoardView]
 
 interface TaskFilters {
   project?: string
@@ -45,8 +66,15 @@ interface FilterOptions {
   models: string[]
 }
 
-type SortKey = "id" | "title" | "status" | "updatedAt" | "attempts" | "cost"
-type SortDirection = "ascending" | "descending"
+export const SortKey = {
+  id: "id",
+  title: "title",
+  status: "status",
+  updatedAt: "updatedAt",
+  attempts: "attempts",
+  cost: "cost",
+} as const
+export type SortKey = (typeof SortKey)[keyof typeof SortKey]
 
 interface BoardSummary {
   total: number
@@ -94,8 +122,8 @@ function activeFilters(filters: TaskFilters, keys: readonly FilterControl[] = FI
 /** Proposals and the to-do tasks that aren't ready yet: what isn't on its way. */
 function backlogGroups(tasks: readonly TaskView[]): { proposed: TaskView[]; notReady: TaskView[] } {
   return {
-    proposed: tasks.filter((task) => task.status === "proposed"),
-    notReady: tasks.filter((task) => task.status === "todo" && !isReady(task)),
+    proposed: tasks.filter((task) => task.status === TaskStatus.proposed),
+    notReady: tasks.filter((task) => task.status === TaskStatus.todo && !isReady(task)),
   }
 }
 
@@ -110,7 +138,7 @@ function countByStage(tasks: readonly TaskView[]): Record<string, number> {
 }
 
 function isReady(task: TaskView): boolean {
-  return task.ready ?? task.dependsOn.every((dependency) => dependency.status === "done")
+  return task.ready ?? task.dependsOn.every((dependency) => dependency.status === TaskStatus.done)
 }
 
 function columnOrder(columns: readonly ColumnConfig[]): TaskStatus[] {
@@ -128,7 +156,7 @@ function groupByStatus(tasks: readonly TaskView[], columns: readonly ColumnConfi
     .map((status) => {
       const list = byStatus.get(status) ?? []
       const column: StatusColumn = { status, tasks: list, collapsed: config.get(status)?.collapsed ?? false }
-      if (status === "todo") {
+      if (status === TaskStatus.todo) {
         column.groups = { ready: list.filter(isReady), waiting: list.filter((task) => !isReady(task)) }
       }
       return column
@@ -148,7 +176,7 @@ function filterOptions(tasks: readonly TaskView[]): FilterOptions {
 }
 
 function knownValue(quantity: Quantity | undefined): number | null {
-  if (!quantity || quantity.quality === "unknown" || quantity.value === null) return null
+  if (!quantity || quantity.quality === Quality.unknown || quantity.value === null) return null
   return Number.isFinite(quantity.value) ? quantity.value : null
 }
 
@@ -157,7 +185,7 @@ function sumQuantities(parts: readonly (Quantity | undefined)[]): Quantity {
   const known = parts.filter((part): part is Quantity => knownValue(part) !== null)
   if (known.length === 0) return UNKNOWN
   const value = known.reduce((total, part) => total + (part.value ?? 0), 0)
-  if (known.length < parts.length || known.some((part) => part.quality === "estimated")) {
+  if (known.length < parts.length || known.some((part) => part.quality === Quality.estimated)) {
     return { value, quality: "estimated" }
   }
   if (known.length === 1 && known[0]) return { value, quality: known[0].quality }
@@ -179,7 +207,7 @@ function activeAttempt(task: TaskView): AttemptView | undefined {
   return task.attempts.find((attempt) => attempt.id === task.activeAttemptId) ?? task.attempts.at(-1)
 }
 
-const comparators: Record<Exclude<SortKey, "cost">, (a: TaskView, b: TaskView) => number> = {
+const comparators: Record<Exclude<SortKey, typeof SortKey.cost>, (a: TaskView, b: TaskView) => number> = {
   id: (a, b) => collator.compare(a.id, b.id),
   title: (a, b) => collator.compare(a.title, b.title),
   status: (a, b) => TASK_STATUSES.indexOf(a.status) - TASK_STATUSES.indexOf(b.status),
@@ -187,9 +215,13 @@ const comparators: Record<Exclude<SortKey, "cost">, (a: TaskView, b: TaskView) =
   attempts: (a, b) => attemptCount(a) - attemptCount(b),
 }
 
-function sortTasks(tasks: readonly TaskView[], key: SortKey, direction: SortDirection = "ascending"): TaskView[] {
-  const sign = direction === "ascending" ? 1 : -1
-  if (key !== "cost") return tasks.toSorted((a, b) => sign * comparators[key](a, b))
+function sortTasks(
+  tasks: readonly TaskView[],
+  key: SortKey,
+  direction: SortDirection = SortDirection.ascending,
+): TaskView[] {
+  const sign = direction === SortDirection.ascending ? 1 : -1
+  if (key !== SortKey.cost) return tasks.toSorted((a, b) => sign * comparators[key](a, b))
   return tasks.toSorted((a, b) => {
     const left = knownValue(taskCost(a))
     const right = knownValue(taskCost(b))
@@ -220,7 +252,9 @@ function hasRun(task: TaskView): boolean {
 }
 
 function needsDecision(task: TaskView): boolean {
-  return Boolean(task.decisionNeeded) || (task.status === "proposed" && task.analysisMode === "review")
+  return (
+    Boolean(task.decisionNeeded) || (task.status === TaskStatus.proposed && task.analysisMode === AnalysisMode.review)
+  )
 }
 
 function summarize(tasks: readonly TaskView[]): BoardSummary {
@@ -270,7 +304,6 @@ export type {
   FilterControl,
   FilterOptions,
   SortDirection,
-  SortKey,
   StatusColumn,
   TaskFilters,
   TaskMove,

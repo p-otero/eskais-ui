@@ -41,7 +41,7 @@ type PersonCheck = (step: AgentAction) => ApprovalRequest | undefined
 
 const personChecks = new Set<PersonCheck>()
 
-/** Asks the person before every agent step `check` describes, through the same approval as `data-agent-confirm`. */
+/** Asks the person before every agent step `check` describes, in its words rather than the step's own `confirm`. */
 function askPersonFor(check: PersonCheck) {
   personChecks.add(check)
   return () => {
@@ -50,12 +50,11 @@ function askPersonFor(check: PersonCheck) {
 }
 
 function requestFor(step: AgentAction): ApprovalRequest | undefined {
-  if (step.confirm) return { sentence: step.confirm }
   for (const check of personChecks) {
     const request = check(step)
     if (request) return request
   }
-  return undefined
+  return step.confirm ? { sentence: step.confirm } : undefined
 }
 
 const agent = createAgent({

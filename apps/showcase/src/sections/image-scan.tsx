@@ -1,7 +1,7 @@
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
-import { ImageScan, type ImageScanStatus } from "@/components/ui/image-scan"
+import { ImageScan, ImageScanStatus } from "@/components/ui/image-scan"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 
@@ -62,7 +62,7 @@ function ImageScanSection() {
           onSelectedChange={(region, details) => setLog(`Selected ${region ?? "nothing"} by ${details.source}.`)}
           error="The model could not read this image."
           actions={
-            status === "result" || status === "error" ? (
+            status === ImageScanStatus.result || status === ImageScanStatus.error ? (
               <Button variant="ghost" size="sm" onClick={() => setStatus("uploaded")}>
                 Start over
               </Button>

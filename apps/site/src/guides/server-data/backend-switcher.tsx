@@ -17,6 +17,7 @@ import {
   type ServerTask,
   type WireFormat,
 } from "../../examples/fixtures"
+import { Format } from "../../examples/filter-schema"
 
 const backends: { value: Backend; label: string }[] = [
   { value: "page", label: "Page" },
@@ -79,7 +80,7 @@ function Backend({ backend, format }: { backend: Backend; format: WireFormat }) 
         <CodeBlock code={wire || "…"} language="bash" title="Request the adapter sent" wrap />
         <CodeBlock
           code={wireFilter(format, state.filter)}
-          language={format === "graphql" || format === "json" ? "json" : "bash"}
+          language={format === Format.graphql || format === Format.json ? "json" : "bash"}
           title="The filter in this wire format"
           wrap
         />

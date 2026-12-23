@@ -1,5 +1,5 @@
 import { sequenceDiff } from "@/lib/diff-sequence"
-import type { DiffLine, IntralineMode, IntralineRanges } from "@/lib/diff-types"
+import { type DiffLine, DiffLineKind, IntralineMode, type IntralineRanges } from "@/lib/diff-types"
 
 type Intraline = { old: IntralineRanges; new: IntralineRanges }
 
@@ -14,7 +14,7 @@ type IntralineOptions = {
 const wordPattern = /[\p{L}\p{N}_]+|\s+|[^\p{L}\p{N}_\s]/gu
 
 function tokenize(text: string, mode: IntralineMode) {
-  if (mode === "char") return Array.from(text)
+  if (mode === IntralineMode.char) return Array.from(text)
   return text.match(wordPattern) ?? []
 }
 
@@ -84,14 +84,14 @@ function pairLines(lines: readonly DiffLine[]) {
   const partners = new Map<DiffLine, DiffLine>()
   let index = 0
   while (index < lines.length) {
-    if (lines[index]!.kind === "context") {
+    if (lines[index]!.kind === DiffLineKind.context) {
       index++
       continue
     }
     const removed: DiffLine[] = []
     const added: DiffLine[] = []
-    while (index < lines.length && lines[index]!.kind === "removed") removed.push(lines[index++]!)
-    while (index < lines.length && lines[index]!.kind === "added") added.push(lines[index++]!)
+    while (index < lines.length && lines[index]!.kind === DiffLineKind.removed) removed.push(lines[index++]!)
+    while (index < lines.length && lines[index]!.kind === DiffLineKind.added) added.push(lines[index++]!)
     for (let k = 0; k < Math.min(removed.length, added.length); k++) {
       partners.set(removed[k]!, added[k]!)
       partners.set(added[k]!, removed[k]!)

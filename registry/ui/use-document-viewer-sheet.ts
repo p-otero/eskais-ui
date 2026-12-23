@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState, useSyncE
 import type { DocumentViewerApi } from "@/components/ui/document-viewer-renderer"
 import { layersBesideViewport } from "@/components/ui/scroll-area-layers"
 import type { SheetGrid } from "@/lib/sheet-reader"
+import { DocumentJump } from "@/components/ui/document-viewer-primitive"
 
 const ROW_HEIGHT = 28
 const CHAR_WIDTH = 7.5
@@ -125,7 +126,7 @@ function useSheetReports(
   sheets: readonly string[],
   matches: readonly SheetMatch[],
   scale: number,
-  jump: { count: number; to: "page" | "match"; match: number },
+  jump: { count: number; to: typeof DocumentJump.page | typeof DocumentJump.match; match: number },
   scrollTo: (match: SheetMatch) => void,
 ) {
   useEffect(() => {
@@ -142,7 +143,7 @@ function useSheetReports(
     if (match) scrollTo(match)
   })
   useEffect(() => {
-    if (jump.to === "match" && jump.count > 0) show(jump.match)
+    if (jump.to === DocumentJump.match && jump.count > 0) show(jump.match)
   }, [jump.count, jump.to, jump.match])
 }
 

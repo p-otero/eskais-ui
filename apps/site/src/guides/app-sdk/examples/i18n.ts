@@ -2,61 +2,38 @@ import type { Example } from "../gallery"
 
 export const localeExamples: readonly Example[] = [
   {
-    title: "locale-en.ts",
-    lead: "English for a helpdesk: the shipped catalog, and the app's own words for its resources and refusals.",
-    code: `import en from "@eskais/app-sdk/locales/en.json"
-
-export const locale = defineLocale("en", {
-  base: en,
-  timeZone: "Europe/London",
-  messages: {
-    resources: {
-      tickets: {
-        one: "Ticket",
-        other: "Tickets",
-        fields: { subject: "Subject", priority: "Priority", openedAt: "Opened" },
-        values: { priority: { low: "Low", normal: "Normal", urgent: "Urgent" } },
-        actions: { take: "Take", archive: "Archive" },
-      },
-    },
-    tickets: { notYours: "Only the assignee or a lead can reply." },
-  },
-})`,
+    title: "es/tickets.ts",
+    lead: "A helpdesk's tickets in Spanish: the resource, its values, its actions and a page's own sentences, checked by the compiler.",
+    code: `export default [
+  translate(tickets, "es", {
+    one: "Ticket",
+    other: "Tickets",
+    fields: { subject: "Asunto", priority: "Prioridad", openedAt: "Abierto" },
+  }),
+  translate(priority, "es", { low: "Baja", normal: "Normal", urgent: "Urgente" }),
+  translate(takeTicket, "es", { label: "Asignármelo" }),
+  translate(words, "es", { notYours: "Solo responde quien lo tiene asignado o un responsable." }),
+]`,
   },
   {
     title: "locale-es.ts",
-    lead: 'Spanish with the resource\'s gender, so "Nueva factura" and "Nuevo pedido" agree.',
+    lead: 'The Spanish locale: my words, each file loaded with its language, and the gender that makes "Nueva factura" agree.',
     code: `import es from "@eskais/app-sdk/locales/es.json"
 
-export const locale = defineLocale("es", {
+export const spanish = defineLocale("es", {
   base: es,
   timeZone: "Europe/Madrid",
-  messages: {
-    resources: {
-      invoices: { one: "factura", other: "facturas", gender: Gender.feminine, fields: { number: "Número", dueAt: "Vence" } },
-      orders: { one: "pedido", other: "pedidos" },
-    },
+  words: {
+    tickets: () => import("./es/tickets"),
+    invoices: () => import("./es/invoices"),
   },
-})`,
-  },
-  {
-    title: "locale-strict.ts",
-    lead: "A catalog the compiler checks: leaving out a field or an enum value of the inventory is a type error.",
-    code: `export const locale = defineLocale.strict("en", {
-  base: en,
-  resources: [items, suppliers],
-  messages: {
-    resources: {
-      inventory: { one: "Item", other: "Items", fields: { sku: "SKU", name: "Name", onHand: "On hand", unitCost: "Unit cost", warehouse: "Warehouse" } },
-      suppliers: { one: "Supplier", other: "Suppliers", fields: { name: "Name", email: "Email" } },
-    },
-  },
+  messages: { resources: { invoices: { gender: Gender.feminine } } },
 })`,
   },
   {
     title: "switch-language.tsx",
     lead: "Switching between English and Spanish at runtime: every block rewords itself, no reload.",
-    code: `const locales = { en: defineLocale("en", { base: en, messages: appEn }), es: defineLocale("es", { base: es, messages: appEs }) }
+    code: `const locales = { en: defineLocale("en", { base: en }), es: spanish }
 
 function App() {
   const [code, setCode] = useState<keyof typeof locales>("en")
@@ -80,7 +57,7 @@ export const formatExamples: readonly Example[] = [
     title: "stock-tile.tsx",
     lead: "A stat tile with the stock value, the share of items below their reorder point, and the export's size.",
     code: `const fmt = useFormat({ currency: "EUR" })
-fmt.currency(totalValue, undefined, { maximumFractionDigits: 0 }) // "€182,400"
+fmt.currency(totalValue, { maximumFractionDigits: 0 }) // "€182,400"
 fmt.percent(lowStock / items.length, 1) // "7.5%"
 fmt.fileSize(exportBytes) // "3.2 MB"`,
   },

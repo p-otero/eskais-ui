@@ -1,5 +1,14 @@
 import { sequenceDiff, type SequenceDiff } from "@/lib/diff-sequence"
-import type { DiffHunk, DiffLine, DiffOptions, FileDiff, IgnoreWhitespace, TextDiff } from "@/lib/diff-types"
+import {
+  DiffStatus,
+  type DiffHunk,
+  type DiffLine,
+  type DiffLineKind,
+  type DiffOptions,
+  type FileDiff,
+  type IgnoreWhitespace,
+  type TextDiff,
+} from "@/lib/diff-types"
 
 type LineDiff = {
   /** Splits text into lines the way the diff does: `\n` or `\r\n`, no empty last line after a final newline. */
@@ -16,6 +25,13 @@ type LineDiff = {
  */
 function createLineDiff(sequence: SequenceDiff): LineDiff {
   const BINARY_SNIFF = 8000
+  const LineKind = { context: "context", added: "added", removed: "removed" } as const satisfies typeof DiffLineKind
+  const Whitespace = {
+    none: "none",
+    all: "all",
+    change: "change",
+    trailing: "trailing",
+  } as const satisfies typeof IgnoreWhitespace
   const CONTEXT = 0
   const REMOVED = 1
   const ADDED = 2
@@ -119,9 +135,9 @@ function createLineDiff(sequence: SequenceDiff): LineDiff {
   }
 
   function normalize(line: string, mode: IgnoreWhitespace) {
-    if (mode === "all") return line.replace(/\s+/g, "")
-    if (mode === "change") return line.replace(/\s+/g, " ").trimEnd()
-    if (mode === "trailing") return line.trimEnd()
+    if (mode === Whitespace.all) return line.replace(/\s+/g, "")
+    if (mode === Whitespace.change) return line.replace(/\s+/g, " ").trimEnd()
+    if (mode === Whitespace.trailing) return line.trimEnd()
     return line
   }
 
@@ -221,12 +237,12 @@ function createLineDiff(sequence: SequenceDiff): LineDiff {
     const hunks: DiffHunk[] = []
     let index = 0
     while (index < lines.length) {
-      while (index < lines.length && lines[index]!.kind === "context") index++
+      while (index < lines.length && lines[index]!.kind === LineKind.context) index++
       if (index >= lines.length) break
       const start = Math.max(0, index - context)
       let end = index
       for (let scan = index; scan < lines.length; scan++) {
-        if (lines[scan]!.kind !== "context") end = scan + 1
+        if (lines[scan]!.kind !== LineKind.context) end = scan + 1
         else if (scan - end + 1 > context * 2) break
       }
       const stop = Math.min(lines.length, end + context)
@@ -235,8 +251,8 @@ function createLineDiff(sequence: SequenceDiff): LineDiff {
       let oldCount = 0
       let newCount = 0
       for (const line of slice) {
-        if (line.kind !== "added") oldCount++
-        if (line.kind !== "removed") newCount++
+        if (line.kind !== LineKind.added) oldCount++
+        if (line.kind !== LineKind.removed) newCount++
       }
       const oldStart = first.oldLine ?? firstOld(lines, start)
       const newStart = first.newLine ?? firstNew(lines, start)
@@ -290,8 +306,8 @@ function toFileDiff(
     oldPath,
     newPath,
     status,
-    binary: diff.status === "binary",
-    tooLarge: diff.status === "too-large",
+    binary: diff.status === DiffStatus.binary,
+    tooLarge: diff.status === DiffStatus.tooLarge,
     hunks: diff.hunks,
     additions: diff.additions,
     deletions: diff.deletions,

@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/timer-bar-primitive"
 import { useSecondsLeft } from "@/components/ui/use-expiry"
 import { useHydrated, useTimerAnnouncements, useTimerFinish } from "@/components/ui/use-timer-bar"
-import type { CountdownTimer } from "@/lib/countdown-timer"
+import { CountdownStatus, type CountdownTimer } from "@/lib/countdown-timer"
 import { formatDuration } from "@/lib/duration-text"
 import { cn, cssVars } from "@/lib/utils"
 
@@ -84,10 +84,10 @@ function TimerBar({
 }: TimerBarProps) {
   const handle = usePrimitive(timerBar, { timer, onTimerChange })
   const { api } = handle
-  const endsAt = timer?.status === "running" ? timer.endsAt : undefined
+  const endsAt = timer?.status === CountdownStatus.running ? timer.endsAt : undefined
   const secondsLeft = useSecondsLeft(endsAt)
   const hydrated = useHydrated()
-  const paused = timer?.status === "paused"
+  const paused = timer?.status === CountdownStatus.paused
   const seconds = paused ? Math.ceil(timer.remainingMs / 1000) : secondsLeft
   const known = hydrated || paused
 

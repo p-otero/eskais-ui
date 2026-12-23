@@ -6,9 +6,10 @@ import {
   type DeckInput,
   type VinylStage,
 } from "@/components/ui/vinyl-scrubber-stage"
+import type { StageRenderer } from "@/lib/three-stage"
 
 /** What shows the turntable: nothing yet while the 3D one may still come, the 3D one, or the drawn one without it. */
-type VinylRenderer = "pending" | "3d" | "drawn"
+export type VinylRenderer = StageRenderer
 
 type VinylStageOptions = DeckInput & {
   title: string | undefined
@@ -58,4 +59,3 @@ function useVinylStage(
 }
 
 export { useVinylStage }
-export type { VinylRenderer }

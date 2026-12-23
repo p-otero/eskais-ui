@@ -2,17 +2,21 @@ import { announce, createChange, definePrimitive, type ChangeDetails } from "@ui
 
 import { unavailable } from "@/lib/action-refusal"
 import { isThenable } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
 type ConfirmButtonArmedChangeReason =
-  | "trigger-press"
-  | "timeout"
-  | "escape-key"
-  | "focus-out"
-  | "confirm"
-  | "imperative"
+  | typeof ChangeReason.triggerPress
+  | typeof ChangeReason.timeout
+  | typeof ChangeReason.escapeKey
+  | typeof ChangeReason.focusOut
+  | typeof ChangeReason.confirm
+  | typeof ChangeReason.imperative
 
 /** What confirmed: a second press, a hold, or a call (an agent, a controller). */
-type ConfirmButtonConfirmReason = "trigger-press" | "hold" | "imperative"
+type ConfirmButtonConfirmReason =
+  | typeof ChangeReason.triggerPress
+  | typeof ChangeReason.hold
+  | typeof ChangeReason.imperative
 
 type ConfirmButtonOptions = {
   armed?: boolean

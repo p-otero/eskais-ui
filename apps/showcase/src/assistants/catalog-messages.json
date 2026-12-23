@@ -1,0 +1,13 @@
+{
+  "products": {
+    "notifyTitle": "Notify 1,284 customers?",
+    "notifyDescription": "Emails 1,284 customers about the changes in the catalog",
+    "notified": "1,284 customers notified"
+  },
+  "errors": {
+    "validation": "The price can't go under the cost."
+  },
+  "catalog": {
+    "close": "Close"
+  }
+}

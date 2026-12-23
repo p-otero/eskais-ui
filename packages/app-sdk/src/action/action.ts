@@ -1,39 +1,69 @@
 import { assumeType } from "../core/assume.ts"
 import {
   ActionScope,
-  ActionTargetKind,
+  type AgentPolicy,
   Concurrency,
-  Idempotency,
-  Operation,
+  RefusalKind,
+  TargetKind,
+  FeedbackPlace,
   ServiceErrorKind,
 } from "../core/constants.ts"
 import { type CallContext, type CheckContext, type RunOptions } from "../core/contracts.ts"
-import { ServiceFailure, serviceError, type ServiceError } from "../core/errors.ts"
-import { classifyError } from "../errors/define-errors.ts"
-import { idempotencyKey } from "../errors/idempotency.ts"
-import { mapLimited, type BulkFailure, type BulkResult } from "./bulk.ts"
-import { capabilitiesAllow } from "../capability/capability.ts"
-import { confirmIn, textOf, textWith } from "./action-text.ts"
-import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { firstRefusal, toAllowed, unavailableError, type Allowed } from "../core/refusal.ts"
-import { shortId } from "../core/short-id.ts"
-import type { AnyResource } from "../resource/resource.ts"
-import { isValidationFailure, issuePath, validate } from "../resource/schema.ts"
+import { ServiceFailure, serviceError } from "../core/errors.ts"
+import type { AppError } from "../errors/define-errors.ts"
+import { runEach, runOnce, targetRows, type Runner } from "./action-runners.ts"
+import { errorKeysOf } from "./action-result.ts"
+import { type BulkResult } from "./bulk.ts"
+import { confirmIn, textWith } from "./action-text.ts"
+import { declaredError, errorPath, errorReplyOf, outcomeWords, type OutcomeScreen } from "./action-outcome.ts"
+import { isFunction, isOneOf, isString, valuesOf } from "../core/guards.ts"
+import { combine, type Decision, deniedDecision, toDecision, unknownDecision } from "../core/decision.ts"
+import { canDecision, Hidden, withheldDecision, type CanAnswer } from "../permissions/permissions.ts"
+import { askCan, CanUnknown, type CanSource } from "./action-can.ts"
+import { notAllowedIn } from "../core/server-refusal.ts"
+import type { AnyResource, Resource } from "../resource/resource.ts"
+import { isStandardSchema, isValidationFailure, issuePath, validate } from "../resource/standard-schema.ts"
+import type { StandardSchema } from "../resource/standard-schema.ts"
 import type { Session } from "../session/session.ts"
-import { lookup, refusalIn, resolveText, type Locale, type Text } from "../i18n/locale.ts"
-import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
-import { answeredRecords, namesRecord, sendRequest, type AnyActionRequest } from "./action-request.ts"
+import { callerRuns } from "./caller-runs.ts"
+import { lookup, wordIn, wordsItself, type Locale } from "../i18n/locale.ts"
+import type { CatalogPlace } from "../i18n/translate.ts"
+import type { FieldsWords, NeedsMatch } from "../field/field-types.ts"
+import { sourceLabels } from "../field/source-labels.ts"
+import { followAppLocale, ownText, perLocale } from "../i18n/current-locale.ts"
+import { actionNotOfferedEn, actorsEn, checkFailedEn } from "../i18n/catalog-en-parts.ts"
+import type { AnyActionRequest } from "./action-request.ts"
 
-export type { ActionPreview, PreviewRecord } from "./action-preview.ts"
-import type { ActionPreview } from "./action-preview.ts"
-import type { ActionBase, ActionConfirm, ActionMessage, ActionOptions, BulkActionOptions } from "./action-options.ts"
+import { actionCall, actionCheck, actionFlights, type Flight } from "./action-call.ts"
+import { actionPlace, checkedInput, formOnly, ranInput } from "./action-input.ts"
+import { listedRows, scopeOf, specOf, workOf } from "./action-spec.ts"
+import { agentPolicyOf, barredAgent, declaredConfirm } from "./action-agent.ts"
+
+import type {
+  ActionConfirm,
+  ActionOptions,
+  OwnRunOptions,
+  ActionSpec,
+  BulkActionOptions,
+  InputFields,
+  InputOf,
+  OwnBulkOptions,
+  Invalidated,
+  BulkScope,
+} from "./action-options.ts"
+
+const english = {
+  actionNotOffered: actionNotOfferedEn,
+  checkFailed: checkFailedEn,
+  governance: actorsEn,
+}
 
 export type ActionTarget<T> =
-  | { kind: typeof ActionTargetKind.none }
-  | { kind: typeof ActionTargetKind.row; row: T }
-  | { kind: typeof ActionTargetKind.rows; rows: readonly T[] }
+  | { kind: typeof TargetKind.none }
+  | { kind: typeof TargetKind.row; row: T }
+  | { kind: typeof TargetKind.rows; rows: readonly T[] }
   | {
-      kind: typeof ActionTargetKind.query
+      kind: typeof TargetKind.query
       filter: unknown
       search?: string | undefined
       except: readonly unknown[]
@@ -42,16 +72,44 @@ export type ActionTarget<T> =
     }
 
 // oxlint-disable-next-line typescript/no-explicit-any -- a list of actions mixes row, input and result types; each runs with its own
-export type AnyAction = Action<any, any, any>
+export type AnyAction = Action<any, any, any, any, any>
 
 /**
  * `notAllowed` words a refusal of `check` when the session gives none. `approved` runs it without asking the session:
  * a person approved the call after the requester's check passed. */
-export type ActionRunOptions = RunOptions & { notAllowed?: string | undefined; approved?: boolean | undefined }
+export type ActionRunOptions = RunOptions & {
+  notAllowed?: string | undefined
+  approved?: boolean | undefined
+}
 
-export type Action<T = unknown, I = void, R = unknown> = {
+/** An action's words: its label, its input's fields', and those of its confirmation and its notices. */
+export type ActionWords<F, E extends string | number = string | number> = {
+  readonly label: string
+  readonly fields: FieldsWords<F>
+  readonly description?: string
+  readonly confirm?: {
+    readonly title?: string
+    readonly description?: string
+    readonly confirmLabel?: string
+    readonly cancelLabel?: string
+  }
+  readonly success?: string
+  /** One sentence for any failure, or one per status or code, as its `error` says them. */
+  readonly error?: string | { readonly [K in [E] extends [never] ? number : E]?: string }
+}
+
+/** `F` is its `input`'s fields, by which a translation words them. */
+export type Action<T = unknown, I = void, R = unknown, E extends string | number = never, F = unknown> = {
   readonly id: string
-  readonly options: ActionOptions<T, I, R>
+  /** Its label and its fields', in the source language: what `translate` words in another. */
+  readonly "~words": ActionWords<F, E>
+  readonly "~catalog": CatalogPlace
+  /** Carried by type only. */
+  readonly "~types"?: { readonly row: T; readonly input: I; readonly result: R }
+  /** What it declared, with its resource, and its `run` and `undo` over the target the package hands them. */
+  readonly options: ActionSpec<T, I, R>
+  /** The keys of its `error`, each `run`'s `reason` for it: `approveProject.errors.quotaExceeded`. */
+  readonly errors: { readonly [K in E]: K }
   /** `labelFor(undefined)`. */
   readonly label: string
   /** The label for `row`: `label` as a function of the row, else the same for every row. */
@@ -60,190 +118,229 @@ export type Action<T = unknown, I = void, R = unknown> = {
   /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
   /** A copy worded in `locale`, cached: for one language other than the app's (an English log line). */
-  in(locale: Locale | undefined): Action<T, I, R>
+  in(locale: Locale | undefined): Action<T, I, R, E, F>
+  /** `error` with the key of its own `error` it matches, by code, else status: `run`'s `reason`. */
+  failureOf(error: AppError): AppError
   /** Its resource and `invalidates`. */
-  refreshes(): readonly AnyResource[]
-  successText(result: R, count: number): string | undefined
-  failureText(error: ServiceError): string | undefined
+  refreshes(): readonly Invalidated[]
+  /** Its `success` for this run, `false` for no notice, `undefined` for the app's words. Never throws. */
+  successWords(result: R, screen: OutcomeScreen): string | false | undefined
+  /** Its `error` reply for this error, as `successWords`. */
+  errorWords(error: AppError, screen: OutcomeScreen): string | false | undefined
   /** The `request` it sends, or the one each of its rows does. */
   readonly request: AnyActionRequest | undefined
-  readonly scopes: readonly ActionScope[]
+  /** `row` or `global`; a bulk action's is `row`. */
+  readonly scope: ActionScope
+  /** Whether it also runs on a selection: `defineBulkAction`'s. */
+  readonly bulk: boolean
   readonly destructive: boolean
+  /** What an agent may do with it: its `agent`, else `ask` when it confirms; `undefined` runs like a press. */
+  readonly agent: AgentPolicy | undefined
   readonly confirm: ActionConfirm | undefined
   /** `confirm` worded for this target: a message in it gets `{ count }`, as `success` does ("Close 3 tickets?"). */
   confirmFor(target: ActionTarget<T>): ActionConfirm | undefined
-  check(target: ActionTarget<T>, context?: CheckContext): Allowed
+  [actionCheck](target: ActionTarget<T>, context?: CheckContext): Decision
   /**
-   * Whether `visible` shows it for the target: for one of its rows at least, with `undefined` for no target, and always
-   * for a query, whose rows aren't read. `check` refuses a row it isn't shown for.
+   * Whether it's shown for the target: its `can` doesn't answer `Hidden` for one of its rows at least, or for no target;
+   * always for a query, whose rows aren't read. A check refuses a row it's hidden for.
    */
   visibleFor(target: ActionTarget<T>, context?: CheckContext): boolean
   parseInput(input: unknown): Promise<I>
-  /** Given a `session`, runs `check` first and rejects a refusal with the tagged `AppActionRefusedError`. */
-  execute(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<R>
-  /** Whether it declares a `preview`. */
-  readonly previews: boolean
-  /**
-   * What it would do, checked like `execute`; rejects with an `AppActionRefusedError` when it declares no `preview`.
-   */
-  preview(target: ActionTarget<T>, input: I, options?: ActionRunOptions): Promise<ActionPreview>
-  running(): boolean
+  /** What its `check` says of `input` on `target` and the `required` fields it lacks while they show, worded, by field. */
+  problemsOf(input: unknown, target: ActionTarget<T>, session?: Session): Readonly<Record<string, string>>
+  /** `input` as it's sent on `target`: without the fields its rules hide for these values. */
+  sentInput(input: unknown, target: ActionTarget<T>, session?: Session): unknown
+  /** Its work alone, without the input's parsing, the checks, the confirmation or the audit: `app.as(user).run` is the way in. */
+  readonly [actionCall]: (target: ActionTarget<T>, input: I, options?: ActionRunOptions) => Promise<R>
+  readonly [actionFlights]: Map<string, Flight<R>>
+  /** Whether a run is in flight: `session`'s own, or anyone's without one. */
+  running(context?: { session?: Session | undefined }): boolean
   countOf(target: ActionTarget<T>): number | undefined
   rowsOf(target: ActionTarget<T>): readonly T[]
 }
 
-function scopesOf(
-  scope: ActionScope | readonly ActionScope[] | undefined,
-  hasResource: boolean,
-): readonly ActionScope[] {
-  if (scope === undefined) return [hasResource ? ActionScope.row : ActionScope.global]
-  return isString(scope) ? [scope] : scope
-}
-
-function linked(signal: AbortSignal | undefined, own: AbortController) {
-  if (!signal) return own.signal
-  return AbortSignal.any([signal, own.signal])
-}
-
-type Runner<T, I, R> = (target: ActionTarget<T>, input: I, run: ActionRunOptions, signal: AbortSignal) => Promise<R>
-
 function targetRow<T>(target: ActionTarget<T>): T | undefined {
-  return target.kind === ActionTargetKind.row ? target.row : undefined
+  return target.kind === TargetKind.row ? target.row : undefined
 }
 
-function targetRows<T>(target: ActionTarget<T>): readonly T[] {
-  if (target.kind === ActionTargetKind.row) return [target.row]
-  if (target.kind === ActionTargetKind.rows) return target.rows
-  return []
+// oxlint-disable-next-line typescript/no-explicit-any -- a resource of these rows, whatever its ids and filters
+type RowsOf<T> = Resource<T, any, any> | StandardSchema<unknown, T>
+
+// Spec: a schema's rows have no service to send a `request` through.
+type RowsWork<Rows> = Rows extends { readonly service: unknown } ? unknown : { request?: undefined }
+
+/**
+ * An action on a row of a resource: its `run` gets the row (nothing with `ActionScope.global`), the input and the
+ * call's context; or it sends a `request` through the resource's service. Before the app has resources, a schema of
+ * its rows goes first, with a `run` of its own. One on a selection is `defineBulkAction`.
+ */
+export function defineAction<
+  T,
+  const In = void,
+  R = unknown,
+  E extends string | number = never,
+  const S extends ActionScope = typeof ActionScope.row,
+  Rows extends RowsOf<T> = RowsOf<T>,
+  const H extends PropertyKey = never,
+>(
+  rows: Rows & RowsOf<T>,
+  options: ActionOptions<T, In, R, E, S, H> & RowsWork<Rows> & NeedsMatch<InputFields<In>>,
+): Action<T, NoInfer<InputOf<In, H>>, R, E, NoInfer<InputFields<In>>>
+/** An action of no resource, a command: its `run` gets the input and the call's context. */
+export function defineAction<
+  const In = void,
+  R = unknown,
+  E extends string | number = never,
+  const H extends PropertyKey = never,
+>(
+  options: ActionOptions<undefined, In, R, E, typeof ActionScope.global, H> & NeedsMatch<InputFields<In>>,
+): Action<undefined, NoInfer<InputOf<In, H>>, R, E, NoInfer<InputFields<In>>>
+/**
+ * An action on rows of type `T` that the app reads its own way, with no resource or schema: `defineAction<Order>()({
+ * id, run: (order) => api.cancel(order.id) })`. Nothing of it runs to name the type.
+ */
+export function defineAction<T>(): RowAction<T>
+export function defineAction<T, In, R, E extends string | number, S extends ActionScope, H extends PropertyKey>(
+  first?: RowsOf<T> | ActionOptions<undefined, In, R, E, S, H>,
+  second?: ActionOptions<T, In, R, E, S, H>,
+):
+  | Action<T, InputOf<In, H>, R, E, NoInfer<InputFields<In>>>
+  | Action<undefined, InputOf<In, H>, R, E, NoInfer<InputFields<In>>>
+  | RowAction<T> {
+  if (first === undefined) return (options) => rowAction(undefined, options)
+  if (!isRowsOf(first)) return rowAction(undefined, first, false)
+  if (second === undefined) throw new TypeError("defineAction(resource, options) takes the action's options.")
+  return rowAction(rowResource(first), second)
 }
 
-function invoke<Value>(
-  call: (context: CallContext) => Promise<Value>,
-  run: ActionRunOptions,
-  signal: AbortSignal,
-  idempotency: Idempotency | undefined,
-  key: string | undefined,
-): Promise<Value> {
-  if (run.errors)
-    return run.errors.run(call, {
-      operation: Operation.mutation,
-      signal,
-      session: run.session,
-      idempotency,
-      idempotencyKey: key,
-    })
-  return call({ signal, session: run.session, ...(key === undefined ? {} : { idempotencyKey: key }) })
+/** `defineAction<T>()`: the action of rows `T`, given its options. */
+export type RowAction<T> = <
+  const In = void,
+  R = unknown,
+  E extends string | number = never,
+  const S extends ActionScope = typeof ActionScope.row,
+  const H extends PropertyKey = never,
+>(
+  options: OwnRunOptions<T, In, R, E, S, H> & NeedsMatch<InputFields<In>>,
+) => Action<T, NoInfer<InputOf<In, H>>, R, E, NoInfer<InputFields<In>>>
+
+function rowAction<T, In, R, E extends string | number, S extends ActionScope, H extends PropertyKey>(
+  resource: AnyResource | undefined,
+  options: ActionOptions<T, In, R, E, S, H>,
+  hasRows = true,
+): Action<T, NoInfer<InputOf<In, H>>, R, E, NoInfer<InputFields<In>>> {
+  const spec = specOf(resource, options, hasRows)
+  return createAction(spec, spec.request, runOnce(spec, workOf(spec)))
 }
 
-const submitKey = (run: ActionRunOptions, idempotency: Idempotency | undefined) =>
-  run.idempotencyKey ?? (idempotency === Idempotency.key ? idempotencyKey() : undefined)
-
-function runOnce<T, I, R>(
-  options: ActionBase<T, I, R>,
-  work: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>,
-): Runner<T, I, R> {
-  return (target, input, run, signal) =>
-    invoke(
-      (context) => work(target, input, context),
-      run,
-      signal,
-      options.idempotency,
-      submitKey(run, options.idempotency),
-    )
+// Spec: a resource has a service and a key, a schema its `~standard`; an action's options have neither.
+function isRowsOf<T, O extends object>(value: RowsOf<T> | O): value is RowsOf<T> {
+  return isStandardSchema(value) || ("key" in value && "service" in value)
 }
 
-function requestResource<T, I, R>({ id, resource }: ActionBase<T, I, R>): AnyResource {
-  if (resource) return resource
-  throw new TypeError(`"${id}" declares a \`request\` and no \`resource\` to send it through.`)
+function rowResource<T>(rows: RowsOf<T>): AnyResource | undefined {
+  return isStandardSchema(rows) ? undefined : rows
 }
 
-function workOf<T, I, R>(options: ActionOptions<T, I, R>) {
-  const { request } = options
-  if (request === undefined) return options.run
-  const resource = requestResource(options)
-  const several = scopesOf(options.scope, true).some((scope) => scope !== ActionScope.row)
-  if (several && namesRecord(request))
-    throw new TypeError(
-      `"${options.id}" runs on more than one row, and "${request.path}" is about one: \`defineBulkAction\` sends it for each.`,
-    )
-  return async (target: ActionTarget<T>, input: I, context: CallContext): Promise<R> =>
-    // Workaround: without `returns` the answer is what the backend sent, typed by the action's `R`.
-    assumeType<R>(await sendRequest(resource, request, target, input, context))
-}
-
-function eachOf<T, I>(options: BulkActionOptions<T, I>) {
-  const { request } = options
-  if (request === undefined) return options.each
-  const resource = requestResource(options)
-  return (row: T, input: I, context: CallContext) =>
-    sendRequest(resource, request, { kind: ActionTargetKind.row, row }, input, context)
-}
-
-function runEach<T, I>(options: BulkActionOptions<T, I>): Runner<T, I, BulkResult<T>> {
-  const each = eachOf(options)
-  const { resource, idempotency } = options
-  const rowKey = (row: T, index: number) => (resource ? resource.idKey(resource.idOf(row)) : String(index))
-  return async (target, input, run, signal) => {
-    if (target.kind === ActionTargetKind.query)
-      throw new ServiceFailure(serviceError(ServiceErrorKind.validation, `${options.id} runs on listed rows only.`))
-    const key = submitKey(run, idempotency)
-    const outcomes = await mapLimited(targetRows(target), options.parallel ?? 4, async (row, index) => {
-      try {
-        const rowKeyed = key === undefined ? undefined : `${key}:${rowKey(row, index)}`
-        const result = await invoke((context) => each(row, input, context), run, signal, idempotency, rowKeyed)
-        const [now = row] = answeredRecords<T>(result)
-        return { row: now }
-      } catch (error) {
-        if (signal.aborted) throw error
-        return { row, error: classifyError(error, run.errors) }
-      }
-    })
-    const failed = outcomes.filter((outcome): outcome is BulkFailure<T> => outcome.error !== undefined)
-    const succeeded = outcomes.filter((outcome) => outcome.error === undefined).map((outcome) => outcome.row)
-    return { succeeded, failed, ...(key === undefined ? {} : { idempotencyKey: key }) }
-  }
-}
-
-export function defineAction<T = unknown, I = void, R = unknown>(options: ActionOptions<T, I, R>): Action<T, I, R> {
-  return createAction(options, options.request, runOnce(options, workOf(options)))
-}
-
-/** A workflow's transition: an action that runs `work`, and says the `request` it sends for the OpenAPI document. */
+/** An action over its target and an input of a type given: a workflow's transition, a sign-in. It runs `work`, and says the `request` it sends for the OpenAPI document. */
 export function defineTransitionAction<T, I, R>(
-  options: ActionBase<T, I, R> & { request: AnyActionRequest | undefined },
+  options: Omit<ActionSpec<T, I, R, never>, "run" | "request"> & { request: AnyActionRequest | undefined },
   work: (target: ActionTarget<T>, input: I, context: CallContext) => Promise<R>,
 ): Action<T, I, R> {
   const { request, ...rest } = options
   return createAction<T, I, R>({ ...rest, run: work }, request, runOnce(rest, work))
 }
 
-/** Resolves with the rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. */
-export function defineBulkAction<T = unknown, I = void>(options: BulkActionOptions<T, I>): Action<T, I, BulkResult<T>> {
-  const { each: _each, parallel: _parallel, request, ...rest } = options
-  const unused = () => Promise.reject(new TypeError(`${options.id} runs row by row.`))
-  return createAction<T, I, BulkResult<T>>(
-    { scope: [ActionScope.row, ActionScope.bulk], ...rest, run: unused },
-    request,
-    runEach(options),
-  )
+/**
+ * An action on one row and on a selection of a resource, by `each` row, one `batch` or a `request`: resolves with the
+ * rows it changed and the ones it didn't, with their reasons, instead of rejecting whole. A schema of the rows goes
+ * first before the app has resources, with `each` or `batch`.
+ */
+export function defineBulkAction<
+  T,
+  const In = void,
+  E extends string | number = never,
+  Rows extends RowsOf<T> = RowsOf<T>,
+  const H extends PropertyKey = never,
+>(
+  rows: Rows & RowsOf<T>,
+  options: BulkActionOptions<T, In, E, H> & RowsWork<Rows> & NeedsMatch<InputFields<In>>,
+): Action<T, InputOf<In, H>, BulkResult<T>, E, InputFields<In>>
+/**
+ * A bulk action on rows of type `T` that the app reads its own way, with no resource or schema:
+ * `defineBulkAction<Invoice>()({ id, batch: (rows) => api.pay(rows.map((row) => row.id)) })`.
+ */
+export function defineBulkAction<T>(): BulkRowAction<T>
+export function defineBulkAction<T, In, E extends string | number, H extends PropertyKey>(
+  resource?: RowsOf<T>,
+  options?: BulkActionOptions<T, In, E, H>,
+): Action<T, InputOf<In, H>, BulkResult<T>, E, InputFields<In>> | BulkRowAction<T> {
+  if (resource === undefined) return (own) => bulkAction(undefined, own)
+  if (options === undefined) throw new TypeError("defineBulkAction(resource, options) takes the action's options.")
+  return bulkAction(rowResource(resource), options)
 }
 
-function createAction<T, I, R>(
-  options: ActionOptions<T, I, R>,
+/** `defineBulkAction<T>()`: the bulk action of rows `T`, given its options. */
+export type BulkRowAction<T> = <
+  const In = void,
+  E extends string | number = never,
+  const H extends PropertyKey = never,
+>(
+  options: OwnBulkOptions<T, In, E, H> & NeedsMatch<InputFields<In>>,
+) => Action<T, InputOf<In, H>, BulkResult<T>, E, InputFields<In>>
+
+function bulkAction<T, In, E extends string | number, H extends PropertyKey>(
+  owner: AnyResource | undefined,
+  options: BulkActionOptions<T, In, E, H>,
+): Action<T, InputOf<In, H>, BulkResult<T>, E, InputFields<In>> {
+  type I = InputOf<In, H>
+  const { each: _each, parallel: _parallel, batch: _batch, request, ...rest } = options
+  const unused = () => Promise.reject(new TypeError(`${options.id} runs row by row.`))
+  const spec = specOf<T, In, BulkResult<T>, E, BulkScope, H>(owner, { ...rest, run: unused }, true, true)
+  const each = runEach({ ...options, resource: owner })
+  // Spec: a select-all by query runs on every row that matches, read first, as a `defineAction`'s does.
+  const runner: Runner<T, I, BulkResult<T>> = async (target, input, run, signal) =>
+    each(await listedRows(owner, target, { signal, session: run.session, router: run.router }), input, run, signal)
+  return createAction<T, I, BulkResult<T>, E, InputFields<In>>(spec, request, runner)
+}
+
+/** Whether `action` may run on `target` for the session: what `app.as(user).check(action, { on })` answers, for the package's parts. */
+export function checkAction<T, I, R, E extends string | number>(
+  action: Action<T, I, R, E>,
+  target: ActionTarget<T>,
+  context?: CheckContext,
+): Decision {
+  return action[actionCheck](target, context)
+}
+
+function sourceWords<T, I, R, E extends string | number, F>(options: ActionSpec<T, I, R, E>): ActionWords<F, E> {
+  return {
+    label: isString(options.label) ? options.label : options.id,
+    fields: sourceLabels<F>(options.inputFields ?? {}),
+  }
+}
+
+function createAction<T, I, R, E extends string | number = never, F = unknown>(
+  options: ActionSpec<T, I, R, E>,
   request: AnyActionRequest | undefined,
   runner: Runner<T, I, R>,
-): Action<T, I, R> {
-  const scopes = scopesOf(options.scope, options.resource !== undefined)
-  const declared = options.confirm === true ? {} : options.confirm === false ? undefined : options.confirm
-  const resourceKey = options.resource?.key
+): Action<T, I, R, E, F> {
+  const { success } = options
+  if (isString(success) && isOneOf(valuesOf(FeedbackPlace), success))
+    throw new TypeError(`"${options.id}": \`success\` is its notice's words, and \`false\` shows none.`)
+  const scope =
+    options.bulk === true ? ActionScope.row : scopeOf(options.scope, options.resource !== undefined, options.id)
+  const bulk = options.bulk === true
+  const declared = declaredConfirm(options)
+  const place = actionPlace(options.id, options.resource?.key)
+  const agent = agentPolicyOf(options, declared)
   const concurrency = options.concurrency ?? Concurrency.block
-  let inFlight: { controller: AbortController; done: Promise<unknown> } | undefined
-  let tail: Promise<unknown> = Promise.resolve()
+  const runs = callerRuns(concurrency)
 
   const rowsOf = (target: ActionTarget<T>) => targetRows(target)
   const countOf = (target: ActionTarget<T>) => {
-    if (target.kind === ActionTargetKind.none) return 0
-    if (target.kind === ActionTargetKind.query) return target.count
+    if (target.kind === TargetKind.none) return 0
+    if (target.kind === TargetKind.query) return target.count
     return rowsOf(target).length
   }
 
@@ -259,17 +356,13 @@ function createAction<T, I, R>(
     throw new ServiceFailure(serviceError(ServiceErrorKind.validation, message, { fields }))
   }
 
-  function start(target: ActionTarget<T>, input: I, run: ActionRunOptions): Promise<R> {
-    const controller = new AbortController()
-    const signal = linked(run.signal, controller)
-    const done = runner(target, input, run, signal)
-    const entry = { controller, done }
-    inFlight = entry
-    const clear = () => {
-      if (inFlight === entry) inFlight = undefined
-    }
-    done.then(clear, clear)
-    return done
+  const formKeys = formOnly(options.inputFields)
+  const problemsIn = (locale: Locale | undefined) => (input: unknown, target: ActionTarget<T>, session?: Session) => {
+    const row = targetRow(target)
+    const { missing } = ranInput(options, input, { row, session }, locale)
+    const problems = Object.entries({ ...checkedInput(options, input, row, locale), ...missing })
+    // Spec: a run without the form lacks the fields that are only in it, so no rule about one can refuse it.
+    return Object.fromEntries(problems.filter(([key]) => !formKeys.has(key)))
   }
 
   const refreshes = () => {
@@ -277,89 +370,90 @@ function createAction<T, I, R>(
     return [...new Set([...(options.resource ? [options.resource] : []), ...extra])]
   }
 
-  const localized = new WeakMap<object, WeakMap<Locale, Action<T, I, R>>>()
-  const sources = new WeakMap<object, Action<T, I, R>>()
+  const localized = new WeakMap<object, WeakMap<Locale, Action<T, I, R, E, F>>>()
+  const sources = new WeakMap<object, Action<T, I, R, E, F>>()
 
-  const visibleFor = (target: ActionTarget<T>, context: CheckContext = {}) => {
-    const visible = options.visible
-    if (!visible) return true
-    const { session } = context
-    if (target.kind === ActionTargetKind.query) return true
-    const rows = rowsOf(target)
-    return rows.length === 0 ? visible(undefined, session) : rows.some((row) => visible(row, session))
+  // Spec: `can` is asked once per row, and once with `row: undefined` where there's none: a global action, ⌘K, an
+  // agent's list, a select-all.
+  const answersFor = (target: ActionTarget<T>, session: CanSource): readonly (CanAnswer | CanUnknown | undefined)[] => {
+    const rows = target.kind === TargetKind.query ? [] : rowsOf(target)
+    const asked = rows.length > 0 ? rows : [undefined]
+    return asked.map((row) => askCan(options.can, session, row, options.id))
   }
 
-  const offered = (target: ActionTarget<T>, session: Session | undefined) => {
-    const visible = options.visible
-    if (!visible) return true
-    const rows = rowsOf(target)
-    if (rows.length > 0) return rows.every((row) => visible(row, session))
-    return target.kind !== ActionTargetKind.none || !scopes.includes(ActionScope.global) || visible(undefined, session)
-  }
+  const visibleFor = (target: ActionTarget<T>, context: CheckContext = {}) =>
+    options.can === undefined || answersFor(target, context.session).some((answer) => answer !== Hidden)
 
   function texts(locale: Locale | undefined) {
-    const text = (value: Text | undefined) => resolveText(value, locale)
-    const confirm = confirmIn(declared, locale, {})
+    const needsRow = scope === ActionScope.row && !bulk
+    const confirm = confirmIn(declared, locale, {}, { key: place.key, needsRow })
     const labelFor = (row: T | undefined) =>
+      (wordsItself(options.label) ? undefined : lookup(locale, place.key("label"))) ??
       textWith(options.label, locale, {}, row) ??
-      (resourceKey === undefined
-        ? undefined
-        : lookup(locale, `resources.${resourceKey}.actions.${shortId(options.id, resourceKey)}`)) ??
       options.id
     return {
       label: labelFor(undefined),
       labelFor,
-      description: text(options.description),
+      description: wordIn(options.description, place.key("description"), locale),
       confirm,
       confirmFor: (target: ActionTarget<T>) => {
         const count = countOf(target)
-        return confirmIn(declared, locale, count === undefined ? {} : { count }, targetRow(target))
+        return confirmIn(declared, locale, count === undefined ? {} : { count }, {
+          key: place.key,
+          row: targetRow(target),
+          needsRow,
+        })
       },
       locale,
-      successText: (result: R, count: number) => textOf(options.success, locale, { count }, result, count),
-      check(target: ActionTarget<T>, { session, notAllowed = "" }: CheckContext = {}): Allowed {
-        if (!offered(target, session))
-          return { allowed: false, reason: packageText("actionNotOffered", undefined, locale) }
-        const rows = rowsOf(target)
-        const own =
-          rows.length === 0
-            ? [toAllowed(refusalIn(options.can?.(undefined, session), locale), notAllowed)]
-            : rows.map((row) => toAllowed(refusalIn(options.can?.(row, session), locale), notAllowed))
-        const resource = options.resource?.key
-        const asked = options.requires === undefined || options.requires === false ? options.id : options.requires
-        const asking = options.requires === false ? undefined : session
-        const fromSession =
-          rows.length === 0
-            ? [toAllowed(asking?.can(asked, resource === undefined ? undefined : { resource }), notAllowed)]
-            : rows.map((row) =>
-                toAllowed(asking?.can(asked, resource === undefined ? undefined : { resource, row }), notAllowed),
-              )
-        const subjects = rows.length > 0 ? rows : options.resource ? [] : [undefined]
-        const attenuated = options.requires === false ? (session?.attenuation?.(options.id) ?? true) : true
-        return firstRefusal(
-          ...own,
-          ...fromSession,
-          attenuated,
-          capabilitiesAllow(options.capabilities, subjects, locale, session),
-        )
+      problemsOf: problemsIn(locale),
+      successWords: (result: R, screen: OutcomeScreen) =>
+        outcomeWords(options.success, result, screen, { locale, id: options.id, key: place.key("success") }),
+      [actionCheck](target: ActionTarget<T>, { session, notAllowed }: CheckContext = {}): Decision {
+        const withheld = withheldDecision(session, locale)
+        if (withheld !== undefined) return withheld
+        const barred = barredAgent(agent, session)
+        if (barred !== undefined) {
+          const who = barred === "" ? ownText(english, "governance.agent", undefined, locale) : barred
+          const use = labelFor(targetRow(target))
+          return deniedDecision(ownText(english, "governance.notGranted", { agent: who, use }, locale), {
+            code: RefusalKind.unavailable,
+            rule: `${options.id}:agent`,
+          })
+        }
+        const refusal = notAllowed === undefined || notAllowed === "" ? notAllowedIn(locale) : notAllowed
+        const hidden = ownText(english, "actionNotOffered", undefined, locale)
+        const rule = `${options.id}:can`
+        const decide = (answer: CanAnswer | CanUnknown | undefined) =>
+          answer === CanUnknown.failed
+            ? unknownDecision(ownText(english, "checkFailed", undefined, locale), rule)
+            : canDecision(answer, { notAllowed: refusal, locale, rule, hidden })
+        const attenuated = session?.attenuation?.(options.id) ?? true
+        return combine(...answersFor(target, session).map(decide), toDecision(attenuated, refusal))
       },
-      failureText: (error: ServiceError) => textOf(options.failure, locale, { message: error.message }, error),
+      errorWords: (error: AppError, screen: OutcomeScreen) => {
+        const { key, reply } = errorReplyOf(options.error, error)
+        return outcomeWords(reply, error, screen, { locale, id: options.id, key: place.key(errorPath(key)) })
+      },
     }
   }
 
   const textsIn = perLocale(texts)
-  const action: Action<T, I, R> = {
+  const action: Action<T, I, R, E, F> = {
     id: options.id,
+    "~words": sourceWords(options),
+    "~catalog": place,
     options,
+    errors: errorKeysOf(options.id, options.error),
+    failureOf: (error) => declaredError(options.error, error, place),
     ...texts(undefined),
-    in(this: Action<T, I, R>, locale: Locale | undefined) {
+    in(this: Action<T, I, R, E, F>, locale: Locale | undefined) {
       const from = sources.get(this) ?? this
       if (!locale) return from
-      const byLocale = localized.get(from) ?? new WeakMap<Locale, Action<T, I, R>>()
+      const byLocale = localized.get(from) ?? new WeakMap<Locale, Action<T, I, R, E, F>>()
       localized.set(from, byLocale)
       const known = byLocale.get(locale)
       if (known) return known
-      const made: Action<T, I, R> = { ...from, ...texts(locale) }
+      const made: Action<T, I, R, E, F> = { ...from, ...texts(locale) }
       sources.set(made, from)
       byLocale.set(locale, made)
       return made
@@ -367,61 +461,19 @@ function createAction<T, I, R>(
     refreshes,
     visibleFor,
     request,
-    scopes,
+    scope,
+    bulk,
     destructive: declared?.tone === "destructive",
+    agent,
     parseInput,
-    previews: options.preview !== undefined,
-    preview(target, input, run = {}) {
-      const preview = options.preview
-      if (!preview) return Promise.reject(unavailableError(options.id, packageText("governance.noPreview")))
-      if (run.session !== undefined && run.approved !== true) {
-        const allowed = action.check(target, {
-          session: run.session,
-          notAllowed: run.notAllowed,
-        })
-        if (allowed !== true) return Promise.reject(unavailableError(options.id, allowed.reason))
-      }
-      const signal = run.signal ?? new AbortController().signal
-      return preview(target, input, { signal, session: run.session })
-    },
-    execute(target, input, run = {}) {
-      if (run.session !== undefined && run.approved !== true) {
-        const allowed = action.check(target, { session: run.session, notAllowed: run.notAllowed })
-        if (allowed !== true) return Promise.reject(unavailableError(options.id, allowed.reason))
-      }
-      if (inFlight && concurrency === Concurrency.block)
-        return Promise.reject(
-          new ServiceFailure(serviceError(ServiceErrorKind.conflict, packageText("refusals.alreadyRunning"))),
-        )
-      if (inFlight && concurrency === Concurrency.switch) inFlight.controller.abort()
-      if (concurrency === Concurrency.queue) {
-        const next = tail.then(
-          () => start(target, input, run),
-          () => start(target, input, run),
-        )
-        tail = next.catch(() => undefined)
-        return next
-      }
-      return start(target, input, run)
-    },
-    running: () => inFlight !== undefined,
+    sentInput: (input, target, session) =>
+      ranInput(options, input, { row: targetRow(target), session }, undefined).input,
+    [actionCall]: (target, input, run = {}) =>
+      runs.call(run.session, run.signal, (signal) => runner(target, input, run, signal)),
+    [actionFlights]: new Map(),
+    running: runs.running,
     countOf,
     rowsOf,
   }
   return followAppLocale(action, ["label", "description", "confirm"], textsIn)
-}
-
-export function isAction(value: unknown): value is AnyAction {
-  return isRecord(value) && isString(value.id) && isFunction(value.execute) && Array.isArray(value.scopes)
-}
-
-export function actionsOf(resource: { actions(): readonly unknown[] }): AnyAction[] {
-  return resource.actions().filter(isAction)
-}
-
-export function messageOf<Value extends unknown[]>(
-  option: ActionMessage<Value> | undefined,
-  ...values: Value
-): string | undefined {
-  return textOf(option, undefined, {}, ...values)
 }

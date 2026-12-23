@@ -1,8 +1,9 @@
 import { createChange, createController, definePrimitive, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
-type DialogMaximizedChangeReason = "trigger-press" | "imperative"
+type DialogMaximizedChangeReason = typeof ChangeReason.triggerPress | typeof ChangeReason.imperative
 
 type DialogWindowOptions = {
   maximized?: boolean

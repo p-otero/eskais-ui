@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest"
 
 import {
   currencyDigits,
-  currencyOf,
   fromMinorUnits,
-  maxMinorUnits,
   minorUnitsText,
   shownAmount,
   storedAmount,
   toMinorUnits,
-} from "../../src/index.ts"
+} from "../../src/entry/blocks.ts"
+import { currencyOf } from "../../src/index.ts"
+import { maxMinorUnits } from "../../src/money/amount.ts"
 
 describe("minor units", () => {
   it("takes each currency's decimals from ISO 4217", () => {

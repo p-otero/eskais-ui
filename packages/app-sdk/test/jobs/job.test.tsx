@@ -1,26 +1,18 @@
+import { runGoverned } from "../../src/action/governed.ts"
 import { QueryClient } from "@tanstack/react-query"
 import { act, renderHook } from "@testing-library/react"
 import { StrictMode, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 import es from "../../locales/es.json"
-import {
-  ActionTargetKind,
-  AppActionRefusedError,
-  appError,
-  dataLabelsEn,
-  dataLabelsEs,
-  defineAction,
-  defineJob,
-  defineLocale,
-  ErrorReason,
-  JobState,
-  memoryPreferences,
-  msg,
-  type JobStatus,
-  type PreferencesStore,
-} from "../../src/index.ts"
-import { DataLayer, useJob, useJobs } from "../../src/react/index.ts"
+import { TargetKind, appError, defineAction, defineLocale, ErrorReason, msg } from "../../src/index.ts"
+import { ActionRefusedError } from "../../src/index.ts"
+import { featureLabelsEn, featureLabelsEs } from "../../src/testing/index.ts"
+import { defineJob, JobState, type JobStatus } from "../../src/entry/live.ts"
+import { memoryPreferences, type PreferencesStore } from "../../src/entry/settings.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useJob, useJobs } from "../../src/react/entry/live.ts"
+import { allowed, denied } from "../decisions.ts"
 
 type Export = { download: string }
 
@@ -108,17 +100,17 @@ describe("defineJob", () => {
     const server = exportServer()
     const job = exportJob(server, memoryPreferences())
     const run = await job.start({ format: "csv" })
-    expect(job.checkCancel(run.key)).toBe(true)
+    expect(job.checkCancel(run.key)).toEqual(allowed)
     await job.cancel(run.key)
     expect(server.cancel).toHaveBeenCalledWith("job-1")
     expect(job.getSnapshot().runs[0]?.status).toBe(JobState.cancelled)
-    expect(job.checkCancel(run.key)).toEqual({ allowed: false, reason: dataLabelsEn.work.cantCancel })
-    await expect(job.cancel(run.key)).rejects.toBeInstanceOf(AppActionRefusedError)
+    expect(job.checkCancel(run.key)).toEqual(denied(featureLabelsEn.work.cantCancel))
+    await expect(job.cancel(run.key)).rejects.toBeInstanceOf(ActionRefusedError)
     await expect(job.cancel(run.key)).rejects.toThrow("[unavailable:cancel]")
     await expect(job.cancel("missing")).rejects.toThrow('no run named "missing"')
     const plain = defineJob({ id: "report", start: () => Promise.resolve("r-1"), status: () => server.status("r-1") })
     const report = await plain.start()
-    expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual({ allowed: false, reason: "No" })
+    expect(plain.checkCancel(report.key, { notAllowed: "No" })).toEqual(denied("No"))
   })
 
   test("a failed run keeps the server's error with its reason", async () => {
@@ -133,11 +125,11 @@ describe("defineJob", () => {
   test("an action starts it from its run", async () => {
     const server = exportServer()
     const job = exportJob(server, memoryPreferences())
-    const startExport = defineAction<unknown, { format: string }>({
+    const startExport = defineAction({
       id: "orders.export",
-      run: (_target, input, context) => job.start(input, context),
+      run: (input: { format: string }, context) => job.start(input, context),
     })
-    const run = await startExport.execute({ kind: ActionTargetKind.none }, { format: "csv" })
+    const run = await runGoverned(startExport, { kind: TargetKind.none }, { format: "csv" })
     expect(server.start).toHaveBeenCalledWith({ format: "csv" })
     expect(job.getSnapshot().runs).toEqual([run])
   })
@@ -169,7 +161,7 @@ describe("useJob", () => {
     expect(settled).toHaveBeenCalledTimes(1)
     expect(settled.mock.calls[0]?.[0]).toMatchObject({ status: JobState.done })
     const key = result.current.latest?.key ?? ""
-    expect(result.current.checkCancel(key)).toEqual({ allowed: false, reason: dataLabelsEs.work.cantCancel })
+    expect(result.current.checkCancel(key)).toEqual(denied(featureLabelsEs.work.cantCancel))
   })
 
   test("useJobs picks up a reload's runs and merges jobs oldest first", async () => {

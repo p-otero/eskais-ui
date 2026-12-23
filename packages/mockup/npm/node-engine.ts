@@ -10,6 +10,7 @@ import type { Engine } from "../src/engine"
 import { matchMap, SOURCE_CONDITIONS } from "../src/package-map"
 import {
   bareName,
+  bundleFailure,
   EnvironmentError,
   installedAbove,
   locatePackage,
@@ -167,7 +168,7 @@ async function bundle(
       await build.close()
     }
   } catch (error) {
-    throw new EnvironmentError(`the mockup bundle failed:\n${bundleMessage(error)}`)
+    throw bundleFailure(project, bundleMessage(error))
   }
 }
 

@@ -7,11 +7,12 @@ import {
   type DocumentSource,
   type LoadedDocument,
 } from "@/components/ui/document-viewer-source"
+import { DocumentViewerStatus } from "@/components/ui/document-viewer-primitive"
 
 type SourceState =
-  | { status: "loading" }
-  | { status: "ready"; document: LoadedDocument }
-  | { status: "error"; error: Error }
+  | { status: typeof DocumentViewerStatus.loading }
+  | { status: typeof DocumentViewerStatus.ready; document: LoadedDocument }
+  | { status: typeof DocumentViewerStatus.error; error: Error }
 
 type SourceOptions = {
   name?: string

@@ -28,7 +28,8 @@ type PillDialogLabels = {
 }
 
 /** Which pill closed the dialog, while it animates out: the chosen one grows and the other fades. */
-type PillChoice = "cancel" | "confirm"
+export const PillChoice = { cancel: "cancel", confirm: "confirm" } as const
+export type PillChoice = (typeof PillChoice)[keyof typeof PillChoice]
 
 type PillDialogProps = {
   title: ReactNode
@@ -99,7 +100,8 @@ function PillDialog({
         root.onOpenChange?.(open, details)
         if (details.canceled) return
         if (open) setChoice(undefined)
-        else if (details.returnValue === "confirm" || details.returnValue === "cancel") setChoice(details.returnValue)
+        else if (details.returnValue === PillChoice.confirm || details.returnValue === PillChoice.cancel)
+          setChoice(details.returnValue)
       }}
     >
       {trigger === undefined ? null : (
@@ -169,4 +171,4 @@ function PillDialog({
 }
 
 export { PillDialog }
-export type { PillChoice, PillDialogLabels, PillDialogProps }
+export type { PillDialogLabels, PillDialogProps }

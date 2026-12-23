@@ -6,7 +6,8 @@ export const taskService = restService<Task, number>("/api/tasks", {
   version: bodyVersion("version"),
 })`
 
-export const springBackendCode = `import { ErrorFormat, ifMatchVersion, springService } from "@eskais/app-sdk"
+export const springBackendCode = `import { ErrorFormat, ifMatchVersion } from "@eskais/app-sdk"
+import { springService } from "@eskais/app-sdk/spring"
 
 // 400 { errors: [{ entity, property, invalidValue, message }] }, If-Match with the ETag, 412 when stale
 export const productService = springService<Product, number>("/api/products", {

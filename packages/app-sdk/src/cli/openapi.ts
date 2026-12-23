@@ -12,7 +12,7 @@ export const openApiUsage = `app-sdk openapi [--app <module>] [--export <name>] 
 Writes the contract the app's backend implements, an OpenAPI 3.1 document made from defineApp(…), to --out or to the
 output: every resource as its service calls it, the actions, and the endpoints the app's stores use. --with adds one
 the app's \`endpoints\` doesn't name (${endpointNames.join(", ")} or all), at its default path or yours:
---with views --with approvals=/v1/approvals. The module is found and loaded as app-sdk check does.`
+--with views --with audit=/v1/audit. The module is found and loaded as app-sdk check does.`
 
 const every = "all"
 

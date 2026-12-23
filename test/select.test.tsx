@@ -14,6 +14,8 @@ import {
 } from "@/components/ui/select"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -115,13 +117,11 @@ test("an agent can find the select and choose a model by its label", async () =>
   render(<ModelSelect onValueChange={onValueChange} />)
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
-  const select = components.find((entry) => entry.component === "select")
+  const select = components.find(isComponent("select"))
   expect(select?.label).toBe("Model")
   expect(select?.actions).toContain("setValue")
 

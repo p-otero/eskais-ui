@@ -6,6 +6,7 @@ import { useCallback, useMemo, useState } from "react"
 import {
   DataTableCheckbox,
   DataTableHeaderCell,
+  DataTableNavigation,
   dataTableLabels,
   DataTablePagination,
   type DataTableColumn,
@@ -30,6 +31,7 @@ import {
   clampPage,
   pageCountOf,
   paginate,
+  SelectionState,
   selectionState,
   sortRows,
   type DataTableSort,
@@ -37,7 +39,7 @@ import {
   type SortValue,
 } from "@/lib/data-table-model"
 import { cn } from "@/lib/utils"
-import { useVirtualRows } from "@/components/ui/virtual-rows"
+import { SegmentType, useVirtualRows } from "@/components/ui/virtual-rows"
 
 const { Root: DataTableRoot } = createParts(dataTable, { root: "div" })
 
@@ -55,9 +57,12 @@ function useVisibleRows<Row>(
   manual: boolean,
 ) {
   return useMemo(() => {
-    if (manual) return rows
-    const sortValue = columns.find((column) => column.id === sort?.columnId)?.sortValue
-    return paginate(sortRows(rows, sort, sortValue), page, pageSize).rows
+    const sorted = columns.find((column) => column.id === sort?.columnId)
+    if (manual)
+      return sorted?.sortField === undefined && sorted?.sortValue !== undefined
+        ? sortRows(rows, sort, sorted.sortValue)
+        : rows
+    return paginate(sortRows(rows, sort, sorted?.sortValue), page, pageSize).rows
   }, [rows, columns, sort, page, pageSize, manual])
 }
 
@@ -91,7 +96,7 @@ function DataTable<Row>({
   labels: labelOverrides,
   controller: controllerProp,
   onRowOpen,
-  navigation: keys = "rows",
+  navigation: keys = DataTableNavigation.rows,
   virtualize = "auto",
   estimateSize = 41,
   className,
@@ -141,7 +146,7 @@ function DataTable<Row>({
         if (index !== undefined && visible[index] !== undefined) onRowOpen(visible[index])
       }
     : undefined
-  const pressOpens = openRow !== undefined && keys === "rows"
+  const pressOpens = openRow !== undefined && keys === DataTableNavigation.rows
   const press = useRowPress(pressOpens ? openRow : undefined)
   const navigation = useRowNavigation({
     ids: visibleIds,
@@ -206,7 +211,7 @@ function DataTable<Row>({
       className={cn("flex w-full flex-col gap-items", className)}
     >
       <Table
-        role={keys === "cells" ? "grid" : undefined}
+        role={keys === DataTableNavigation.cells ? "grid" : undefined}
         aria-label={label}
         aria-busy={loading || fetching || undefined}
         aria-rowcount={virtual.enabled ? visible.length + 1 : undefined}
@@ -220,7 +225,9 @@ function DataTable<Row>({
                 <DataTableCheckbox
                   label={labels.selectAll}
                   disabled={loading || visibleIds.length === 0}
-                  checked={pageSelection === "some" ? "indeterminate" : pageSelection === "all"}
+                  checked={
+                    pageSelection === SelectionState.some ? "indeterminate" : pageSelection === SelectionState.all
+                  }
                   onChange={(checked, event) =>
                     controller.toggleRows(visibleIds, checked, {
                       reason: "select-all",
@@ -264,9 +271,9 @@ function DataTable<Row>({
             <DataTableEmptyRow columns={columnCount}>{empty}</DataTableEmptyRow>
           ) : (
             <RowNavigationProvider handle={navigation}>
-              <CellNavigationProvider handle={keys === "cells" ? cells : null}>
+              <CellNavigationProvider handle={keys === DataTableNavigation.cells ? cells : null}>
                 {virtual.segments.map((segment) => {
-                  if (segment.type === "gap") {
+                  if (segment.type === SegmentType.gap) {
                     return <DataTableGapRow key={segment.key} columns={columnCount} size={segment.size} />
                   }
                   const row = visible[segment.index]

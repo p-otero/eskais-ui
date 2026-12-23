@@ -6,21 +6,18 @@ import {
   createSession,
   defineErrors,
   defineLocale,
-  defineUpload,
   ErrorReason,
-  fileSizeText,
-  isRecord,
-  JobState,
   ServiceFailure,
   serviceError,
   ServiceErrorKind,
-  uploadedFileOf,
-  UploadIssueCode,
-  UploadTransportKind,
-  type UploadSendContext,
 } from "../../src/index.ts"
+import { defineUpload, UploadIssueCode, UploadTransportKind, type UploadSendContext } from "../../src/entry/files.ts"
+import { fileSizeText, isRecord } from "../../src/entry/blocks.ts"
+import { JobState } from "../../src/entry/live.ts"
+import { uploadedFileOf } from "../../src/upload/upload.ts"
 import { isText } from "../../src/core/guards.ts"
 import { FakeFailure, fakeXhr } from "./fake-xhr.ts"
+import { allowed, denied } from "../decisions.ts"
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -190,15 +187,15 @@ describe("an upload queue", () => {
     const queue = upload.open()
     queue.add([pdf()])
     const id = queue.getSnapshot().items[0]!.id
-    expect(queue.retry(id)).toEqual({ allowed: false, reason: "factura.pdf hasn't failed or been cancelled" })
-    expect(queue.cancel(id)).toBe(true)
+    expect(queue.retry(id)).toEqual(denied("factura.pdf hasn't failed or been cancelled"))
+    expect(queue.cancel(id)).toEqual(allowed)
     expect((await queue.idle()).items[0]?.status).toBe(JobState.cancelled)
-    expect(queue.cancel(id)).toEqual({ allowed: false, reason: "factura.pdf isn't waiting or uploading" })
-    expect(queue.retry(id)).toBe(true)
+    expect(queue.cancel(id)).toEqual(denied("factura.pdf isn't waiting or uploading"))
+    expect(queue.retry(id)).toEqual(allowed)
     const again = await queue.idle()
     expect(again.items[0]).toMatchObject({ status: JobState.done, attempts: 2 })
-    expect(queue.remove("nope")).toEqual({ allowed: false, reason: 'no file named "nope"' })
-    expect(queue.remove(id)).toBe(true)
+    expect(queue.remove("nope")).toEqual(denied('no file named "nope"'))
+    expect(queue.remove(id)).toEqual(allowed)
     expect(queue.getSnapshot().items).toEqual([])
   })
 
@@ -242,7 +239,7 @@ describe("the transports", () => {
         read: (body) => (isRecord(body) && isText(body.id) ? body.id : ""),
       },
     })
-    const session = createSession({ user: { id: "u1" }, token: () => Promise.resolve("t0k3n") })
+    const session = { ...createSession({ user: { id: "u1" } }), token: () => Promise.resolve("t0k3n") }
     const queue = upload.open({ session })
     const loaded = new Set<number>()
     queue.subscribe(() => loaded.add(queue.getSnapshot().items[0]?.loaded ?? -1))
@@ -316,7 +313,7 @@ describe("the transports", () => {
         read: (body) => (isRecord(body) ? body : {}),
       },
     })
-    const session = createSession({ user: {}, token: () => Promise.resolve("t0k3n") })
+    const session = { ...createSession({ user: {} }), token: () => Promise.resolve("t0k3n") }
     const queue = upload.open({ session, target: 7 })
     const image = new File(["png"], "wing-nut.png", { type: "image/png" })
     queue.add([image])

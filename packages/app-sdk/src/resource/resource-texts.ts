@@ -1,8 +1,19 @@
 import { readable } from "../core/readable.ts"
 import { isBoolean, isFunction, isNumber, isRecord, isString } from "../core/guards.ts"
-import { localeOr } from "../i18n/app-locale.ts"
-import { isMessageRef, lookup, resolveText, type Locale, type MessageValues, type Text } from "../i18n/locale.ts"
+import { fieldsEn } from "../i18n/catalog-en-parts.ts"
+import { localeOr, ownLookup } from "../i18n/current-locale.ts"
+import {
+  isMessageRef,
+  lookup,
+  messageText,
+  resolveText,
+  type Locale,
+  type MessageValues,
+  type Text,
+} from "../i18n/locale.ts"
 import type { AnyResource } from "./resource-types.ts"
+
+const english = { fields: fieldsEn }
 
 export type ResourceTexts = {
   readonly locale: Locale | undefined
@@ -16,7 +27,7 @@ export type ResourceTexts = {
   /** `shared`, then the path itself. */
   fallback(path: string, title: string | undefined): string
   related(resource: AnyResource): AnyResource
-  valueLabel(field: string, labels: Readonly<Record<string, Text>> | undefined): (value: string) => string | undefined
+  valueLabel(field: string): (value: string) => string | undefined
 }
 
 /** A record's plain fields, as a message's values. */
@@ -30,20 +41,20 @@ export function plainValues(record: unknown): MessageValues {
 export function resourceTexts(key: string, locale: Locale | undefined): ResourceTexts {
   const own = (path: string, values?: MessageValues) => lookup(locale, `resources.${key}.${path}`, values)
   const text = (value: Text | undefined) => resolveText(value, locale)
-  const common = (path: string) => lookup(locale, `fields.${path}`)
+  const common = (path: string) => ownLookup(english, locale, `fields.${path}`)
   return {
     locale,
     text,
     filled(value, values) {
       if (value === undefined || isString(value) || isFunction(value)) return text(value)
       if (!isMessageRef(value)) return undefined
-      return localeOr(locale).t(value.key, { ...values, ...value.values })
+      return messageText(value, localeOr(locale), values)
     },
     own,
     field: (path) => own(`fields.${path}`) ?? own(`fields.${path}.label`),
     shared: (path, title) => title ?? common(path),
     fallback: (path, title) => title ?? common(path) ?? readable(path),
     related: (resource) => resource.in(locale),
-    valueLabel: (field, labels) => (value) => text(labels?.[value]) ?? own(`values.${field}.${value}`),
+    valueLabel: (field) => (value) => own(`values.${field}.${value}`),
   }
 }

@@ -48,14 +48,14 @@ export function AppSdkSession() {
 
       <H2 id="settings">Settings</H2>
       <P>
-        <Code>defineSettings</Code> types a person&apos;s or the app&apos;s preferences with a schema and defaults. A
-        stored field the schema rejects keeps its default. <Code>useSettings</Code> writes at once and rolls back with
-        the error (in the catalog&apos;s words) if the store fails, and a change in one tab shows in the others. The
-        storage is a <Code>PreferencesStore</Code>, the same one saved views, drafts and the sidebar use:{" "}
-        <Code>localPreferences()</Code>, <Code>cookiePreferences()</Code>, <Code>servicePreferences(service)</Code> over
-        a service shaped like a resource&apos;s, or the <Code>DataLayer</Code>&apos;s. App-wide settings (
-        <Code>scope: SettingsScope.app</Code>) ask the session&apos;s <Code>can(&quot;settings.update&quot;)</Code>{" "}
-        first. <Code>NavSettings</Code> draws the screen from the schema with the resource form&apos;s fields.
+        <Code>defineSettings</Code> types a person&apos;s or the app&apos;s preferences with fields, the same functions
+        a resource&apos;s take, and defaults. A stored value its field rejects keeps its default.{" "}
+        <Code>useSettings</Code> writes at once and rolls back with the error (in the catalog&apos;s words) if the store
+        fails, and a change in one tab shows in the others. The storage is a <Code>PreferencesStore</Code>, the same one
+        saved views, drafts and the sidebar use: <Code>localPreferences()</Code>, <Code>cookiePreferences()</Code>,{" "}
+        <Code>servicePreferences(service)</Code> over a service shaped like a resource&apos;s, or the{" "}
+        <Code>DataLayer</Code>&apos;s. App-wide settings (<Code>scope: SettingsScope.app</Code>) ask the session&apos;s{" "}
+        <Code>can(&quot;settings.update&quot;)</Code> first. <Code>NavSettings</Code> draws the screen from them.
       </P>
       <Pre code={settingsCode} />
       <P>

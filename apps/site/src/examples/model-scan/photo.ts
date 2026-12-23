@@ -1,6 +1,11 @@
 type Photo = { blob: Blob; url: string; width: number; height: number }
 
-type PhotoProblem = "unreadable" | "heic" | "too-large"
+export const PhotoProblem = {
+  unreadable: "unreadable",
+  heic: "heic",
+  tooLarge: "too-large",
+} as const
+export type PhotoProblem = (typeof PhotoProblem)[keyof typeof PhotoProblem]
 
 const photoTypes = ["image/jpeg", "image/png", "image/webp"]
 const maxPhotoBytes = 40_000_000
@@ -74,4 +79,4 @@ async function readPhoto(file: File): Promise<Photo> {
 }
 
 export { isHeic, photoTypes, PhotoError, readPhoto }
-export type { Photo, PhotoProblem }
+export type { Photo }

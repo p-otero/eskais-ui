@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query"
+import type { QueryClient, QueryKey } from "@tanstack/query-core"
 
 import { pollDelay, rateLimitedUntil } from "../refresh/rate-limit.ts"
 import type { ResolvedRefresh } from "../resource/resource-types.ts"

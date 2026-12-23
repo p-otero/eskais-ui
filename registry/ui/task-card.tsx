@@ -3,8 +3,15 @@
 import { Button } from "@ui-sdk/react/button"
 import { memo, useCallback, useRef, type ComponentProps, type ReactNode } from "react"
 
-import { activeAttempt, attemptCount } from "@/lib/agent-task-board-model"
-import { agentDiffers, effectiveAgent, type TaskLink, type TaskStatus, type TaskView } from "@/lib/agent-task-types"
+import { activeAttempt, attemptCount, type AgentApproval, type BoardMode } from "@/lib/agent-task-board-model"
+import {
+  agentDiffers,
+  effectiveAgent,
+  type TaskLink,
+  TaskLinkKind,
+  TaskStatus,
+  type TaskView,
+} from "@/lib/agent-task-types"
 import type { Instant } from "@/lib/time"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
@@ -12,7 +19,6 @@ import { AgentAvatar, UnassignedAvatar, type AgentAvatars } from "@/components/u
 import { BoardItemHandle } from "@/components/ui/board-transfer"
 import { agentBadgeLabels, agentSummary } from "@/components/ui/agent-badge"
 import { BoardCard, useBoardCardStop } from "@/components/ui/board-navigation"
-import type { AgentApproval, BoardMode } from "@/components/ui/agent-task-board-primitive"
 import { agentTaskBoardLabels, type AgentTaskBoardLabels } from "@/components/ui/agent-task-labels"
 import { ProposalActions } from "@/components/ui/proposal-actions"
 import { RelativeTime } from "@/components/ui/relative-time"
@@ -101,7 +107,7 @@ function TaskCardComponent({
   const agent = attempt && effectiveAgent(attempt)
   const agentName = agent && agentSummary(agent, attempt.configured, { ...agentBadgeLabels, ...parts.agentBadge })
   const attempts = attemptCount(task)
-  const pullRequest = task.links?.find((link) => link.kind === "pull-request")
+  const pullRequest = task.links?.find((link) => link.kind === TaskLinkKind.pullRequest)
   const actions = renderActions?.(task)
 
   return (
@@ -191,7 +197,7 @@ function TaskCardComponent({
         </span>
         {attempts > 0 && <span className="ms-auto shrink-0">{text.attempts(attempts)}</span>}
       </div>
-      {task.status === "proposed" && (
+      {task.status === TaskStatus.proposed && (
         <ProposalActions
           taskId={task.id}
           mode={mode}

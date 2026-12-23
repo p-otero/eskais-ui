@@ -14,6 +14,10 @@ import {
 } from "@/components/ui/use-server-data"
 import { useServerQuery } from "@/components/ui/use-server-query"
 import { HttpError, type PageRequest, type PageResult, type PageSource } from "@/lib/page-source"
+import { track } from "./track-promise"
+import { RequestStatus } from "@/lib/request-status"
+
+const UPDATED = "updated"
 
 type Row = { id: string; name: string }
 type Filter = Record<string, never>
@@ -72,29 +76,15 @@ function renderTracked<R extends Seen>(hook: () => R, wrapper: (props: { childre
 }
 
 function neverFailed(seen: Seen[]) {
-  expect(seen.some((state) => state.status === "error" || state.error !== null)).toBe(false)
+  expect(seen.some((state) => state.status === RequestStatus.error || state.error !== null)).toBe(false)
 }
 
 function errorsOf(client: QueryClient) {
   const errors: unknown[] = []
   client.getQueryCache().subscribe((event) => {
-    if (event.type === "updated" && event.action.type === "error") errors.push(event.action.error)
+    if (event.type === UPDATED && event.action.type === RequestStatus.error) errors.push(event.action.error)
   })
   return errors
-}
-
-function track(promise: Promise<unknown>) {
-  const outcome: { state: "pending" | "resolved" | "rejected"; error?: unknown } = { state: "pending" }
-  promise.then(
-    () => {
-      outcome.state = "resolved"
-    },
-    (error: unknown) => {
-      outcome.state = "rejected"
-      outcome.error = error
-    },
-  )
-  return outcome
 }
 
 function renderDetail(wrapper: (props: { children: ReactNode }) => ReactNode) {
@@ -394,7 +384,9 @@ describe('inFlight: "cancel": write the answer and stop the read', () => {
       const page = useServerPage(source, firstPage)
       const infinite = useServerInfinite(source, { filter: {}, sort: [], size: 2 })
       const name = useServerQuery<Row, unknown, string>(detailKey, detail.fetch, { select: (row) => row.name })
-      const failed = [page, infinite, name].find((state) => state.error !== null || state.status === "error")
+      const failed = [page, infinite, name].find(
+        (state) => state.error !== null || state.status === RequestStatus.error,
+      )
       return {
         page,
         infinite,

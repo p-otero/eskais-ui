@@ -24,7 +24,9 @@ test("the site renders no raw <a>, <button>, <input> or <pre>", () => {
   expect(found).toEqual([])
 })
 
-const absoluteAssetPath = /["'`]\/[^"'`\s]+\.(?:avif|gif|glb|gltf|hdr|jpe?g|mp3|mp4|png|svg|wav|webm|webp|woff2?)["'`]/
+// Spec: the build draws the social cards under /og/ after bundling, so they have no source to import.
+const absoluteAssetPath =
+  /["'`]\/(?!og[/$])[^"'`\s]+\.(?:avif|gif|glb|gltf|hdr|jpe?g|mp3|mp4|png|svg|wav|webm|webp|woff2?)["'`]/
 
 test.each(["site", "showcase"])("the %s imports its assets instead of naming them from the server root", (app) => {
   const folder = join(import.meta.dirname, "..", "apps", app, "src")
@@ -36,4 +38,9 @@ test.each(["site", "showcase"])("the %s imports its assets instead of naming the
       .map(({ line, index }) => `${relative(folder, file)}:${index + 1}: ${line.trim()}`),
   )
   expect(found).toEqual([])
+})
+
+test("no snippet on the site sets baseUrl, which TypeScript 7 removed", () => {
+  const found = sources(site).filter((file) => /"baseUrl"\s*:/.test(readFileSync(file, "utf8")))
+  expect(found.map((file) => relative(site, file))).toEqual([])
 })

@@ -49,9 +49,11 @@ The selector builds the repository's import graph (`graph.mjs`): static and dyna
   `checks.mjs` add what a script builds at run time. A full run starts the checks with `--record`: each check logs every
   page it opens, and one that opens a page its entry doesn't cover fails, so the coverage can't drift.
 - **Perf** (`tooling/perf/ci.mjs --select=…`): the key scenarios, layer counts and vitals targets whose fixture reaches a
-  changed file, and the gzip size of every affected item. A change under `tooling/perf/` runs all of it.
+  changed file, the gzip size of every affected item and, when `packages/app-sdk/src` changes, the first bytes of each
+  App SDK primitive entry. A change under `tooling/perf/` runs all of it.
 - **Jobs**: `consumer` for the registry, `public/r`, skills and packages; `mockup` (Linux and Windows) for the packages
-  and their checks; `site` for the site, the registry, the packages and docs (the built pages, then the App SDK demo's agent check); `next` for App SDK and the Next example.
+  and their checks; `site` for the site, the registry, the packages and docs (the built pages, then the App SDK demo's agent check); `next` for App SDK and the Next example; `adoption` (`node tooling/app-sdk-adoption/run.mjs --check`, the App SDK
+  adoption benchmark against its baseline) for App SDK, the registry's `ui` and `lib`, and the benchmark itself.
   Docs alone run the site and the formatter. `audit` (`bun audit`) runs only in
   full runs, so an advisory published today fails the nightly run and dependency changes, not an unrelated pull request.
 
@@ -60,3 +62,9 @@ The selector builds the repository's import graph (`graph.mjs`): static and dyna
 `shards.mjs` packs the selected checks of each suite, longest first, into shards of about six minutes (`minutes` in
 `checks.mjs`, from CI's timings: each shard's summary shows the time each check took, to keep them current). The
 `build` job builds the showcase once, and with React Compiler when a compiler check runs, and the shards download it.
+
+The perf budgets run in three parts (`tooling/perf/parts.mjs`), each on a runner of its own: `keys` (the key scenarios
+and the layer counts), `loads` (the first screens and the vitals) and `sizes` (the bundles and the App SDK entries,
+which need no showcase build). A narrowed run starts only the parts with something selected. A kind of budget in no
+part fails the plan, and `passed` fails unless every part the plan asked for passed. `bun run perf:ci` without `--part`
+measures them all in one go, as `--update` must.

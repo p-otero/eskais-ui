@@ -9,7 +9,7 @@ export default function AppSdkSessionGuide() {
       <DocTitle
         eyebrow="App SDK"
         title="Session and app state"
-        description="Sign-in and sign-out against a backend that owns the session, signing out after inactivity in every tab, typed settings with a screen from their schema, and typed state in the URL."
+        description="Sign-in and sign-out against a backend that owns the session, signing out after inactivity in every tab, typed settings with a screen from their fields, and typed state in the URL."
       />
       <AppSdkDemoLink />
       <AppSdkBackendSession />

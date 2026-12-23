@@ -20,6 +20,7 @@ import type { ModelViewerHandle } from "@/components/ui/model-viewer-primitive"
 import { ModelViewerSceneContext, type ModelRig } from "@/components/ui/model-viewer-rig"
 import { isDark, onThemeChange, tokenColor } from "@/components/ui/model-viewer-theme"
 import { assumeType } from "@/lib/narrow"
+import type { ObjectFit } from "@/lib/object-fit"
 
 const flightSeconds = 3.4
 const crossfade = 0.7
@@ -61,7 +62,7 @@ type IntroOptions = {
   /** The photo's width over its height. */
   ratio: number
   /** How the photo fills a stage of another ratio, as the 2D one is drawn. */
-  fit: "contain" | "cover"
+  fit: ObjectFit
   /** The person in the photo, whose pixels fly onto the model; without one, every pixel does. */
   mask: ModelScanMask | null
   /** Where the mask came from, written on the canvas for tooling. */

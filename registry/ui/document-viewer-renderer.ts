@@ -3,7 +3,7 @@ import type { ComponentType } from "react"
 
 import type { DocumentViewerLabels } from "@/components/ui/document-viewer-labels"
 import type { documentViewer, DocumentViewerState } from "@/components/ui/document-viewer-primitive"
-import type { DocumentFormat, LoadedDocument } from "@/components/ui/document-viewer-source"
+import { DocumentFormat, type LoadedDocument } from "@/components/ui/document-viewer-source"
 
 type DocumentViewerApi = PrimitiveHandle<typeof documentViewer>["api"]
 
@@ -27,11 +27,12 @@ type DocumentRendererProps = {
   pdf: DocumentViewerPdfOptions | undefined
 }
 
+const RendererKind = { pdf: DocumentFormat.pdf, docx: DocumentFormat.docx, sheet: "sheet" } as const
+type RendererKind = (typeof RendererKind)[keyof typeof RendererKind]
+
 type RendererModule = { Renderer: ComponentType<DocumentRendererProps> } | { failed: Error }
 
-const loaders: Readonly<
-  Record<"pdf" | "docx" | "sheet", () => Promise<{ Renderer: ComponentType<DocumentRendererProps> }>>
-> = {
+const loaders: Readonly<Record<RendererKind, () => Promise<{ Renderer: ComponentType<DocumentRendererProps> }>>> = {
   pdf: () => import("@/components/ui/document-viewer-pdf").then((module) => ({ Renderer: module.DocumentViewerPdf })),
   docx: () =>
     import("@/components/ui/document-viewer-docx").then((module) => ({ Renderer: module.DocumentViewerDocx })),
@@ -39,7 +40,8 @@ const loaders: Readonly<
     import("@/components/ui/document-viewer-sheet").then((module) => ({ Renderer: module.DocumentViewerSheet })),
 }
 
-const rendererOf = (format: DocumentFormat) => (format === "pdf" || format === "docx" ? format : "sheet")
+const rendererOf = (format: DocumentFormat) =>
+  format === DocumentFormat.pdf || format === DocumentFormat.docx ? format : RendererKind.sheet
 
 const modules = new Map<string, Promise<RendererModule>>()
 

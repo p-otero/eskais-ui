@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-import { fileOf, saveDownload, ServiceErrorKind, ServiceFailure } from "../../src/index.ts"
+import { fileOf } from "../../src/files/download.ts"
+import { saveDownload } from "../../src/entry/blocks.ts"
+import { ServiceErrorKind, ServiceFailure } from "../../src/index.ts"
 
 const answer = (
   body: string,

@@ -15,6 +15,7 @@ import { parseActionRefusal } from "@/lib/action-refusal"
 import { defaultSkyPhotoFov, projectSky } from "@/lib/sky-photo-projection"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -156,9 +157,7 @@ test("it has no axe violations", async () => {
 
 test("an agent finds the picker and its arc, and sets a time or a preset", async () => {
   render(<SunArc label="Meeting time" {...coruna} defaultValue={600} step={1} />)
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const picker = entries.find((entry) => entry.label === "Meeting time")
   expect(picker?.actions).toEqual(expect.arrayContaining(["setTime", "sunrise", "sunset", "solarNoon"]))

@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, resolve } from "node:path"
 
-import { importsOf } from "./checks"
+import { importsOf, reexportsOf } from "./checks"
 import { itemStylesheet, resolveIcons } from "./registry-css"
 import {
   RegistrySources,
@@ -29,6 +29,7 @@ import {
   toPosix,
   type MockupProject,
 } from "./project"
+import { shadcnVersion } from "./version"
 
 export type { RegistryItem, RegistryItemFile, RegistrySource } from "./registry-sources"
 
@@ -210,6 +211,10 @@ function relativeFrom(from: string, path: string): string {
   return shown.startsWith(".") ? shown : `./${shown}`
 }
 
+function modulesOf(source: string, file: string) {
+  return [...importsOf(source, file), ...reexportsOf(source, file)]
+}
+
 export function mockupTsconfigPath(mockup: string): string {
   return join(mockup, "tsconfig.json")
 }
@@ -218,7 +223,7 @@ export function mockupTsconfigPath(mockup: string): string {
 function siblingPackages(project: MockupProject, files: Iterable<string>): LocatedPackage[] {
   const names = new Set(
     [...files].flatMap((file) =>
-      importsOf(readFileSync(file, "utf8"))
+      modulesOf(readFileSync(file, "utf8"), file)
         .map(({ specifier }) => bareName(specifier))
         .filter((name) => name !== null),
     ),
@@ -247,7 +252,7 @@ function writeMockupTsconfig(
     mapped[pattern] ??= []
     mapped[pattern]?.push(relativeFrom(from, path))
   }
-  for (const entry of paths.entries) add(entry.pattern, resolve(paths.base, entry.target))
+  for (const entry of paths.entries) add(entry.pattern, resolve(entry.base ?? paths.base, entry.target))
   for (const { name, dir } of siblings) {
     add(name, dir)
     add(`${name}/*`, join(dir, "*"))
@@ -280,7 +285,7 @@ export async function prepareRegistry(
 ): Promise<PreparedRegistry> {
   const wanted = new Set(
     files.flatMap((file) =>
-      importsOf(readFileSync(file, "utf8"))
+      modulesOf(readFileSync(file, "utf8"), file)
         .map(({ specifier }) => specifier)
         .filter((specifier) => specifier.startsWith(REGISTRY_PREFIX))
         .map((specifier) => specifier.slice(REGISTRY_PREFIX.length)),
@@ -309,7 +314,7 @@ export async function prepareRegistry(
   const install = found
     .map((entry) => ({
       item: entry.item.name,
-      command: `npx shadcn@latest add ${installAddress(entry)}`,
+      command: `npx shadcn@${shadcnVersion} add ${installAddress(entry)}`,
     }))
     .toSorted((left, right) => left.item.localeCompare(right.item))
   const cache = registryCache(found)

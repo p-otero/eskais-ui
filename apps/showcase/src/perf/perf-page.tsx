@@ -20,6 +20,10 @@ const instruments = () => import("./perf-instruments")
 const sky = () => import("./perf-live-sky")
 const signs = () => import("./perf-signs")
 const retro = () => import("./perf-retro")
+const eventCalendar = () => import("./perf-event-calendar")
+const marks = () => import("./perf-marks")
+const nodeCanvas = () => import("./perf-node-canvas")
+const json = () => import("./perf-json")
 
 const scenarios: Record<string, () => Promise<Render>> = {
   "list-1k": () =>
@@ -44,8 +48,16 @@ const scenarios: Record<string, () => Promise<Render>> = {
     collections().then(({ BoardScenario }) => () => <BoardScenario view="table" />),
   calendar: () =>
     collections().then(({ CalendarScenario }) => () => <CalendarScenario />),
+  "event-calendar-week": () =>
+    eventCalendar().then(({ EventCalendarScenario }) => () => <EventCalendarScenario view="week" />),
+  "event-calendar-month": () =>
+    eventCalendar().then(({ EventCalendarScenario }) => () => <EventCalendarScenario view="month" />),
+  "node-canvas": () =>
+    nodeCanvas().then(({ NodeCanvasScenario }) => () => <NodeCanvasScenario />),
   "log-viewer": () =>
     collections().then(({ LogViewerScenario }) => () => <LogViewerScenario />),
+  "json-viewer": () =>
+    json().then(({ JsonViewerScenario }) => () => <JsonViewerScenario />),
   overlays: () =>
     overlays().then(({ OverlaysScenario }) => () => <OverlaysScenario />),
   typing: () =>
@@ -84,6 +96,10 @@ const scenarios: Record<string, () => Promise<Render>> = {
     retro().then(({ RetroTvScenario }) => () => <RetroTvScenario />),
   "pill-dialog": () =>
     retro().then(({ PillDialogScenario }) => () => <PillDialogScenario />),
+  marks: () =>
+    marks().then(({ MarksScenario }) => () => <MarksScenario marked />),
+  "marks-none": () =>
+    marks().then(({ MarksScenario }) => () => <MarksScenario marked={false} />),
   "server-list": () =>
     server().then(({ ServerListScenario }) => () => <ServerListScenario />),
 }

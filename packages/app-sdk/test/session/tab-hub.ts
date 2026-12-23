@@ -1,4 +1,4 @@
-import type { TabChannel } from "../../src/index.ts"
+import type { TabChannel } from "../../src/entry/auth.ts"
 
 /** Channels that reach each other, like one app's tabs, without a `BroadcastChannel`. */
 export function tabHub() {

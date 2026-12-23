@@ -29,7 +29,7 @@ export const checks = [
   },
   { id: "icon-tooltip", script: "tooling/icon-tooltip-check.mjs", suites: ["showcase", "compiler"], minutes: 0.4 },
   { id: "shell", script: "tooling/shell-check.mjs", suites: ["showcase", "compiler"], minutes: 0.6, exclusive: true },
-  { id: "touch", script: "tooling/touch-check.mjs", suites: ["showcase", "compiler"], minutes: 0.7 },
+  { id: "touch", script: "tooling/touch-check.mjs", suites: ["showcase", "compiler"], minutes: 0.9 },
   {
     id: "live-training",
     script: "tooling/live-training-check.mjs",
@@ -44,6 +44,13 @@ export const checks = [
     minutes: 0.6,
     exclusive: true,
   },
+  {
+    id: "first-screen",
+    script: "tooling/first-screen-check.mjs",
+    suites: ["showcase", "compiler"],
+    demos: ["backoffice"],
+    minutes: 0.4,
+  },
   { id: "calendar", script: "tooling/calendar-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   {
     id: "schedule-gantt",
@@ -52,6 +59,9 @@ export const checks = [
     minutes: 0.2,
     exclusive: true,
   },
+  { id: "event-calendar", script: "tooling/event-calendar-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
+  { id: "node-canvas", script: "tooling/node-canvas-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
+  { id: "recurrence", script: "tooling/recurrence-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "press", script: "tooling/press-check.mjs", suites: ["showcase"], minutes: 0.2 },
   { id: "popover", script: "tooling/popover-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "color-picker", script: "tooling/color-picker-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
@@ -101,6 +111,12 @@ export const checks = [
   { id: "find", script: "tooling/find-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   { id: "server-data", script: "tooling/server-data-check.mjs", suites: ["showcase", "compiler"], minutes: 0.4 },
   { id: "app-sdk", script: "tooling/app-sdk-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
+  {
+    id: "appearance-menu",
+    script: "tooling/appearance-menu-check.mjs",
+    suites: ["showcase", "compiler"],
+    minutes: 0.2,
+  },
   { id: "conversation", script: "tooling/conversation-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   {
     id: "voice-input",
@@ -109,6 +125,8 @@ export const checks = [
     minutes: 0.2,
     exclusive: true,
   },
+  { id: "page-assistant", script: "tooling/page-assistant-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
+  { id: "page-copilot", script: "tooling/page-copilot-check.mjs", suites: ["showcase", "compiler"], minutes: 0.2 },
   { id: "glass", script: "tooling/glass-check.mjs", suites: ["showcase"], minutes: 0.4, exclusive: true },
   { id: "print", script: "tooling/print-check.mjs", suites: ["showcase", "compiler"], minutes: 0.3 },
   {
@@ -159,6 +177,7 @@ export const checks = [
     exclusive: true,
   },
   { id: "log-viewer", script: "tooling/log-viewer-check.mjs", suites: ["showcase"], minutes: 0.2 },
+  { id: "json-editor", script: "tooling/json-editor-check.mjs", suites: ["showcase", "compiler"], minutes: 0.4 },
   {
     id: "terminal",
     script: "tooling/terminal-check.mjs",

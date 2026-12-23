@@ -1,9 +1,16 @@
 import { definePrimitive, dispatch, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
-import { adjustTimer, pauseTimer, resumeTimer, type CountdownTimer } from "@/lib/countdown-timer"
+import { adjustTimer, CountdownStatus, type CountdownTimer, pauseTimer, resumeTimer } from "@/lib/countdown-timer"
 
-type TimerChangeReason = "adjust" | "pause" | "resume" | "skip" | "finish"
+export const TimerChangeReason = {
+  adjust: "adjust",
+  pause: "pause",
+  resume: "resume",
+  skip: "skip",
+  finish: "finish",
+} as const
+export type TimerChangeReason = (typeof TimerChangeReason)[keyof typeof TimerChangeReason]
 
 /** `late`, on `finish`: the deadline passed while the page was hidden or before the bar mounted. */
 type TimerChangeDetails = ChangeDetails<TimerChangeReason> & { late?: boolean }
@@ -41,7 +48,7 @@ const timerBar = definePrimitive({
       pause(event?: Event) {
         const timer = current()
         if (!timer) return unavailable("pause", noTimer, { event })
-        if (timer.status === "paused") return true
+        if (timer.status === CountdownStatus.paused) return true
         const next = pauseTimer(timer)
         if (next === null) return unavailable("pause", "isn't available: the timer is over", { event })
         return settled(emit(next, "pause", event), "pause", { event })
@@ -49,7 +56,7 @@ const timerBar = definePrimitive({
       resume(event?: Event) {
         const timer = current()
         if (!timer) return unavailable("resume", noTimer, { event })
-        if (timer.status === "running") return true
+        if (timer.status === CountdownStatus.running) return true
         return settled(emit(resumeTimer(timer), "resume", event), "resume", { event })
       },
       skip(event?: Event) {
@@ -68,4 +75,4 @@ const timerBar = definePrimitive({
 })
 
 export { timerBar }
-export type { TimerBarOptions, TimerChangeDetails, TimerChangeReason }
+export type { TimerBarOptions, TimerChangeDetails }

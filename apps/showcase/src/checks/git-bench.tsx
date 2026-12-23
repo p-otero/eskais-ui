@@ -25,11 +25,12 @@ function benchFiles(count: number): GitTreeFile[] {
 
 // Perf: built before the clock starts, as a server's response would be, and only on the bench pages.
 const commitCount = Number(params.get("commits") ?? 50_000)
+const ALL_MERGES = "all"
 const branchCount = Number(params.get("branches") ?? 0)
 const branched = demo === "commit-bench" && branchCount > 0 ? branchedCommits(commitCount, branchCount, NOW) : undefined
 const commits: Commit[] = demo === "commit-bench" ? (branched?.commits ?? generatedCommits(commitCount, NOW)) : []
 const merges =
-  params.get("expanded") === "all"
+  params.get("expanded") === ALL_MERGES
     ? commits.filter((commit) => commit.parents.length > 1).map((commit) => commit.id)
     : []
 const files: GitTreeFile[] = demo === "git-tree-bench" ? benchFiles(Number(params.get("files") ?? 100_000)) : []

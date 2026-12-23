@@ -1,0 +1,23 @@
+{
+  "id": "a-fetch-crud-staged",
+  "base": "a-fetch-crud",
+  "title": "Tickets on fetch and useState, at stages 0 and 1",
+  "kind": "migration",
+  "summary": "The same tickets app moved only as far as stages 0 and 1: its create and toggle become actions it runs as `app.as(user)`, then TanStack Query reads its list under its own key and runs the actions through `mutationOptionsOf`. No `DataLayer`, no resource, its URL code and data untouched.",
+  "steps": [
+    {
+      "id": "01-actions",
+      "title": "Stage 0: the create and the toggle as actions, run as the app's user",
+      "piece": "defineAction({ run }) over the app's functions + defineApp + app.as(user).run",
+      "doc": "adopting.md, Stages 0 and 1",
+      "patterns": ["handWrite"]
+    },
+    {
+      "id": "02-query",
+      "title": "Stage 1: TanStack Query reads the list, mutationOptionsOf runs the actions",
+      "piece": "useQuery with the app's key + mutationOptionsOf on the app's own QueryClient",
+      "doc": "adopting.md, Stages 0 and 1",
+      "patterns": ["fetchInEffect"]
+    }
+  ]
+}

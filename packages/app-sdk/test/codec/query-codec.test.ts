@@ -6,12 +6,11 @@ import {
   listParam,
   PageStyle,
   QueryPreset,
-  restService,
-  SortDirection,
   SortSyntax,
-  tokenParam,
   type QueryState,
-} from "../../src/index.ts"
+} from "../../src/entry/auth.ts"
+import { restService, SortDirection } from "../../src/index.ts"
+import { tokenParam } from "../../src/codec/params.ts"
 
 const { asc, desc } = SortDirection
 

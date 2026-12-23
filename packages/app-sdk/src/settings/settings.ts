@@ -1,328 +1,93 @@
-import { isEditConflictError } from "../concurrency/concurrency.ts"
-import { ValueType } from "../core/constants.ts"
-import type { Version } from "../core/contracts.ts"
-import { classifyError, type AppError } from "../errors/define-errors.ts"
-import { isNumber, isRecord, isString } from "../core/guards.ts"
-import { refuse, toAllowed, type Allowed } from "../core/refusal.ts"
-import { issueText } from "../resource/form-schema.ts"
-import { issuePath, type StandardResult, type StandardSchema } from "../resource/schema.ts"
-import { tabChannel, type TabChannel } from "../session/tab-channel.ts"
-import type { Session } from "../session/session.ts"
-import { packageText } from "../i18n/app-locale.ts"
-import type { Text } from "../i18n/locale.ts"
-import { localPreferences, type PreferencesStore } from "../preferences/stores.ts"
-import { isCookiePreferences, type CookieReader } from "../preferences/cookie.ts"
+import { isString, keysOf } from "../core/guards.ts"
+import { Stage } from "../field/field-constants.ts"
+import { bodyOf } from "../field/body-of.ts"
+import type { Fields } from "../field/field.ts"
+import type { FieldsRow, FieldsWords, NeedsMatch } from "../field/field-types.ts"
+import { sourceLabels } from "../field/source-labels.ts"
+import { ruleIssue } from "../forms/field-checks.ts"
+import type { CatalogPlace } from "../i18n/translate.ts"
+import { resolveText, type Text } from "../i18n/locale.ts"
+import type { StandardResult, StandardSchema } from "../resource/standard-schema.ts"
+import { createSettings, type Settings, type SettingsOptions } from "./settings-core.ts"
+import { settingsPlace } from "./settings-item.ts"
+import { settingsKit } from "./settings-kit.ts"
 
-export const SettingsScope = { user: "user", app: "app" } as const
-export type SettingsScope = (typeof SettingsScope)[keyof typeof SettingsScope]
+export {
+  SettingsScope,
+  type Settings,
+  type SettingsConflict,
+  type SettingsOptions,
+  type SettingsSnapshot,
+  type SettingsWriteOptions,
+} from "./settings-core.ts"
 
-/** Asked of the session's `can` with `{ resource: "settings", row: id }`. */
-export const SettingsAction = { update: "settings.update" } as const
-export type SettingsAction = (typeof SettingsAction)[keyof typeof SettingsAction]
+/** The values of settings, from their fields: each one always there, since it has a default. */
+export type SettingsValues<Fs> = { [K in keyof FieldsRow<Fs>]: FieldsRow<Fs>[K] }
 
-export type SettingsOptions<Values> = {
-  /** Stored under `settings.<id>`; worded by the catalog's `settings.<id>.fields`. */
-  id: string
-  /** Checks every write, and a stored value as it's read: a field that fails takes its default. */
-  schema: StandardSchema<unknown, Values>
-  defaults: Values
-  /** Default `localPreferences()`. `cookiePreferences()` lets a Next.js server render the chosen value. */
-  storage?: PreferencesStore
-  /** Default `SettingsScope.user`. An `app` scope's writes ask the session's `can(SettingsAction.update)`. */
-  scope?: SettingsScope
-  /** A change shows in the app's other tabs. Default true. */
-  crossTab?: boolean
-  /** Default the catalog's `settings.<id>.title`. */
-  label?: Text
-  channel?: TabChannel
-  /**
-   * The stored record's version field, for settings kept as one backend record: a write sends the version it read and
-   * takes the one the store answers; a newer one on the server fails it as a `conflict`, which `reload` or
-   * `saveAnyway` settles.
-   */
-  version?: string
+/** Settings from their fields: what each holds, its limits, its words and its control, said once. */
+export type SettingsDeclaration<Fs extends Fields> = Omit<
+  SettingsOptions<SettingsValues<Fs>>,
+  "schema" | "inputFields"
+> & {
+  /** Field functions, in the order the screen shows them; each value is checked on a write and as it's read. */
+  fields: Fs
+  /** The rules that read several values; each answer shows beside the field it names. */
+  check?: (values: SettingsValues<Fs>) => { readonly [K in keyof Fs]?: Text | undefined } | undefined
 }
 
-/** A versioned write that found newer settings on the server. */
-export type SettingsConflict<Values> = {
-  /** The values the write sent, which `saveAnyway` sends again. */
-  mine: Values
-  /** The server's settings, when the failure carried them. */
-  current: Values | undefined
+/** What `translate` words in another language: the settings' title and their fields' words. */
+export type SettingsWorded<Fs> = {
+  readonly "~words": { readonly title: string; readonly fields: FieldsWords<Fs> }
+  readonly "~catalog": CatalogPlace
 }
 
-export type SettingsSnapshot<Values> = {
-  readonly values: Values
-  /** Until then `values` are the defaults, or the server's. */
-  readonly loaded: boolean
-  readonly isPending: boolean
-  /** The last write's failure; its change was rolled back. */
-  readonly error: AppError | undefined
-  /** With `version`, the one the next write sends. */
-  readonly version: Version | undefined
-  /** With `version`, a write over newer settings until `reload` or `saveAnyway`. */
-  readonly conflict: SettingsConflict<Values> | undefined
-}
-
-export type SettingsWriteOptions = {
-  session?: Session | undefined
-  notAllowed?: string
-}
-
-export type Settings<Values> = {
-  readonly id: string
-  readonly options: SettingsOptions<Values>
-  readonly scope: SettingsScope
-  readonly storage: PreferencesStore
-  getSnapshot(): SettingsSnapshot<Values>
-  subscribe(listener: () => void): () => void
-  /** A field the schema rejects keeps its default. */
-  read(raw: unknown): Values
-  /** The defaults unless `storage` is `cookiePreferences`. */
-  fromCookies(cookies: CookieReader): Values
-  load(): Promise<Values>
-  check(options?: SettingsWriteOptions): Allowed
-  /**
-   * Shows the values before the store answers; a failed write puts them back and keeps the error in the snapshot.
-   * Refused, with the reason, for a value the schema rejects or a session that may not.
-   */
-  set(patch: Partial<Values>, options?: SettingsWriteOptions): Promise<Allowed>
-  /** `set` for values from outside TypeScript, which the schema checks. */
-  apply(input: unknown, options?: SettingsWriteOptions): Promise<Allowed>
-  /** Whether `apply(input)` would be accepted, synchronously and without writing. */
-  checkApply(input: unknown, options?: SettingsWriteOptions): Allowed
-  reset(options?: SettingsWriteOptions): Promise<Allowed>
-  /** Reads the server's settings and version again, dropping the conflict and the edit it held. */
-  reload(): Promise<Values>
-  /** Sends the conflict's values again over the newer version; refused without a conflict. */
-  saveAnyway(options?: SettingsWriteOptions): Promise<Allowed>
-  /** Browser only. Returns the cleanup. Attached twice, it reads the store and opens the tab channel once. */
-  attach(): () => void
-}
-
-const channelName = (id: string) => `app-sdk-settings:${id}`
-
-function synchronous<Values>(result: StandardResult<Values> | Promise<StandardResult<Values>>): StandardResult<Values> {
-  if (result instanceof Promise) throw new TypeError("defineSettings needs a schema that validates synchronously.")
-  return result
-}
-
-export function defineSettings<Values extends object>(options: SettingsOptions<Values>): Settings<Values> {
-  const schema = options.schema
-  const storage = options.storage ?? localPreferences()
-  const scope = options.scope ?? SettingsScope.user
-  const { id } = options
-  const storageKey = `settings.${id}`
-  const defaults = options.defaults
-  const versionField = options.version
-  let snapshot: SettingsSnapshot<Values> = {
-    values: defaults,
-    loaded: false,
-    isPending: false,
-    error: undefined,
-    version: undefined,
-    conflict: undefined,
-  }
-  let confirmed = defaults
-  let queue: Promise<unknown> = Promise.resolve()
-  let channel: TabChannel | undefined
-  let attached = 0
-  let detach: (() => void) | undefined
-  const listeners = new Set<() => void>()
-
-  const write = (next: Partial<SettingsSnapshot<Values>>) => {
-    snapshot = { ...snapshot, ...next }
-    for (const listener of listeners) listener()
-  }
-
-  function read(raw: unknown): Values {
-    let given: Record<string, unknown> = {
-      ...(isRecord(defaults) ? defaults : {}),
-      ...(isRecord(raw) ? raw : {}),
-    }
-    for (;;) {
-      const result = synchronous(schema["~standard"].validate(given))
-      if (result.issues === undefined) return result.value
-      const rejected = new Set(result.issues.map((issue) => issuePath(issue).split(".")[0] ?? ""))
-      const fallback: Record<string, unknown> = isRecord(defaults) ? defaults : {}
-      const next = Object.fromEntries(
-        Object.entries(given).map(([key, value]) => [key, rejected.has(key) ? fallback[key] : value]),
-      )
-      if (Object.keys(given).every((key) => next[key] === given[key])) return defaults
-      given = next
-    }
-  }
-
-  const versionOf = (stored: unknown): Version | undefined => {
-    if (versionField === undefined || !isRecord(stored)) return undefined
-    const value = stored[versionField]
-    return isString(value) || isNumber(value) ? value : undefined
-  }
-
-  const stamped = (values: Values) =>
-    versionField === undefined ? values : { ...values, [versionField]: snapshot.version }
-
-  const loadSync = () => {
-    if (snapshot.loaded || snapshot.isPending || typeof window === ValueType.undefined) return
-    const stored = storage.get(storageKey)
-    if (stored instanceof Promise) return
-    confirmed = read(stored)
-    snapshot = {
-      ...snapshot,
-      values: confirmed,
-      loaded: true,
-      version: versionOf(stored),
-    }
-  }
-
-  function failed(failure: AppError, next: Values): Partial<SettingsSnapshot<Values>> {
-    if (versionField === undefined || !isEditConflictError(failure, true)) return { error: failure }
-    const current = failure.current === undefined ? undefined : read(failure.current)
-    const newer = versionOf(failure.current)
-    return {
-      error: failure,
-      conflict: { mine: next, current },
-      ...(newer === undefined ? {} : { version: newer }),
-    }
-  }
-
-  function check(given: SettingsWriteOptions = {}): Allowed {
-    if (scope !== SettingsScope.app || !given.session) return true
-    return toAllowed(
-      given.session.can(SettingsAction.update, {
-        resource: "settings",
-        row: id,
-      }),
-      given.notAllowed ?? "",
-    )
-  }
-
-  function resolve(input: unknown, given: SettingsWriteOptions): Allowed | { next: Values } {
-    const allowed = check(given)
-    if (allowed !== true) return allowed
-    if (!isRecord(input)) return refuse("settings take a record of values")
-    loadSync()
-    const result = synchronous(schema["~standard"].validate({ ...snapshot.values, ...input }))
-    return result.issues === undefined ? { next: result.value } : refuse(issueText(result.issues))
-  }
-
-  async function apply(input: unknown, given: SettingsWriteOptions = {}): Promise<Allowed> {
-    const resolved = resolve(input, given)
-    if (!isRecord(resolved) || !("next" in resolved)) return resolved
-    const next = resolved.next
-    write({
-      values: next,
-      isPending: true,
-      error: undefined,
-      conflict: undefined,
+function checking<Values extends object>(
+  schema: StandardSchema<unknown, Record<string, unknown>>,
+  defaults: Values,
+  check: ((values: Values) => Readonly<Record<string, Text | undefined>> | undefined) | undefined,
+): StandardSchema<unknown, Values> {
+  const settle = (result: StandardResult<Record<string, unknown>>): StandardResult<Values> => {
+    if (result.issues !== undefined) return result
+    // Spec: a store may keep more beside the values, as their version; the settings hold only their own.
+    const { value: given } = result
+    const value = Object.assign({ ...defaults }, Object.fromEntries(keysOf(defaults).map((key) => [key, given[key]])))
+    const issues = Object.entries(check?.(value) ?? {}).flatMap(([key, text]) => {
+      const message = resolveText(text)
+      return message === undefined || message === "" ? [] : [ruleIssue([key], message)]
     })
-    const stored = queue.then(() => storage.set(storageKey, stamped(next)))
-    queue = stored.catch(() => undefined)
-    try {
-      const answer: unknown = await stored
-      confirmed = next
-      const version = versionOf(answer) ?? snapshot.version
-      channel?.post({ values: next, version })
-      write(snapshot.values === next ? { isPending: false, version } : { version })
-      return true
-    } catch (error) {
-      const failure = classifyError(error, undefined)
-      const settled = failed(failure, next)
-      write(snapshot.values === next ? { values: confirmed, isPending: false, ...settled } : settled)
-      return refuse(failure.message)
-    }
+    return issues.length === 0 ? { value } : { issues }
   }
-
-  async function load() {
-    const stored = await storage.get(storageKey)
-    confirmed = read(stored)
-    write({ values: confirmed, loaded: true, version: versionOf(stored) })
-    return confirmed
-  }
-
+  const { version, vendor, validate } = schema["~standard"]
   return {
-    id,
-    options,
-    scope,
-    storage,
-    getSnapshot() {
-      loadSync()
-      return snapshot
-    },
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    read,
-    fromCookies: (cookies) => read(isCookiePreferences(storage) ? storage.read(cookies, storageKey) : undefined),
-    load,
-    async reload() {
-      const values = await load()
-      write({ conflict: undefined, error: undefined })
-      return values
-    },
-    async saveAnyway(given = {}) {
-      const conflict = snapshot.conflict
-      if (!conflict) return refuse(packageText("editConflict.noConflict"))
-      if (conflict.current === undefined) write({ version: versionOf(await storage.get(storageKey)) })
-      return apply(conflict.mine, given)
-    },
-    check,
-    checkApply(input, given = {}) {
-      const resolved = resolve(input, given)
-      return isRecord(resolved) && "next" in resolved ? true : resolved
-    },
-    apply,
-    set: apply,
-    reset: (given) => apply(defaults, given),
-    attach() {
-      attached += 1
-      if (attached === 1) detach = start()
-      let done = false
-      return () => {
-        if (done) return
-        done = true
-        attached -= 1
-        if (attached > 0) return
-        detach?.()
-        detach = undefined
-      }
+    "~standard": {
+      version,
+      vendor,
+      validate: (value) => {
+        const result = validate(value)
+        return result instanceof Promise ? result.then(settle) : settle(result)
+      },
     },
   }
+}
 
-  function start() {
-    let active = true
-    void Promise.resolve(storage.get(storageKey)).then(
-      (stored) => {
-        if (!active || snapshot.isPending) return
-        confirmed = read(stored)
-        write({ values: confirmed, loaded: true, version: versionOf(stored) })
-      },
-      (error: unknown) => {
-        if (active) write({ loaded: true, error: classifyError(error, undefined) })
-      },
-    )
-    if (options.crossTab !== false) channel = options.channel ?? tabChannel(channelName(id))
-    const off =
-      channel &&
-      channel.onMessage((message) => {
-        if (!isRecord(message) || snapshot.isPending) return
-        confirmed = read(message.values)
-        const version = versionOf({ [versionField ?? ""]: message.version })
-        write({
-          values: confirmed,
-          loaded: true,
-          error: undefined,
-          ...(version === undefined ? {} : { version }),
-        })
-      })
-    return () => {
-      active = false
-      off?.()
-      if (!options.channel) channel?.close()
-      channel = undefined
-    }
+/**
+ * The person's or the app's settings, from their fields:
+ * `defineSettings({ id: "store", fields: { rows: number({ label: "Rows", min: 10 }) }, defaults: { rows: 25 } })`.
+ */
+export function defineSettings<const Fs extends Fields>(
+  options: SettingsDeclaration<Fs> & NeedsMatch<Fs>,
+): Settings<SettingsValues<Fs>> & SettingsWorded<Fs> {
+  const given: SettingsDeclaration<Fs> = options
+  const { fields, check, ...rest } = given
+  const schema = bodyOf(fields, Stage.create)
+  const { id, label } = options
+  const settings = createSettings<SettingsValues<Fs>>(
+    { ...rest, schema: checking(schema, options.defaults, check), inputFields: fields },
+    settingsKit,
+  )
+  const worded: SettingsWorded<Fs> = {
+    "~words": { title: isString(label) ? label : id, fields: sourceLabels<Fs>(fields) },
+    "~catalog": settingsPlace(id),
   }
+  return Object.assign(settings, worded)
 }

@@ -39,16 +39,17 @@ export const settingsExamples: readonly Example[] = [
   {
     title: "notifications.ts",
     lead: "Each person's notification preferences, stored by your API so they follow them to any device.",
-    code: `export const Digest = { never: "never", daily: "daily", weekly: "weekly" } as const
+    code: `export const digest = defineValues({ never: "Never", daily: "Every day", weekly: "Every week" })
 
 export const notifications = defineSettings({
   id: "notifications",
-  schema: z.object({
-    assignedToMe: z.boolean(),
-    mentions: z.boolean(),
-    digest: z.enum(Digest),
-  }),
-  defaults: { assignedToMe: true, mentions: true, digest: Digest.daily },
+  label: "Notifications",
+  fields: {
+    assignedToMe: flag({ label: "Tickets assigned to me" }),
+    mentions: flag({ label: "Mentions" }),
+    digest: choice(digest, { label: "Email digest" }),
+  },
+  defaults: { assignedToMe: true, mentions: true, digest: digest.values.daily },
   storage: remotePreferences({ get: (key) => api.getPreference(key), set: (key, value) => api.setPreference(key, value) }),
 })`,
   },
@@ -57,13 +58,18 @@ export const notifications = defineSettings({
     lead: "Company-wide invoicing settings only admins change; everyone else sees them read-only.",
     code: `export const invoicing = defineSettings({
   id: "invoicing",
+  label: "Invoicing",
   scope: SettingsScope.app, // asks the session's can("settings.update") before a write
-  schema: z.object({ prefix: z.string().max(6), dueDays: z.number().int().min(0).max(120), footer: z.string() }),
+  fields: {
+    prefix: text({ label: "Number prefix", maxLength: 6 }),
+    dueDays: number({ label: "Days to pay", integer: true, min: 0, max: 120 }),
+    footer: text({ label: "Footer", format: TextFormat.multiline }),
+  },
   defaults: { prefix: "INV-", dueDays: 30, footer: "" },
   storage: servicePreferences(restService("/api/company-settings")),
 })
 
-<NavSettings settings={invoicing} /> // fields from the schema, off with the reason for a viewer`,
+<NavSettings settings={invoicing} /> // a control per field, off with the reason for a viewer`,
   },
   {
     title: "table-density.tsx",

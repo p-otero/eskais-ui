@@ -6,11 +6,12 @@ import { Drawer, DrawerBackdrop, DrawerContent, DrawerTitle } from "@/components
 import { Resizable, ResizableHandle, ResizablePanel } from "@/components/ui/resizable"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
 import type { DocumentWorkspaceState } from "@/components/ui/use-document-workspace-state"
+import type { Align } from "@/lib/align"
 
 type WorkspaceDrawerProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  side: "start" | "end"
+  side: Exclude<Align, typeof Align.center>
   title: string
   finalFocus: ComponentProps<typeof DrawerContent>["finalFocus"]
   onClosed: () => void

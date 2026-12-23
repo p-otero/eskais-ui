@@ -1,4 +1,10 @@
-type Quality = "measured" | "estimated" | "derived" | "unknown"
+export const Quality = {
+  measured: "measured",
+  estimated: "estimated",
+  derived: "derived",
+  unknown: "unknown",
+} as const
+export type Quality = (typeof Quality)[keyof typeof Quality]
 
 interface Quantity {
   value: number | null
@@ -48,16 +54,18 @@ function defaultFormat(locale: string | undefined) {
 function formatQuantity(quantity: Quantity, options: FormatQuantityOptions = {}): FormattedQuantity {
   const labels = { ...defaultQuantityLabels, ...options.labels }
   const { value, source } = quantity
-  const known = quantity.quality !== "unknown" && value !== null && Number.isFinite(value)
+  const known = quantity.quality !== Quality.unknown && value !== null && Number.isFinite(value)
   const quality: Quality = known ? quantity.quality : "unknown"
-  const title = quality === "measured" && !source ? undefined : [labels[quality], source].filter(Boolean).join(": ")
+  const title =
+    quality === Quality.measured && !source ? undefined : [labels[quality], source].filter(Boolean).join(": ")
 
   if (!known) return { text: UNKNOWN_TEXT, srText: labels.unknown, title, quality }
 
   const number = options.format ? options.format(value) : defaultFormat(options.locale).format(value)
-  if (quality === "estimated") return { text: `~${number}`, srText: `${number} (${labels.estimated})`, title, quality }
+  if (quality === Quality.estimated)
+    return { text: `~${number}`, srText: `${number} (${labels.estimated})`, title, quality }
   return { text: number, srText: number, title, quality }
 }
 
 export { defaultQuantityLabels, formatQuantity, isQuantity }
-export type { FormatQuantityOptions, FormattedQuantity, Quality, Quantity, QuantityLabels }
+export type { FormatQuantityOptions, FormattedQuantity, Quantity, QuantityLabels }

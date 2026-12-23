@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
 
+const COMMA = ","
+
 const themeFiles = ["theme.css", "theme-compact.css", "theme-glass.css", "theme-liquid.css", "palettes.css"]
 const sheets = themeFiles.map((file) => ({
   file,
@@ -36,7 +38,7 @@ function selectorList(selector: string) {
   for (const char of selector) {
     if (char === "(") depth++
     if (char === ")") depth--
-    if (char === "," && depth === 0) parts.push("")
+    if (char === COMMA && depth === 0) parts.push("")
     else parts[parts.length - 1] += char
   }
   return parts.map((part) => part.trim())

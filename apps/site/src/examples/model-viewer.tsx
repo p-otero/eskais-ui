@@ -29,10 +29,13 @@ const expressions = [
 // Where the head is, in the model's own units, for a close-up.
 const face = { center: [0, 0.84, 0.04] as [number, number, number], radius: 0.16 }
 
+const DemoFraming = { full: "full", face: "face" } as const
+type DemoFraming = (typeof DemoFraming)[keyof typeof DemoFraming]
+
 export default function ModelViewerDemo() {
   const [values, setValues] = useState<Record<string, number>>({ Smile: 0.3 })
   const [style, setStyle] = useState<keyof typeof styles>("soft")
-  const [framing, setFraming] = useState<"full" | "face">("full")
+  const [framing, setFraming] = useState<DemoFraming>(DemoFraming.full)
   const weights = Object.fromEntries(
     expressions.flatMap(({ names, label }) => names.map((name) => [name, values[label] ?? 0])),
   )
@@ -43,7 +46,7 @@ export default function ModelViewerDemo() {
           model={styles[style]}
           alt="A 3D character with a red bob, in a blue T-shirt and dark trousers"
           aspectRatio={3 / 4}
-          framing={framing === "face" ? face : "full"}
+          framing={framing === DemoFraming.face ? face : DemoFraming.full}
           expressions={weights}
           onModelLoad={restyle}
           summary="A standing character with dark skin and a red fringed bob, in a blue T-shirt, dark trousers and white socks. Clips: idle, wave."
@@ -61,7 +64,7 @@ export default function ModelViewerDemo() {
           <SegmentedControl
             aria-label="Framing"
             value={framing}
-            onValueChange={(next) => next && setFraming(next as "full" | "face")}
+            onValueChange={(next) => next && setFraming(next as DemoFraming)}
           >
             <SegmentedControlIndicator />
             <SegmentedControlItem value="full">Full body</SegmentedControlItem>

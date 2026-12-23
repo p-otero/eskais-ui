@@ -1,30 +1,33 @@
 import type { CallContext, Page, Query } from "../core/contracts.ts"
-import { isString } from "../core/guards.ts"
-import { localeOr } from "../i18n/app-locale.ts"
+import { isRecord, isString } from "../core/guards.ts"
+import { localeOr } from "../i18n/current-locale.ts"
 import { formatMessage } from "../i18n/format.ts"
 import type { Text } from "../i18n/locale.ts"
 import { warnInDevelopment } from "../navigation/shortcuts.ts"
 import { shownValues } from "./amounts.ts"
-import { plainColumn, type ColumnWords } from "./plain-columns.ts"
-import type { EmbeddedColumn } from "./relations.ts"
-import { plainValues } from "./resource-texts.ts"
+import { resolvedColumn } from "../field/field-column.ts"
+import type { FieldTexts } from "../field/field-words.ts"
+import type { AnyField, Fields } from "../field/field.ts"
+import { plainValues, type ResourceTexts } from "./resource-texts.ts"
+import { showsTo } from "../permissions/permissions.ts"
+import type { Session } from "../session/session.ts"
 import type { Path, ResolvedColumn } from "./resource-types.ts"
-import { isValidationFailure, issuePath, validate, type Introspect, type StandardSchema } from "./schema.ts"
-
-/** One of a summary's fields, shown as a table column shows a value: `{ key: "paid", as: ColumnKind.currency }`. */
-export type SummaryStat<S> = EmbeddedColumn<S> & { key: Path<S> }
+import { isValidationFailure, issuePath, validate, type StandardSchema } from "./schema.ts"
 
 /**
  * What a list's answer says beside its rows, over every row that matches: slots in use, a total, a count per status.
  * It is read, cached and refreshed with its page.
  */
-export type ResourceSummaryOptions<S> = {
+export type ResourceSummaryOptions<S, Stat extends Path<S> = Path<S>> = {
   /** Checks and types it; an answer that doesn't match keeps its rows and has no summary. */
   schema: StandardSchema<unknown, S>
   /** The sentence above the list, with the summary's plain fields: "{inUse} of {slots} slots in use". Default `resources.<key>.summary`. */
   line?: Text
-  /** The figures above the list, in their order. Their labels default to `resources.<key>.fields.summary.<field>`. */
-  stats?: readonly (Path<S> | SummaryStat<S>)[]
+  /**
+   * The figures above the list, in their order, each as its field shows it: `{ owed: money({ label: "To collect" }) }`.
+   * A catalog words them under `resources.<key>.fields.summary.<key>`.
+   */
+  stats?: { readonly [K in Stat]?: AnyField }
   /** The figure under a column, in the column's own format: `{ total: "amount" }` puts `amount` under `total`. */
   totals?: Readonly<Record<string, Path<S>>>
 }
@@ -51,42 +54,78 @@ export type ResolvedSummary = {
   totals: Readonly<Record<string, string>>
 }
 
-export function resolveSummary(
+type SummaryContext = { readonly session?: Session | null | undefined }
+
+type SummaryPlace = Omit<FieldTexts, "locale"> & {
+  columns: () => readonly ResolvedColumn<never>[]
+  session: SummaryContext["session"]
+}
+
+function withoutPaths(summary: SummaryRecord, hidden: ReadonlySet<string>, prefix = ""): SummaryRecord {
+  return Object.fromEntries(
+    Object.entries(summary).flatMap(([key, value]): [string, unknown][] => {
+      const path = `${prefix}${key}`
+      if (hidden.has(path)) return []
+      return [[key, isRecord(value) ? withoutPaths(value, hidden, `${path}.`) : value]]
+    }),
+  )
+}
+
+function resolveSummary(
   declared: ResourceSummaryOptions<SummaryRecord> | undefined,
-  words: ColumnWords,
-  introspect: Introspect,
-  columns: () => readonly ResolvedColumn<never>[],
+  texts: ResourceTexts,
+  { columns, session, ...place }: SummaryPlace,
 ): ResolvedSummary | undefined {
   if (declared === undefined) return undefined
-  const { texts } = words
-  const properties = introspect(declared.schema) ?? []
-  const stats = (declared.stats ?? []).map((stat) => {
-    const column = isString(stat) ? { key: stat } : stat
-    return plainColumn<SummaryRecord>(words, properties, column, `summary.${column.key}`)
-  })
-  const totals = declared.totals ?? {}
+  const fields: Fields = Object.fromEntries(
+    Object.entries(declared.stats ?? {}).flatMap(([key, field]) => (field === undefined ? [] : [[key, field]])),
+  )
+  const words: FieldTexts = { ...place, locale: texts.locale }
+  const all = Object.entries(fields).map(([key, field]) =>
+    resolvedColumn<SummaryRecord>(key, field, words, { path: `summary.${key}`, beside: fields }),
+  )
+  const stats = all.filter((stat) => showsTo(stat.can, session))
+  const unseenColumns = new Set(columns().flatMap(({ key, can }) => (showsTo(can, session) ? [] : [key])))
+  // Security: a figure hidden above the list or by the column it goes under is hidden in both places.
+  const hidden = new Set([
+    ...all.flatMap(({ key, can }) => (showsTo(can, session) ? [] : [key])),
+    ...Object.entries(declared.totals ?? {}).flatMap(([column, field]) => (unseenColumns.has(column) ? [field] : [])),
+  ])
+  const totals = Object.fromEntries(Object.entries(declared.totals ?? {}).filter(([, field]) => !hidden.has(field)))
   const shown = (summary: SummaryRecord) => {
     const own = new Set(stats.map((stat) => stat.key))
     const under = columns().flatMap(({ key, currency, minorUnits }) => {
       const field = totals[key]
       return field === undefined || own.has(field) ? [] : [{ key: field, currency, minorUnits }]
     })
-    return shownValues([...stats, ...under], summary)
+    return shownValues([...stats, ...under], withoutPaths(summary, hidden))
   }
   return {
     shown,
     line(summary) {
       const values = plainValues(shown(summary))
+      const translated = isString(declared.line) ? texts.own("summary", values) : undefined
+      if (translated !== undefined) return translated
       if (isString(declared.line)) {
         const { code, timeZone } = localeOr(texts.locale)
         return formatMessage(declared.line, values, code, timeZone)
       }
       return texts.filled(declared.line, values) ?? texts.own("summary", values)
     },
-    stats,
+    stats: stats.filter((stat) => !hidden.has(stat.key)),
     totals,
   }
 }
+
+/** A resource's `summary`, as the person of the context's session sees it. */
+export const summaryIn =
+  (
+    declared: ResourceSummaryOptions<SummaryRecord> | undefined,
+    texts: ResourceTexts,
+    place: Omit<SummaryPlace, "session">,
+  ) =>
+  (context?: SummaryContext) =>
+    resolveSummary(declared, texts, { ...place, session: context?.session })
 
 type ListService<T, F> = { list(query: Query<F>, context: CallContext): Promise<Page<T>> }
 

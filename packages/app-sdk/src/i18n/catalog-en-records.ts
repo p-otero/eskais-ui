@@ -1,3 +1,5 @@
+import { icuEnglish } from "./icu-english.ts"
+
 export const threadEn = {
   title: "Conversation",
   of: "Conversation on {title}",
@@ -19,7 +21,7 @@ export const threadEn = {
   noMore: "there are no earlier messages",
 }
 
-export const seriesEn = {
+export const seriesEn = /* @__PURE__ */ icuEnglish({
   frequency: "Repeats",
   never: "Doesn't repeat",
   daily: "Every day",
@@ -38,7 +40,7 @@ export const seriesEn = {
     following: "This and the following ones",
     all: "The whole series",
   },
-}
+})
 
 export const boardEn = {
   name: "{Other} board",
@@ -52,5 +54,6 @@ export const dashboardEn = {
   figures: "{name} figures",
   metrics: "{name} metrics",
   target: "Target {target}",
+  limit: "Limit {limit} ({usage})",
   comparison: "vs the period before",
 }

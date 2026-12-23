@@ -6,6 +6,7 @@ import { createDataClient, DataProvider } from "@/components/ui/server-data"
 import { pageKey, useServerPage, useSourceMutation } from "@/components/ui/use-server-data"
 import { defineServerResource, useServerQuery, useServerResource } from "@/components/ui/use-server-query"
 import { HttpError, type PageRequest, type PageResult, type PageSource } from "@/lib/page-source"
+import { RequestStatus } from "@/lib/request-status"
 
 type Row = { id: string; name: string }
 type Filter = Record<string, never>
@@ -203,7 +204,7 @@ describe("seeds", () => {
       full.calls[0]?.resolve({ id: "old", title: "seeded", comments: [] })
       full.calls[1]?.resolve({ id: "new", title: "seeded", comments: [] })
     })
-    await waitFor(() => expect(a.result.current.every((state) => state.status === "success")).toBe(true))
+    await waitFor(() => expect(a.result.current.every((state) => state.status === RequestStatus.success)).toBe(true))
     expect(client.getQueryData(summary.key("old"))).toEqual({ id: "old", title: "seeded" })
     expect(client.getQueryData(summary.key("new"))).toEqual({ id: "new", title: "fresher" })
   })

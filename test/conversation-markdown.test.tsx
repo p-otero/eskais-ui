@@ -1,11 +1,13 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 import { renderToString } from "react-dom/server"
-import { expect, test } from "vitest"
+import { expect, onTestFinished, test, vi } from "vitest"
 
+import { loadParser } from "@/components/ui/code-highlight"
 import { ConversationMarkdown, settledMarkdown } from "@/components/ui/conversation-markdown"
 import { MarkdownView } from "@/components/ui/markdown-view"
 
 import { axeViolations } from "./axe"
+import { longReply } from "./helpers/long-reply"
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
@@ -104,46 +106,19 @@ test("streaming: blocks already shown keep their elements while the reply grows"
   expect(container.querySelectorAll("p")[0]).toBe(paragraph)
 })
 
-const longReply = Array.from({ length: 6 }, (_, part) =>
-  [
-    `## Step ${String(part % 3)}`,
-    "",
-    `Read [the notes][n${String(part)}] and **check** the \`retry\` [path](https://example.com/${String(part)}).`,
-    "",
-    "| Case | Before | After |",
-    "| --- | --- | --- |",
-    "| drop | starts over | resumes |",
-    "",
-    "1. first",
-    "2. second",
-    "",
-    "   still the second",
-    "",
-    "```ts",
-    "const offset = 0",
-    "",
-    "upload(file, offset)",
-    "```",
-    "",
-    `[n${String(part)}]: https://example.com/notes/${String(part)}`,
-    "'The notes'",
-    "",
-  ].join("\n"),
-).join("\n")
-
 const markupOf = (element: Element) =>
   element.innerHTML.replaceAll(' data-painted=""', "").replaceAll(/_r_[\da-z]+_/g, "_r_")
 
-test.each([
-  ["three characters", 3],
-  ["eleven characters", 11],
-  ["a line", 0],
-])("streaming %s at a time ends as a one-shot render of the same reply", async (_, size) => {
+// Spec: a render per three characters passed the 5 s timeout on a busy machine; conversation-markdown-stream.test.ts
+// checks that parse without React. Each step here ends at a blank line, which still splits the loose list and the code.
+// The parser loads first: landing between the two renders compared, it highlighted only one.
+test("streaming up to each blank line ends as a one-shot render of the same reply", async () => {
+  await act(() => loadParser("ts"))
   const { container, rerender } = render(<ConversationMarkdown streaming markdown="" />)
   let end = 0
   while (end < longReply.length) {
-    const lineEnd = longReply.indexOf("\n", end) + 1
-    end = size === 0 && lineEnd > 0 ? lineEnd : Math.min(longReply.length, end + Math.max(size, 1))
+    const blankLine = longReply.indexOf("\n\n", end) + 2
+    end = blankLine > 1 ? blankLine : longReply.length
     rerender(<ConversationMarkdown streaming markdown={longReply.slice(0, end)} />)
     if (end % 97 < 11) await settle()
   }
@@ -162,15 +137,41 @@ test.each([
   expect(container.querySelectorAll("[data-slot=markdown-view-run]").length).toBeGreaterThan(1)
 })
 
-test("once painted, a reply lets the runs of blocks off screen skip rendering; a plain MarkdownView doesn't", async () => {
+// Spec: frames run when the test says, not on jsdom's 16 ms timer, so a busy machine can't stretch the wait for them.
+function holdFrames() {
+  const frames = new Map<number, FrameRequestCallback>()
+  let last = 0
+  const request = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    frames.set(++last, callback)
+    return last
+  })
+  const cancel = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    frames.delete(id)
+  })
+  onTestFinished(() => {
+    request.mockRestore()
+    cancel.mockRestore()
+  })
+  return () => {
+    const due = [...frames.values()]
+    frames.clear()
+    act(() => {
+      for (const callback of due) callback(performance.now())
+    })
+  }
+}
+
+test("once painted, a reply lets the runs of blocks off screen skip rendering; a plain MarkdownView doesn't", () => {
+  const frame = holdFrames()
   const reply = render(<ConversationMarkdown markdown={longReply} />)
+  const plain = render(<MarkdownView markdown={longReply} />)
   const view = reply.container.querySelector("[data-slot=conversation-markdown]")
   expect(view?.hasAttribute("data-painted")).toBe(false)
-  await waitFor(() => expect(view?.hasAttribute("data-painted")).toBe(true))
+  frame()
+  expect(view?.hasAttribute("data-painted"), "after one frame the first render isn't painted yet").toBe(false)
+  frame()
+  expect(view?.hasAttribute("data-painted")).toBe(true)
   expect(view?.querySelector("[data-slot=markdown-view-run]")?.className).toContain("[content-visibility:auto]")
-
-  const plain = render(<MarkdownView markdown={longReply} />)
-  await new Promise((resolve) => setTimeout(resolve, 100))
   expect(plain.container.querySelector("[data-painted]")).toBeNull()
   expect(plain.container.querySelector("[data-slot=markdown-view-run]")).toBeNull()
 })

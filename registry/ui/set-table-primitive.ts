@@ -18,7 +18,7 @@ import {
   type SetTableColumn,
   type SetTableSet,
 } from "@/components/ui/set-table-model"
-import type { SetTableChangeReason, SetTableOptions } from "@/components/ui/set-table-types"
+import { SetTableChangeReason, SetTableFocusSlot, type SetTableOptions } from "@/components/ui/set-table-types"
 import {
   currentRow,
   openOffer,
@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/set-table-state"
 import { settled, unavailable } from "@/lib/action-refusal"
 import { isElementOf } from "@/lib/narrow"
+import { ChangeSource } from "@/lib/change-reason"
 
 type Call = { event?: Event; after?: Partial<SetTableState> }
 
@@ -70,7 +71,7 @@ const setTable = definePrimitive({
   api: (context) => {
     let awaitingParent: { shown: SetTableOptions["sets"]; next: readonly SetTableSet[]; until: number } | null = null
     let press: AbortController | undefined
-    let focusNext: { slot: "offer" | "done" | "cell"; id: string } | null = null
+    let focusNext: { slot: SetTableFocusSlot; id: string } | null = null
 
     const shown = () => context.options().sets ?? none
     const latest = () => {
@@ -134,7 +135,7 @@ const setTable = definePrimitive({
         if (!draft) return true
         if (keptUnreadable()) return false
         const next = drafted()
-        const accepted = next === latest() || emit(next, "edit", draft.id, { event })
+        const accepted = next === latest() || emit(next, SetTableChangeReason.edit, draft.id, { event })
         context.store.set({ draft: null })
         return accepted
       },
@@ -183,7 +184,7 @@ const setTable = definePrimitive({
         }
         const next = withValue(drafted(), target.id, cell.id, parsed)
         const after = { unreadable: withoutCell(context.store.get().unreadable, { id: target.id, column: cell.id }) }
-        return settled(emit(next, "edit", target.id, { ...call, after }), "setValue", call)
+        return settled(emit(next, SetTableChangeReason.edit, target.id, { ...call, after }), "setValue", call)
       },
       /** Marks a set done, or not with `false`. A set that still needs a value stays as it was. */
       complete(set: unknown, done: unknown = true, event?: Event) {
@@ -203,7 +204,7 @@ const setTable = definePrimitive({
           return unavailable("complete", `isn't available: ${nameOf(row.id)} needs ${labels}`, call)
         }
         const next = sets.map((candidate) => (candidate.id === row.id ? { ...candidate, done } : candidate))
-        if (!settled(emit(next, "done", row.id, call), "complete", call)) return false
+        if (!settled(emit(next, SetTableChangeReason.done, row.id, call), "complete", call)) return false
         context.store.set({ active: done ? null : { id: row.id, column: columns()[0]?.id ?? "" } })
         return true
       },
@@ -218,9 +219,9 @@ const setTable = definePrimitive({
         }
         const next = [...sets, set]
         const source = event && sourceOf(event)
-        const opensKeyboard = source === undefined || source === "touch" || source === "virtual"
+        const opensKeyboard = source === undefined || source === ChangeSource.touch || source === ChangeSource.virtual
         focusNext = opensKeyboard ? null : { slot: "cell", id: set.id }
-        if (!settled(emit(next, "add", set.id, call), "add", call)) {
+        if (!settled(emit(next, SetTableChangeReason.add, set.id, call), "add", call)) {
           focusNext = null
           return false
         }
@@ -237,7 +238,7 @@ const setTable = definePrimitive({
         const name = nameOf(removed.set.id)
         const next = sets.filter((candidate) => candidate.id !== removed.set.id)
         focusNext = event ? { slot: "offer", id: removed.set.id } : null
-        if (!settled(emit(next, "remove", removed.set.id, call), "remove", call)) {
+        if (!settled(emit(next, SetTableChangeReason.remove, removed.set.id, call), "remove", call)) {
           focusNext = null
           return false
         }
@@ -257,7 +258,7 @@ const setTable = definePrimitive({
         const place = placeOf(sets, removed)
         const next = [...sets.slice(0, place), removed.set, ...sets.slice(place)]
         focusNext = event ? { slot: "done", id: removed.set.id } : null
-        if (!settled(emit(next, "undo", removed.set.id, call), "undo", call)) {
+        if (!settled(emit(next, SetTableChangeReason.undo, removed.set.id, call), "undo", call)) {
           focusNext = null
           return false
         }
@@ -275,7 +276,7 @@ const setTable = definePrimitive({
         const sets = drafted()
         const next = sets.map((candidate) => (candidate.id === target.id ? repeated(candidate, columns()) : candidate))
         if (next.every((candidate, index) => candidate === sets[index]) && sets === latest()) return true
-        return settled(emit(next, "repeat", target.id, call), "repeat", call)
+        return settled(emit(next, SetTableChangeReason.repeat, target.id, call), "repeat", call)
       },
       pressControl(root: HTMLElement, event: Event) {
         const { target } = event
@@ -296,10 +297,10 @@ const setTable = definePrimitive({
         api.commit(event)
       },
       /** Moves focus into a row that has just appeared, if a press asked for it. */
-      claimFocus(slot: "offer" | "done" | "cell", id: string, row: HTMLElement) {
+      claimFocus(slot: SetTableFocusSlot, id: string, row: HTMLElement) {
         if (focusNext?.slot !== slot || focusNext.id !== id) return
         focusNext = null
-        const selector = slot === "cell" ? "input" : "button, [role='checkbox']"
+        const selector = slot === SetTableFocusSlot.cell ? "input" : "button, [role='checkbox']"
         row.querySelector<HTMLElement>(selector)?.focus()
       },
     }

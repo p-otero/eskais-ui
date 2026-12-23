@@ -34,7 +34,7 @@ function DocumentViewerPoster() {
         <span className="font-medium">report.pdf</span>
         <span className="text-muted-foreground tabular-nums">Page 1 of 3 · 100%</span>
       </div>
-      <div className="flex flex-1 flex-col gap-items rounded-control border bg-background p-group shadow-surface">
+      <div className="flex flex-1 flex-col gap-items rounded-surface border bg-background p-group shadow-surface">
         <span className="text-title-sm">Quarterly report</span>
         <span className={cn(line, "w-full")} />
         <span className={cn(line, "w-11/12")} />
@@ -59,13 +59,13 @@ function DocumentViewerPoster() {
 function MarkdownEditorPoster() {
   return (
     <Poster label="Markdown on the left and the editor's live preview of it on the right" className="grid grid-cols-2">
-      <div className={cn("flex flex-col gap-inline rounded-control border bg-card p-items", mono)}>
+      <div className={cn("flex flex-col gap-inline rounded-surface border bg-card p-items", mono)}>
         <span># Release notes</span>
         <span>Draft for the **beta** cut.</span>
         <span>- [x] Freeze the schema</span>
         <span>- [ ] Rotate the keys</span>
       </div>
-      <div className="flex flex-col gap-inline rounded-control border bg-background p-items">
+      <div className="flex flex-col gap-inline rounded-surface border bg-background p-items">
         <span className="text-title-sm">Release notes</span>
         <span>
           Draft for the <strong>beta</strong> cut.
@@ -84,7 +84,7 @@ function MarkdownEditorPoster() {
 function DocumentWorkspacePoster() {
   return (
     <Poster label="A notes workspace: an explorer of files, a tab and the open document" className="grid grid-cols-3">
-      <div className="flex flex-col gap-inline rounded-control border bg-card p-items text-caption">
+      <div className="flex flex-col gap-inline rounded-surface border bg-card p-items text-caption">
         <span className="font-medium">Notes</span>
         {["Roadmap.md", "Ideas.md", "Standup.md"].map((file) => (
           <span key={file} className="truncate border-s ps-inline text-muted-foreground">
@@ -92,7 +92,7 @@ function DocumentWorkspacePoster() {
           </span>
         ))}
       </div>
-      <div className="col-span-2 flex flex-col gap-items rounded-control border bg-background p-items">
+      <div className="col-span-2 flex flex-col gap-items rounded-surface border bg-background p-items">
         <span className="self-start rounded-sm border-b-2 border-primary text-caption font-medium">Roadmap.md</span>
         <span className="text-title-sm">Roadmap</span>
         <span className={cn(line, "w-full")} />
@@ -118,7 +118,7 @@ const commits = [
 function GitPoster() {
   return (
     <Poster label="A diff of one file with a removed and an added line, above three commits on a graph">
-      <div className="flex flex-col rounded-control border bg-card">
+      <div className="flex flex-col rounded-surface border bg-card">
         <div className={cn("flex justify-between border-b px-inset-chip py-inset-chip", mono)}>
           <span>src/cart.ts</span>
           <span>

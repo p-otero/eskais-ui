@@ -14,6 +14,7 @@ import {
 import { useServerQuery } from "@/components/ui/use-server-query"
 import { arraySource } from "@/lib/array-source"
 import { HttpError, type PageRequest, type PageResult, type PageSource } from "@/lib/page-source"
+import { Navigation } from "@/lib/page-source"
 
 type Row = { id: string; name: string }
 type Filter = Record<string, never>
@@ -247,7 +248,10 @@ describe("settle", () => {
     await waitFor(() => expect(result.current.infinite.status).toBe("success"))
 
     act(() => {
-      void client.refetchQueries({ queryKey: source.key, predicate: (query) => query.queryKey[1] !== "infinite" })
+      void client.refetchQueries({
+        queryKey: source.key,
+        predicate: (query) => query.queryKey[1] !== Navigation.infinite,
+      })
     })
     await waitFor(() => expect(calls).toHaveLength(3))
     await waitFor(() => expect(detail.calls).toHaveLength(2))

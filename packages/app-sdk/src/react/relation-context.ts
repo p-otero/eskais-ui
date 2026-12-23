@@ -1,4 +1,5 @@
-import type { QueryClient } from "@tanstack/react-query"
+import type { QueryClient } from "@tanstack/query-core"
+import { isAllowed } from "../core/decision.ts"
 
 import { ResourceAction } from "../core/constants.ts"
 import { warnInDevelopment } from "../navigation/shortcuts.ts"
@@ -23,6 +24,6 @@ export function relationContext(
       client.setQueryData(resourceDetailKey(target, target.idKey(target.idOf(record)), scope), record)
     },
     warn: warnInDevelopment,
-    canRead: (target) => target.check(ResourceAction.get, undefined, { session }) === true,
+    canRead: (target) => isAllowed(target.check(ResourceAction.get, undefined, { session })),
   }
 }

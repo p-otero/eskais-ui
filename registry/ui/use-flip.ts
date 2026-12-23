@@ -4,13 +4,15 @@ import { useLayoutEffect, useRef, type RefObject } from "react"
 
 type Point = { x: number; y: number }
 
+const LIST_SEPARATOR = ","
+
 function firstOf(list: string) {
   let depth = 0
   for (let index = 0; index < list.length; index++) {
     const char = list[index]
     if (char === "(") depth++
     else if (char === ")") depth--
-    else if (char === "," && depth === 0) return list.slice(0, index).trim()
+    else if (char === LIST_SEPARATOR && depth === 0) return list.slice(0, index).trim()
   }
   return list.trim()
 }

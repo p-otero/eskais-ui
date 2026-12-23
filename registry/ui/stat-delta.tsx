@@ -9,7 +9,8 @@ import { useLocale } from "@/lib/locale"
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
 
-type StatDeltaDirection = "up" | "down" | "flat"
+export const StatDeltaDirection = { up: "up", down: "down", flat: "flat" } as const
+export type StatDeltaDirection = (typeof StatDeltaDirection)[keyof typeof StatDeltaDirection]
 
 type StatDeltaLabels = Record<StatDeltaDirection, (formatted: string) => string>
 
@@ -64,8 +65,8 @@ function directionOf(value: number): StatDeltaDirection {
 }
 
 function toneOf(direction: StatDeltaDirection, invert: boolean): Tone {
-  if (direction === "flat") return "neutral"
-  return (direction === "up") !== invert ? "success" : "destructive"
+  if (direction === StatDeltaDirection.flat) return "neutral"
+  return (direction === StatDeltaDirection.up) !== invert ? "success" : "destructive"
 }
 
 /** A change beside a Stat's value: an arrow and the size of the change in a tone, then what it compares against. */
@@ -101,7 +102,7 @@ function StatDelta({
         <>
           <span aria-hidden="true" className={chipVariants({ tone })}>
             <Arrow className="rtl:-scale-x-100" />
-            {direction === "flat" ? null : formatted}
+            {direction === StatDeltaDirection.flat ? null : formatted}
           </span>
           <span className="sr-only">{labels[direction](formatted)}</span>
           {comparison === undefined ? null : (
@@ -118,4 +119,4 @@ function StatDelta({
 }
 
 export { StatDelta, statDeltaLabels }
-export type { StatDeltaDirection, StatDeltaLabels, StatDeltaProps }
+export type { StatDeltaLabels, StatDeltaProps }

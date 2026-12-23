@@ -11,9 +11,10 @@ import { FileChange } from "@/components/ui/diff-stat"
 import type { DiffViewFile, DiffNotice } from "@/components/ui/diff-view-model"
 import type { DiffViewApi } from "@/components/ui/diff-view-rows"
 import { Label } from "@/components/ui/label"
-import type { FileStatus } from "@/lib/diff-types"
+
 import type { Tone } from "@/lib/tone"
 import { cn } from "@/lib/utils"
+import { DiffStatus, FileStatus } from "@/lib/diff-types"
 
 const statusTone: Record<FileStatus, Tone> = {
   added: "success",
@@ -45,7 +46,8 @@ function renameLabel(oldPath: string, newPath: string) {
 
 function FilePath({ file, labels }: { file: DiffViewFile; labels: DiffLabels }) {
   const { oldPath, newPath, status } = file.diff
-  const moved = (status === "renamed" || status === "copied") && oldPath && newPath && oldPath !== newPath
+  const moved =
+    (status === FileStatus.renamed || status === FileStatus.copied) && oldPath && newPath && oldPath !== newPath
   const shown = file.group === undefined ? file.path : (newPath ?? oldPath ?? file.path)
   const full = moved ? `${oldPath} → ${newPath}` : shown
   return (
@@ -130,7 +132,7 @@ const DiffFileHeader = memo(function DiffFileHeader({
 })
 
 const noticeText = (labels: DiffLabels, notice: DiffNotice) =>
-  notice === "binary" ? labels.binary : notice === "too-large" ? labels.tooLarge : labels.unchangedFile
+  notice === DiffStatus.binary ? labels.binary : notice === DiffStatus.tooLarge ? labels.tooLarge : labels.unchangedFile
 
 const DiffNoticeRow = memo(function DiffNoticeRow({
   start,

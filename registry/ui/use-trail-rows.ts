@@ -1,7 +1,7 @@
 import { useCallback } from "react"
 
 import { useFindableRows } from "@/components/ui/use-findable-rows"
-import { useVirtualRows } from "@/components/ui/virtual-rows"
+import { SegmentType, useVirtualRows } from "@/components/ui/virtual-rows"
 
 type TrailRowsOptions = {
   count: number
@@ -15,7 +15,9 @@ type TrailRowsOptions = {
 }
 
 /** A rendered row, at `top` px in an absolutely positioned box, or in flow; or the space of rows not rendered. */
-type TrailSegment = { type: "row"; index: number; top?: number } | { type: "gap"; size: number; key: string }
+type TrailSegment =
+  | { type: typeof SegmentType.row; index: number; top?: number }
+  | { type: typeof SegmentType.gap; size: number; key: string }
 
 const noop = () => {}
 
@@ -53,7 +55,7 @@ function useTrailRows({ count, estimate, getKey, text, findable }: TrailRowsOpti
   else if (findable) segments = Array.from({ length: count }, (_, index) => ({ type: "row", index }))
   else
     segments = flow.segments.map((segment) =>
-      segment.type === "row" ? { type: "row", index: segment.index } : segment,
+      segment.type === SegmentType.row ? { type: "row", index: segment.index } : segment,
     )
 
   const { measureElement } = flow

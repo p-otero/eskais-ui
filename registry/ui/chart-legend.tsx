@@ -1,18 +1,23 @@
 "use client"
 
-import type { LegendPayload } from "recharts"
+import type { LegendPayload, LegendType } from "recharts"
 
 import { chartSwatchColor, resolveChartSeries } from "@/lib/chart-config"
 import { cn, cssVars } from "@/lib/utils"
 import { useChart } from "@/components/ui/chart-context"
 
+export const ChartLegendAlign = { top: "top", middle: "middle", bottom: "bottom" } as const
+export type ChartLegendAlign = (typeof ChartLegendAlign)[keyof typeof ChartLegendAlign]
+
 type ChartLegendContentProps = {
   className?: string
   payload?: readonly LegendPayload[]
-  verticalAlign?: "top" | "middle" | "bottom"
+  verticalAlign?: ChartLegendAlign
   nameKey?: string
   hideIcon?: boolean
 }
+
+const HIDDEN_SERIES: LegendType = "none"
 
 function ChartLegendContent({
   payload,
@@ -22,14 +27,14 @@ function ChartLegendContent({
   className,
 }: ChartLegendContentProps) {
   const { config } = useChart()
-  const items = (payload ?? []).filter((item) => item.type !== "none")
+  const items = (payload ?? []).filter((item) => item.type !== HIDDEN_SERIES)
   if (items.length === 0) return null
   return (
     <ul
       data-slot="chart-legend"
       className={cn(
         "flex flex-wrap items-center justify-center gap-x-group gap-y-items text-xs",
-        verticalAlign === "top" ? "pb-group" : "pt-group",
+        verticalAlign === ChartLegendAlign.top ? "pb-group" : "pt-group",
         className,
       )}
     >

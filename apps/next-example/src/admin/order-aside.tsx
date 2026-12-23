@@ -1,27 +1,20 @@
 "use client"
 
-import {
-  ActionTargetKind,
-  DurationUnit,
-  Granularity,
-  LeaseStatus,
-  PollStatus,
-  type LeaseContext,
-} from "@eskais/app-sdk"
+import { DurationUnit, HttpMethod } from "@eskais/app-sdk"
+import { workLabelsOf } from "@eskais/app-sdk"
+import { Granularity, LeaseStatus, PollStatus, type LeaseContext } from "@eskais/app-sdk/live"
 import {
   useAction,
-  useCooldown,
   useDataLayer,
   useFormat,
-  useLease,
-  useNow,
+  useLabels,
   usePermission,
-  usePollUntil,
   useResourceMutations,
 } from "@eskais/app-sdk/react"
+import { useCooldown, useLease, useNow, usePollUntil } from "@eskais/app-sdk/live/react"
 import { MailIcon } from "lucide-react"
 import { useTranslations } from "next-intl"
-import { useMemo } from "react"
+
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -33,16 +26,15 @@ import { StatusPill } from "@/components/ui/status-pill"
 import { Tone } from "@/lib/tone"
 
 import { callJson } from "./http"
-import { Op } from "./permissions"
-import { remindOrder, reminderDelivery } from "./reminders"
-import type { orderAssignee, orderWorkflow } from "./resources"
-import { OrderStatus, type Order } from "./schemas"
+import { Permission } from "./permissions"
+import type { orderAssignee, orderWorkflow, remindOrder } from "./resources"
+import { orderStatus, type Order } from "./schemas"
 import { teamOptions } from "./team"
 
 const grant = z.object({ token: z.string(), expiresAt: z.number() })
 
-const leaseCall = (method: string, id: number, context: LeaseContext, keepalive = false) =>
-  callJson(method === "DELETE" ? z.undefined() : grant, `/api/order-leases/${String(id)}`, {
+const leaseCall = (method: HttpMethod, id: number, context: LeaseContext, keepalive = false) =>
+  callJson(method === HttpMethod.delete ? z.undefined() : grant, `/api/order-leases/${String(id)}`, {
     method,
     signal: context.signal,
     keepalive,
@@ -53,10 +45,10 @@ function OrderLease({ order }: { order: Order }) {
   const t = useTranslations("app.order")
   const lease = useLease({
     key: order.id,
-    start: (context) => leaseCall("POST", order.id, context),
-    heartbeat: (context) => leaseCall("PATCH", order.id, context),
+    start: (context) => leaseCall(HttpMethod.post, order.id, context),
+    heartbeat: (context) => leaseCall(HttpMethod.patch, order.id, context),
     end: async (context) => {
-      await leaseCall("DELETE", order.id, context, context.unloading)
+      await leaseCall(HttpMethod.delete, order.id, context, context.unloading)
     },
   })
   const held = lease.status === LeaseStatus.held || lease.status === LeaseStatus.renewing
@@ -75,11 +67,14 @@ function OrderLease({ order }: { order: Order }) {
   )
 }
 
-function OrderReminder({ order }: { order: Order }) {
+const reminderDelivery = (id: number, signal: AbortSignal) =>
+  callJson(z.object({ delivered: z.boolean() }), `/api/order-reminders/${String(id)}`, { signal })
+
+function OrderReminder({ order, action }: { order: Order; action: typeof remindOrder }) {
   const t = useTranslations("app.order")
-  const { labels, localeCode } = useDataLayer()
-  const target = useMemo(() => ({ kind: ActionTargetKind.row, row: order }), [order])
-  const remind = useAction(remindOrder, target)
+  const { localeCode } = useDataLayer()
+  const work = useLabels(workLabelsOf)
+  const remind = useAction(action, { on: order })
   const cooldown = useCooldown(remind.result?.nextAvailableAt ?? remind.error?.retryAt)
   const sentAt = remind.result?.sentAt
   const delivery = usePollUntil(
@@ -88,7 +83,6 @@ function OrderReminder({ order }: { order: Order }) {
     { enabled: sentAt !== undefined, key: sentAt, interval: 1000, timeout: 30_000 },
   )
   const waiting = !cooldown.ready && cooldown.remainingMs !== undefined
-  const refused = remind.allowed === true ? undefined : remind.allowed.reason
   const failure = remind.error && !waiting ? remind.errorText : undefined
   const note =
     delivery.status === PollStatus.done
@@ -100,16 +94,9 @@ function OrderReminder({ order }: { order: Order }) {
           : t("sending")
   return (
     <div data-slot="order-reminder" className="flex flex-col items-start gap-inline">
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={!cooldown.ready || remind.isPending || refused !== undefined}
-        focusableWhenDisabled
-        tooltip={refused}
-        onClick={() => void remind.run().catch(() => undefined)}
-      >
+      <Button variant="outline" size="sm" {...remind.props} disabled={remind.props.disabled || !cooldown.ready}>
         <MailIcon />
-        {waiting ? labels.work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode) : t("remind")}
+        {waiting ? work.availableIn(Math.ceil((cooldown.remainingMs ?? 0) / 1000), localeCode) : t("remind")}
       </Button>
       {note === undefined ? null : (
         <p aria-live="polite" className="text-body-sm text-muted-foreground">
@@ -127,7 +114,7 @@ function OrderShipBy({ order }: { order: Order }) {
   const fmt = useFormat()
   const now = useNow(Granularity.minute)
   const dueAt = Date.parse(order.placedAt) + shippingWindow
-  const open = order.status === OrderStatus.pending || order.status === OrderStatus.paid
+  const open = order.status === orderStatus.values.pending || order.status === orderStatus.values.paid
   if (!open || now === undefined) return null
   const left = dueAt - now
   const span = fmt.duration(left, { smallestUnit: DurationUnit.minute })
@@ -155,20 +142,19 @@ function OrderAssigneeField({ order, assignee }: { order: Order; assignee: typeo
   const t = useTranslations("app.order")
   const { locale } = useDataLayer()
   const mutations = useResourceMutations(assignee.resource())
-  const reassign = usePermission(Op.approve)
+  const reassign = usePermission(Permission.ordersReassign)
   return (
     <div data-slot="order-assignee" className="flex flex-col items-start gap-inline">
       <NativeSelect
         aria-label={t("assignee")}
         options={assignee.fieldOptions(teamOptions, locale)}
         value={String(order.assigneeId ?? "")}
-        disabled={reassign !== true}
-        title={reassign === true ? undefined : reassign.reason}
+        disabled={!reassign}
         onValueChange={(raw) =>
           void mutations.update(order.id, { assigneeId: assignee.value(raw) }).catch(() => undefined)
         }
       />
-      <ResourceActionButton action={assignee.assignToMe} target={{ kind: ActionTargetKind.row, row: order }} />
+      <ResourceActionButton action={assignee.assignToMe} on={order} />
     </div>
   )
 }
@@ -178,16 +164,17 @@ type OrderAsideProps = {
   linesPath: string
   workflow: typeof orderWorkflow
   assignee: typeof orderAssignee
+  remind: typeof remindOrder
 }
 
-export function OrderAside({ order, linesPath, workflow, assignee }: OrderAsideProps) {
+export function OrderAside({ order, linesPath, workflow, assignee, remind }: OrderAsideProps) {
   return (
     <div className="flex flex-col gap-group">
       <ResourceStatus workflow={workflow} row={order} />
       <OrderAssigneeField order={order} assignee={assignee} />
       <OrderShipBy order={order} />
       <OrderLease order={order} />
-      <OrderReminder order={order} />
+      <OrderReminder order={order} action={remind} />
       <OrderLinesLink path={linesPath} />
     </div>
   )

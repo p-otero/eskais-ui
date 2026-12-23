@@ -1,16 +1,32 @@
 import { isOneOf, isRecord, isStringArray } from "@/lib/narrow"
 
 /** The chalk a block is written in. */
-type ChalkColor = "white" | "yellow" | "pink" | "blue" | "green"
+export const ChalkColor = {
+  white: "white",
+  yellow: "yellow",
+  pink: "pink",
+  blue: "blue",
+  green: "green",
+} as const
+export type ChalkColor = (typeof ChalkColor)[keyof typeof ChalkColor]
 
 type ChalkboardMenuItem = { name: string; price: string; note?: string }
 
 /** One thing on the board: a heading, a line of text, a list, or a menu with prices on dot leaders. */
+/** What a block on the board is: a heading, a line of text, a list or a menu. */
+export const ChalkboardBlockType = {
+  heading: "heading",
+  text: "text",
+  list: "list",
+  menu: "menu",
+} as const
+export type ChalkboardBlockType = (typeof ChalkboardBlockType)[keyof typeof ChalkboardBlockType]
+
 type ChalkboardBlock =
-  | { type: "heading"; text: string; color?: ChalkColor }
-  | { type: "text"; text: string; color?: ChalkColor }
-  | { type: "list"; items: string[]; color?: ChalkColor }
-  | { type: "menu"; items: ChalkboardMenuItem[]; color?: ChalkColor }
+  | { type: typeof ChalkboardBlockType.heading; text: string; color?: ChalkColor }
+  | { type: typeof ChalkboardBlockType.text; text: string; color?: ChalkColor }
+  | { type: typeof ChalkboardBlockType.list; items: string[]; color?: ChalkColor }
+  | { type: typeof ChalkboardBlockType.menu; items: ChalkboardMenuItem[]; color?: ChalkColor }
 
 /**
  * What goes on the board: blocks, or plain text with one per line: `# Today` a heading, `- Soup` a list item,
@@ -34,14 +50,14 @@ function parseText(text: string): ChalkboardBlock[] {
     }
     const item = /^[-*•]\s+(.*)$/.exec(line)?.[1]
     if (item !== undefined) {
-      if (last?.type === "list") last.items.push(item)
+      if (last?.type === ChalkboardBlockType.list) last.items.push(item)
       else blocks.push({ type: "list", items: [item] })
       continue
     }
     const priced = menuLine.exec(line)
     if (priced) {
       const entry = { name: priced[1]!.trim(), price: priced[2]!.trim() }
-      if (last?.type === "menu") last.items.push(entry)
+      if (last?.type === ChalkboardBlockType.menu) last.items.push(entry)
       else blocks.push({ type: "menu", items: [entry] })
       continue
     }
@@ -60,10 +76,14 @@ function menuItemOf(value: unknown): ChalkboardMenuItem | undefined {
 function blockOf(value: unknown): ChalkboardBlock | undefined {
   if (!isRecord(value)) return undefined
   const color = colorOf(value.color)
-  if ((value.type === "heading" || value.type === "text") && typeof value.text === "string")
+  if (
+    (value.type === ChalkboardBlockType.heading || value.type === ChalkboardBlockType.text) &&
+    typeof value.text === "string"
+  )
     return { type: value.type, text: value.text, ...color }
-  if (value.type === "list" && isStringArray(value.items)) return { type: "list", items: [...value.items], ...color }
-  if (value.type === "menu" && Array.isArray(value.items)) {
+  if (value.type === ChalkboardBlockType.list && isStringArray(value.items))
+    return { type: "list", items: [...value.items], ...color }
+  if (value.type === ChalkboardBlockType.menu && Array.isArray(value.items)) {
     const items = value.items.map(menuItemOf)
     if (items.every((item) => item !== undefined)) return { type: "menu", items, ...color }
   }
@@ -81,11 +101,11 @@ function chalkboardBlocks(content: unknown): ChalkboardBlock[] | undefined {
 /** The board's text, in reading order, a line for each heading, line, item or priced dish. */
 function chalkboardText(blocks: readonly ChalkboardBlock[]): string[] {
   return blocks.flatMap((block) => {
-    if (block.type === "heading" || block.type === "text") return [block.text]
-    if (block.type === "list") return block.items
+    if (block.type === ChalkboardBlockType.heading || block.type === ChalkboardBlockType.text) return [block.text]
+    if (block.type === ChalkboardBlockType.list) return block.items
     return block.items.map((item) => `${item.name} ${item.price}`)
   })
 }
 
 export { chalkboardBlocks, chalkboardText, chalkColors }
-export type { ChalkboardBlock, ChalkboardContent, ChalkboardMenuItem, ChalkColor }
+export type { ChalkboardBlock, ChalkboardContent, ChalkboardMenuItem }

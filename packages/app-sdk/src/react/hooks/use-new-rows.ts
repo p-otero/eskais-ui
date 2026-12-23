@@ -1,6 +1,7 @@
 "use client"
 
-import { useQueryClient, type QueryKey } from "@tanstack/react-query"
+import { useQueryClient } from "@tanstack/react-query"
+import { type QueryKey } from "@tanstack/query-core"
 import { useCallback, useMemo, useSyncExternalStore } from "react"
 
 import type { NewRows } from "../../core/constants.ts"

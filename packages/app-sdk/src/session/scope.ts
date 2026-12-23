@@ -36,6 +36,12 @@ export function sessionScope(session: ScopedSession | undefined): SessionScope {
   return [tenantOf(session) ?? null, userKey(session?.user)]
 }
 
+/** A read's key for one person: its own key, then their tenant and user. Every reader keys it so, for one request. */
+export const scopedKey = (key: readonly unknown[], session: ScopedSession | undefined): readonly unknown[] => [
+  ...key,
+  sessionScope(session),
+]
+
 /** The user part of the scope alone, for what belongs to the person across tenants (the tenants they belong to). */
 export function userScope(session: ScopedSession | undefined): string | null {
   return userKey(session?.user)

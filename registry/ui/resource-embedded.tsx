@@ -2,20 +2,19 @@
 
 import {
   ColumnKind,
-  isListSchema,
-  RelationKind,
-  schemaFields,
-  valueAt,
   type AnyResource,
   type DataLabels,
   type Relations,
   type ResolvedColumn,
+  type Session,
   type StandardSchema,
 } from "@eskais/app-sdk"
+import { isListSchema, isNamedTo, RelationKind, schemaFields, valueAt } from "@eskais/app-sdk/blocks"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from "@/components/ui/description-list"
 import { renderCell } from "@/components/ui/resource-cell"
+import { permitted } from "@/components/ui/resource-kit"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 type ResourceEmbeddedProps = {
@@ -32,6 +31,8 @@ type ResourceEmbeddedProps = {
    * numbers, dates). Without it, as text.
    */
   resource?: AnyResource
+  /** Whose view it is: what a field's `can` hides from the person is left out. */
+  session?: Session | undefined
 }
 
 function plainColumns(
@@ -49,15 +50,27 @@ function plainColumns(
 }
 
 /** A record's `embeds` on its page: a subdocument as a card of its fields, a list as a small table. */
-function ResourceEmbedded({ relations, row, titleOf, labelOf, labels, locale, resource }: ResourceEmbeddedProps) {
+function ResourceEmbedded({
+  relations,
+  row,
+  titleOf,
+  labelOf,
+  labels,
+  locale,
+  resource,
+  session,
+}: ResourceEmbeddedProps) {
   const embedded = Object.entries(relations).flatMap(([name, relation]) =>
-    relation.kind === RelationKind.embeds ? [{ name, schema: relation.schema }] : [],
+    relation.kind === RelationKind.embeds && (resource === undefined || isNamedTo(resource, name, session))
+      ? [{ name, schema: relation.schema }]
+      : [],
   )
-  const options = { labels, locale, parent: row }
+  const options = { labels, reader: { session, locale: resource?.locale }, locale, parent: row }
   return embedded.map(({ name, schema }) => {
-    const columns = (resource ? resource.embeddedColumns(name) : plainColumns(name, schema, labelOf)).filter(
-      (column) => !column.hidden,
-    )
+    const columns = permitted(
+      resource ? resource.embeddedColumns(name) : plainColumns(name, schema, labelOf),
+      session,
+    ).filter((column) => !column.hidden)
     const value = valueAt(row, name)
     const title = titleOf(name)
     const list: readonly unknown[] = Array.isArray(value) ? value : []

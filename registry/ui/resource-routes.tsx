@@ -1,11 +1,8 @@
 "use client"
 
 import {
-  isRefusal,
-  NavMatch,
-  RelationKind,
+  DecisionKind,
   ResourceFormMode,
-  ResourceScreen,
   type AnyResource,
   type AnyResourceScreens,
   type Nav,
@@ -13,20 +10,22 @@ import {
   type NavPageProps,
   type NavRouteBuilder,
 } from "@eskais/app-sdk"
-import { resourceDetailKey, useDataLayer, useResourceLayer } from "@eskais/app-sdk/react"
+import { NavMatch } from "@eskais/app-sdk"
+import { RelationKind } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf } from "@eskais/app-sdk"
+import { ScreenKind, sessionScope, SessionStatus } from "@eskais/app-sdk"
+import { activeSessionOf, resourceDetailKey } from "@eskais/app-sdk/blocks/react"
+import { useDataLayer, useLabels } from "@eskais/app-sdk/react"
 import type { QueryClient } from "@tanstack/react-query"
 import { createRoute, useLocation, useParams, type AnyRoute } from "@tanstack/react-router"
 
 import { isRecord } from "@/lib/narrow"
 
 import { NavForbidden } from "@/components/ui/nav-screen"
-import { PageHeader } from "@/components/ui/page-header"
-import { PageLayout } from "@/components/ui/page-layout"
-import { ResourceDetail } from "@/components/ui/resource-detail"
-import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
 import { isScreen } from "@/components/ui/resource-kit"
 import { ResourcePage } from "@/components/ui/resource-page"
-import { ResourceOwnScreen } from "@/components/ui/resource-screen"
+import { ResourceOwnScreen } from "@/components/ui/resource-own-screen"
+import { ResourceScreen } from "@/components/ui/resource-screen"
 
 type ResourceRouteOptions = {
   client?: QueryClient
@@ -43,61 +42,32 @@ function useId(): string {
 
 function ListScreen({ resource, screens }: ScreenProps) {
   return (
-    <ResourceOwnScreen resource={resource} screens={screens ?? resource.screens} screen={ResourceScreen.list}>
+    <ResourceOwnScreen resource={resource} screens={screens ?? resource.screens} screen={ScreenKind.list}>
       <ResourcePage resource={resource} form={ResourceFormMode.page} />
     </ResourceOwnScreen>
   )
 }
 
-function CreateScreen({ resource: resourceProp, screens }: ScreenProps) {
-  const { labels, router, resource } = useResourceLayer(resourceProp)
-  const toList = () => router?.navigate(resource.paths.list())
-  return (
-    <ResourceOwnScreen resource={resource} screens={screens ?? resource.screens} screen={ResourceScreen.create}>
-      <PageLayout
-        header={
-          <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} eyebrow={resource.label(2)} />
-        }
-      >
-        <LazyResourceForm resource={resource} onSaved={toList} onCancel={toList} />
-      </PageLayout>
-    </ResourceOwnScreen>
-  )
+function CreateScreen({ resource, screens }: ScreenProps) {
+  return <ResourceScreen resource={resource} screens={screens ?? resource.screens} screen={ScreenKind.create} />
 }
 
 function DetailScreen({ resource, screens }: ScreenProps) {
   const id: unknown = resource.parseId(useId())
-  return (
-    <ResourceOwnScreen resource={resource} screens={screens ?? resource.screens} screen={ResourceScreen.detail} id={id}>
-      <PageLayout>
-        <ResourceDetail resource={resource} id={id} />
-      </PageLayout>
-    </ResourceOwnScreen>
-  )
+  return <ResourceScreen resource={resource} screens={screens ?? resource.screens} screen={ScreenKind.detail} id={id} />
 }
 
 function EditScreen({ resource, screens }: ScreenProps) {
-  const { router } = useDataLayer()
   const id: unknown = resource.parseId(useId())
-  return (
-    <ResourceOwnScreen resource={resource} screens={screens ?? resource.screens} screen={ResourceScreen.edit} id={id}>
-      <PageLayout>
-        <LazyResourceForm
-          resource={resource}
-          id={id}
-          onSaved={() => router?.navigate(resource.paths.detail(id))}
-          onCancel={() => router?.navigate(resource.paths.detail(id))}
-        />
-      </PageLayout>
-    </ResourceOwnScreen>
-  )
+  return <ResourceScreen resource={resource} screens={screens ?? resource.screens} screen={ScreenKind.edit} id={id} />
 }
 
 function ItemPage({ nav, item }: { nav: Nav<AnyRoute>; item: NavItem }) {
   const { pathname } = useLocation()
-  const { session, labels } = useDataLayer()
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const allowed = nav.check(item, { session, notAllowed: labels.notAllowed })
-  if (isRefusal(allowed)) return <NavForbidden reason={allowed.reason} />
+  if (allowed.kind !== DecisionKind.allowed) return <NavForbidden reason={allowed.reason} />
   const Own = item.screen
   return isScreen<NavPageProps>(Own) ? <Own item={item} pathname={pathname} /> : null
 }
@@ -106,11 +76,14 @@ function preload(resource: AnyResource, client: QueryClient | undefined) {
   if (!client) return {}
   return {
     loader: ({ params }: { params: Record<string, string> }) => {
+      const session = activeSessionOf(client)
+      // Spec: before the `DataLayer` knows who reads, the screen reads the record itself, as the person.
+      if (session === undefined || session.status === SessionStatus.loading) return undefined
       const id: unknown = resource.parseId(params.id ?? "")
       return client.query<unknown>({
-        queryKey: resourceDetailKey(resource, resource.idKey(id)),
-        queryFn: ({ signal }) => resource.service.get(id, { signal }),
-        staleTime: "static",
+        queryKey: resourceDetailKey(resource, resource.idKey(id), sessionScope(session)),
+        queryFn: ({ signal }) => resource.service.get(id, { signal, session }),
+        staleTime: resource.staleTime,
       })
     },
   }

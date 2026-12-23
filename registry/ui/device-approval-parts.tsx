@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/button"
 import { deviceApprovalApprove } from "@/components/ui/device-approval-primitive"
 import { cn, hasContent } from "@/lib/utils"
 
+export const DevicePermissionList = { granted: "granted", withheld: "withheld" } as const
+export type DevicePermissionList = (typeof DevicePermissionList)[keyof typeof DevicePermissionList]
+
 type DevicePermission = {
   id: string
   label: ReactNode
@@ -39,7 +42,7 @@ function PermissionSection({
   heading,
   permissions,
 }: {
-  kind: "granted" | "withheld"
+  kind: DevicePermissionList
   heading?: ReactNode
   permissions: readonly DevicePermission[]
 }) {

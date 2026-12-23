@@ -10,9 +10,10 @@ import {
   CardHeader,
   CardTitle,
   type CardHeadingLevel,
-  type CardSurface,
+  CardSurface,
 } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import { Size } from "@/lib/size"
 
 type SectionProps = Omit<ComponentProps<typeof Card>, "title" | "surface"> & {
   title: ReactNode
@@ -26,13 +27,13 @@ type SectionProps = Omit<ComponentProps<typeof Card>, "title" | "surface"> & {
 } & (
     | {
         /** `card` (default), `none` for a titled group without a box, `dashed` for a "create" tile. */
-        surface?: Exclude<CardSurface, "none">
+        surface?: Exclude<CardSurface, typeof CardSurface.none>
         /** `sm` tightens the inset for dense dashboards. */
-        padding?: "sm" | "md"
+        padding?: Exclude<Size, typeof Size.lg>
       }
     | {
         /** `card` (default), `none` for a titled group without a box, `dashed` for a "create" tile. */
-        surface: Extract<CardSurface, "none">
+        surface: Extract<CardSurface, typeof CardSurface.none>
         /** A section without a box has no inset to tighten. */
         padding?: never
       }
@@ -52,7 +53,7 @@ function Section({
   children,
   ...props
 }: SectionProps) {
-  const small = padding === "sm" && surface !== "none"
+  const small = padding === Size.sm && surface !== CardSurface.none
   return (
     <Card
       data-padding={padding}

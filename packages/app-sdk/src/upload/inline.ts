@@ -2,8 +2,8 @@ import { ErrorReason } from "../core/constants.ts"
 import { ServiceFailure } from "../core/errors.ts"
 import { appError } from "../errors/adapters.ts"
 import { format } from "../i18n/fmt.ts"
-import { localeOr } from "../i18n/app-locale.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
+import { localeOr } from "../i18n/current-locale.ts"
+import { uploadLabelsOf } from "../i18n/upload-messages.ts"
 import {
   InlineEncoding,
   UploadTransportKind,
@@ -49,7 +49,7 @@ export async function sendInline<Ref>(
   const max = transport.maxSize ?? inlineDefaultMax
   if (file.size > max) {
     const locale = localeOr(undefined)
-    const message = dataLabelsOf(locale).upload.issues.size(file.name, format(locale.code).fileSize(max))
+    const message = uploadLabelsOf(locale).issues.size(file.name, format(locale.code).fileSize(max))
     throw new ServiceFailure(appError(ErrorReason.validation, message))
   }
   const url = await readDataUrl(file, context)

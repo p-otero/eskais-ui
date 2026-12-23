@@ -1,4 +1,5 @@
-export const uploadCode = `import { defineUpload, problemDetailError, UploadTransportKind } from "@eskais/app-sdk"
+export const uploadCode = `import { defineUpload, UploadTransportKind } from "@eskais/app-sdk/files"
+import { problemDetailError } from "@eskais/app-sdk"
 
 // The record keeps what the transport resolves with (a URL, a storage path), never the bytes.
 export const invoicePdf = defineUpload<string>({
@@ -15,10 +16,8 @@ export const invoicePdf = defineUpload<string>({
   },
 })
 
-export const orders = defineResource<Order>()({
-  …,
-  fields: [{ key: "number" }, { key: "invoice", upload: invoicePdf }], // FieldKind.file, drawn by ResourceUpload
-})`
+// In a resource's fields, drawn by ResourceUpload
+invoice: file({ label: "Invoice", upload: invoicePdf })`
 
 export const transportsCode = `// A multipart POST to your endpoint; read takes the reference from its JSON body
 const avatar = defineUpload({
@@ -41,7 +40,7 @@ const attachments = defineUpload({
   },
 })`
 
-export const uploadHookCode = `import { useUpload } from "@eskais/app-sdk/react"
+export const uploadHookCode = `import { useUpload } from "@eskais/app-sdk/files/react"
 
 function Attachments({ value, onChange }: { value: string[]; onChange(next: string[]): void }) {
   const upload = useUpload(attachments, {
@@ -61,12 +60,12 @@ const read = await customerImport.readFile(file, { sheet: "Clientes" }) // { for
 
 // Or by hand: numbers, booleans and dates stay typed cells
 const blob = await toXlsx(rows, [
-  { key: "number", label: t("orders.number") },
-  { key: "total", label: t("orders.total"), value: (row) => row.total },
-  { key: "placedAt", label: t("orders.placedAt"), value: (row) => new Date(row.placedAt) },
+  { key: "number", label: "Number" },
+  { key: "total", label: "Total", value: (row) => row.total },
+  { key: "placedAt", label: "Placed", value: (row) => new Date(row.placedAt) },
 ])`
 
-export const rawUploadCode = `import { defineUpload, UploadTransportKind } from "@eskais/app-sdk"
+export const rawUploadCode = `import { defineUpload, UploadTransportKind } from "@eskais/app-sdk/files"
 
 // PUT /api/products/7/image with the raw bytes answers with the updated product.
 export const productImage = defineUpload<Product>({
@@ -78,13 +77,13 @@ export const productImage = defineUpload<Product>({
   transport: {
     kind: UploadTransportKind.raw, // the file as the body, its type as Content-Type
     url: (_file, id) => \`/api/products/\${String(id)}/image\`,
-    read: (body) => product.parse(body),
+    read: (body) => productOf(body), // your check of the answer
   },
 })
 
 <ResourceUpload upload={productImage} target={row.id} value={row} onValueChange={removeImage} label="Image" image />`
 
-export const dryRunCode = `import { defineImport, type ServerImport } from "@eskais/app-sdk"
+export const dryRunCode = `import { defineImport, type ServerImport } from "@eskais/app-sdk/files"
 
 // POST /api/products/import?dryRun=true checks the file; dryRun=false saves every row or none.
 const server: ServerImport<Product> = {

@@ -1,32 +1,35 @@
 import { isRTL } from "@ui-sdk/core"
 
 import {
+  Axis,
   createStyleWriter,
-  edgeTolerance,
   edgesOf,
+  edgeTolerance,
   focusViewport,
   isEditing,
   listen,
   mainAxis,
   maxScroll,
+  type Metrics,
   names,
   overflows,
   prefersReducedMotion,
   registerFrameVariables,
-  scrollbarShown,
-  scrollsInside,
-  startwardKeys,
-  thumbGeometry,
-  type Axis,
-  type Metrics,
   type ScrollAreaModel,
   type ScrollAreaScrollOptions,
   type ScrollAreaStore,
+  ScrollAreaType,
+  ScrollEdge,
+  scrollbarShown,
+  scrollsInside,
   type ScrollViewQueries,
+  startwardKeys,
+  thumbGeometry,
 } from "@/components/ui/scroll-area-model"
 import { createScrollbarInput } from "@/components/ui/scroll-area-pointer"
 import { createSizeWatch } from "@/components/ui/scroll-area-resize"
 import { bindTabStop } from "@/components/ui/scroll-area-tab-stop"
+import { PointerType } from "@/lib/change-reason"
 
 const scrollEndDelay = 150
 const axes = ["x", "y"] as const
@@ -108,13 +111,13 @@ function createScrollView(store: ScrollAreaStore) {
       }
       writeThumb(axis)
       if (delta === 0) continue
-      const ownScroll = axis === "y" && Math.abs(axisMetrics.position - stuckTo) < edgeTolerance
+      const ownScroll = axis === Axis.y && Math.abs(axisMetrics.position - stuckTo) < edgeTolerance
       if (!ownScroll) {
         lastScroll[axis] = performance.now()
         set(name.scrolling, true)
         scrollEnds[axis] ||= host().setTimeout(endScroll, scrollEndDelay, axis)
       }
-      if (axis === "y" && state.stickToEnd) {
+      if (axis === Axis.y && state.stickToEnd) {
         const atEnd = edges.after < edgeTolerance
         set("sticking", state.sticking ? atEnd || delta >= 0 : atEnd && delta > 0)
       }
@@ -127,7 +130,7 @@ function createScrollView(store: ScrollAreaStore) {
 
   function watchScrollbars() {
     const state = store.get()
-    sizes.watchScrollbars((axis) => state.type === "always" || state[names[axis].overflow], writeThumb)
+    sizes.watchScrollbars((axis) => state.type === ScrollAreaType.always || state[names[axis].overflow], writeThumb)
   }
 
   function writeThumb(axis: Axis) {
@@ -135,7 +138,7 @@ function createScrollView(store: ScrollAreaStore) {
     for (const scrollbar of scrollbars) {
       if (scrollbar.axis !== axis) continue
       write(scrollbar.el, names[axis].thumbSize, geometry.size)
-      write(scrollbar.el, "--scroll-area-thumb-offset", axis === "x" && rtl ? -geometry.offset : geometry.offset)
+      write(scrollbar.el, "--scroll-area-thumb-offset", axis === Axis.x && rtl ? -geometry.offset : geometry.offset)
     }
   }
 
@@ -173,8 +176,7 @@ function createScrollView(store: ScrollAreaStore) {
         continue
       }
       if (!state[name.visible] || hideTimers[axis]) continue
-      const delay = state.type === "scroll" || state.type === "hover" ? state.scrollHideDelay : 0
-      if (delay <= 0) {
+      if (state.type === ScrollAreaType.always || state.type === ScrollAreaType.auto || state.scrollHideDelay <= 0) {
         setFlag(name.visible, false)
         continue
       }
@@ -182,7 +184,7 @@ function createScrollView(store: ScrollAreaStore) {
         hideTimers[axis] = 0
         setFlag(name.visible, false)
         refreshVisibility()
-      }, delay)
+      }, state.scrollHideDelay)
     }
   }
 
@@ -200,7 +202,7 @@ function createScrollView(store: ScrollAreaStore) {
 
   function scrollTo(axis: Axis, position: number, behavior: ScrollBehavior = "instant") {
     if (!viewport) return
-    if (axis === "y") viewport.scrollTo({ top: position, behavior })
+    if (axis === Axis.y) viewport.scrollTo({ top: position, behavior })
     else viewport.scrollTo({ left: rtl ? -position : position, behavior })
   }
 
@@ -230,16 +232,16 @@ function createScrollView(store: ScrollAreaStore) {
     easing = host().requestAnimationFrame(step)
   }
 
-  function scrollToEdge(edge: "start" | "end", { behavior = "smooth" }: ScrollAreaScrollOptions = {}) {
+  function scrollToEdge(edge: ScrollEdge, { behavior = "smooth" }: ScrollAreaScrollOptions = {}) {
     if (!viewport) return
     const axis = mainAxis(store.get())
-    if (axis === "x") rtl = isRTL(viewport)
+    if (axis === Axis.x) rtl = isRTL(viewport)
     measure()
     const smooth = behavior === "smooth" && !prefersReducedMotion()
     stopEasing()
-    if (edge === "end" && axis === "y" && store.get().stickToEnd) setFlag("sticking", true)
-    if (edge === "end" && axis === "y" && smooth) easeToEnd()
-    else scrollTo(axis, edge === "start" ? 0 : maxScroll(metrics[axis]), smooth ? "smooth" : "instant")
+    if (edge === ScrollEdge.end && axis === Axis.y && store.get().stickToEnd) setFlag("sticking", true)
+    if (edge === ScrollEdge.end && axis === Axis.y && smooth) easeToEnd()
+    else scrollTo(axis, edge === ScrollEdge.start ? 0 : maxScroll(metrics[axis]), smooth ? "smooth" : "instant")
   }
 
   // Spec: scroll doesn't bubble; in capture, the viewport also hears the scrolls of scrollers inside it.
@@ -254,7 +256,7 @@ function createScrollView(store: ScrollAreaStore) {
     update(true)
   }
   const hover = (hovering: boolean) => (event: PointerEvent) => {
-    if (event.pointerType === "touch") return
+    if (event.pointerType === PointerType.touch) return
     setFlag("hovering", hovering)
     refreshVisibility()
   }
@@ -302,7 +304,7 @@ function createScrollView(store: ScrollAreaStore) {
       touchY = y
     }
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType === "touch" || event.button !== 0) return
+      if (event.pointerType === PointerType.touch || event.button !== 0) return
       pressed = true
       stopEasing()
       view.addEventListener("pointerup", lift, true)
@@ -373,7 +375,7 @@ function createScrollView(store: ScrollAreaStore) {
     let x = 0
     let y = 0
     for (const part of scrollbars) {
-      if (part.axis === "x") x++
+      if (part.axis === Axis.x) x++
       else y++
     }
     const state = store.get()
@@ -409,7 +411,7 @@ function createScrollView(store: ScrollAreaStore) {
       measure()
       const axis = mainAxis({ overflowX: overflows(metrics.x), overflowY: overflows(metrics.y) })
       const edges = edgesOf(metrics[axis])
-      return edge === "start" ? edges.atStart : edges.atEnd
+      return edge === ScrollEdge.start ? edges.atStart : edges.atEnd
     },
     focusViewport: () => {
       if (viewport) focusViewport(viewport)

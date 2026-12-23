@@ -39,9 +39,9 @@ export function AppSdkFiles() {
           how many files the field holds, or your <Code>validate</Code>&apos;s reason.
         </li>
         <li>
-          <Code>ResourceForm</Code> draws a field with <Code>upload</Code> as <Code>ResourceUpload</Code>; agents{" "}
-          <Code>cancel</Code>, <Code>retry</Code> and <Code>remove</Code> files through its group, and get why when they
-          can&apos;t.
+          <Code>ResourceForm</Code> draws a <Code>file</Code> or <Code>image</Code> field as <Code>ResourceUpload</Code>
+          ; agents <Code>cancel</Code>, <Code>retry</Code> and <Code>remove</Code> files through its group, and get why
+          when they can&apos;t.
         </li>
       </Ul>
       <H3 id="uploads-transports">Other transports</H3>
@@ -56,8 +56,8 @@ export function AppSdkFiles() {
       </P>
       <Pre code={rawUploadCode} />
       <P>
-        When the contract words its own refusals, keep the upload and give it <Code>issues</Code>: a <Code>msg()</Code>{" "}
-        per refusal, which gets the file&apos;s name and the limit (&quot;Image must be 2 MB or smaller.&quot;).{" "}
+        When the contract words its own refusals, keep the upload and give it <Code>issues</Code>: a sentence per
+        refusal, which gets the file&apos;s name and the limit (&quot;Image must be 2 MB or smaller.&quot;).{" "}
         <Code>ResourceUpload</Code> takes <Code>labels</Code> for the picker and the remove button and <Code>alt</Code>,
         so a stored image reads as the product&apos;s name.
       </P>
@@ -82,13 +82,13 @@ export function AppSdkFiles() {
       <P>
         When the server validates the whole file itself, first in a dry run and then saving every row or none, give the
         import a <Code>server</Code>. The preview adds the server&apos;s errors to the rows they name, next to the
-        schema&apos;s, and says how many records it would create and update; Import then commits once. A commit refused
+        fields&apos;, and says how many records it would create and update; Import then commits once. A commit refused
         with errors like <Code>rows[2].sku</Code> lists them by the file&apos;s line.
       </P>
       <P>
         A server that decides what each row does returns <Code>actions</Code> from its check, and every row of the dry
         run gets its <Code>action</Code>, create or update. For an upsert whose update rows carry only the fields they
-        change, <Code>localCheck: false</Code> leaves every row to the server instead of the create schema.
+        change, <Code>localCheck: false</Code> leaves every row to the server instead of the fields&apos; rules.
       </P>
       <Pre code={dryRunCode} />
       <Gallery id="spreadsheets-export-examples" title="Export examples" examples={exportExamples} />

@@ -1,4 +1,4 @@
-import { NavMatch, ResourceAction, ResourceScreen } from "../core/constants.ts"
+import { NavMatch, ResourceAction, ScreenKind } from "../core/constants.ts"
 import type { AnyResource, ResourceScreens } from "../resource/resource.ts"
 import type { NavItem } from "./nav.ts"
 import { matches, pathOf, trimSlash } from "./nav-match.ts"
@@ -7,7 +7,7 @@ import { matches, pathOf, trimSlash } from "./nav-match.ts"
 export type ResourcePlace = {
   /** Bound to the parent record in the path for a resource with a `scope`. */
   resource: AnyResource
-  screen: ResourceScreen
+  screen: ScreenKind
   /** As the resource parses it: a number for numeric ids. */
   id: unknown
   /** Without the mount `base`. */
@@ -60,12 +60,12 @@ export function screensIn(items: readonly NavItem[], resource: AnyResource): Any
 }
 
 const screenUses = {
-  [ResourceScreen.list]: ResourceAction.list,
-  [ResourceScreen.create]: ResourceAction.create,
-  [ResourceScreen.detail]: ResourceAction.get,
-  [ResourceScreen.edit]: ResourceAction.update,
-} as const satisfies Record<ResourceScreen, ResourceAction>
+  [ScreenKind.list]: ResourceAction.list,
+  [ScreenKind.create]: ResourceAction.create,
+  [ScreenKind.detail]: ResourceAction.get,
+  [ScreenKind.edit]: ResourceAction.update,
+} as const satisfies Record<ScreenKind, ResourceAction>
 
-export function screenUse(screen: ResourceScreen): ResourceAction {
+export function screenUse(screen: ScreenKind): ResourceAction {
   return screenUses[screen]
 }

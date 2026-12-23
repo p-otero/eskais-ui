@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "composer",
+  "title": "Composer",
+  "description": "Composer: the chat statuses (submitted, streaming, stopping, ready), the composer actions and the submit shortcuts, as constants for chat composers and conversations.",
+  "files": [
+    {
+      "path": "registry/lib/composer.ts",
+      "content": "/** Where a chat's reply stands: sent and waiting, arriving, being stopped, or done and ready for the next message. */\nexport const ChatStatus = {\n  submitted: \"submitted\",\n  streaming: \"streaming\",\n  stopping: \"stopping\",\n  ready: \"ready\",\n} as const\nexport type ChatStatus = (typeof ChatStatus)[keyof typeof ChatStatus]\n\n/** What a composer was doing when it failed: sending the message or stopping the reply. */\nexport const ComposerAction = {\n  send: \"send\",\n  stop: \"stop\",\n} as const\nexport type ComposerAction = (typeof ComposerAction)[keyof typeof ComposerAction]\n\n/** Which key sends: Enter (Shift+Enter starts a line), only Cmd/Ctrl+Enter, or `auto`: Enter from a hardware keyboard only. */\nexport const SubmitShortcut = {\n  auto: \"auto\",\n  enter: \"enter\",\n  modEnter: \"mod+enter\",\n} as const\nexport type SubmitShortcut = (typeof SubmitShortcut)[keyof typeof SubmitShortcut]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

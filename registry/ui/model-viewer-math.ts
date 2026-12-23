@@ -1,14 +1,60 @@
-type ModelViewerView = "front" | "side" | "back" | "three-quarter"
+import { ChangeReason } from "@/lib/change-reason"
+import { ObjectFit } from "@/lib/object-fit"
+
+/** `unsupported`: the browser has no WebGL, so the poster and a message stand in. */
+export const ModelViewerStatus = {
+  idle: "idle",
+  loading: "loading",
+  ready: "ready",
+  error: "error",
+  unsupported: "unsupported",
+} as const
+export type ModelViewerStatus = (typeof ModelViewerStatus)[keyof typeof ModelViewerStatus]
+
+/** A press on a control, a choice in the clip list, a key on the stage, a drag or pinch, or a call (an agent, a controller). */
+export type ModelViewerChangeReason =
+  | typeof ChangeReason.triggerPress
+  | typeof ChangeReason.inputChange
+  | typeof ChangeReason.keyboard
+  | typeof ChangeReason.drag
+  | typeof ChangeReason.imperative
+
+const INPUT_CHANGE_EVENT = "change"
+
+const refusalReason = (event: Event | undefined, fallback: ModelViewerChangeReason): ModelViewerChangeReason =>
+  event ? fallback : ChangeReason.imperative
+
+/** A choice in the clip list is an input change; a press on a clip control, a trigger press. */
+const clipReason = (event: Event | undefined) =>
+  refusalReason(event, event?.type === INPUT_CHANGE_EVENT ? ChangeReason.inputChange : ChangeReason.triggerPress)
+
+export const ModelViewerMotion = {
+  tween: "tween",
+  jump: "jump",
+} as const
+export type ModelViewerMotion = (typeof ModelViewerMotion)[keyof typeof ModelViewerMotion]
+
+export const ModelViewerView = {
+  front: "front",
+  side: "side",
+  back: "back",
+  threeQuarter: "three-quarter",
+} as const
+export type ModelViewerView = (typeof ModelViewerView)[keyof typeof ModelViewerView]
 
 type Vec3 = readonly [number, number, number]
 
 /** A sphere around what to frame, in the model's own units, like a face for a close-up. */
 type ModelViewerBounds = { center: Vec3; radius: number }
 
-type ModelViewerFraming = "full" | ModelViewerBounds
+/** Frames the whole model; a box frames that part of it instead. */
+const FULL_FRAMING = "full"
+type ModelViewerFraming = typeof FULL_FRAMING | ModelViewerBounds
 
 /** Where the camera sits around its target: degrees around the vertical axis and above the horizon, and a zoom. */
 type ModelViewerOrbit = { yaw: number; pitch: number; zoom: number }
+
+type ModelViewerCamera = ModelViewerOrbit & { turn: number }
 
 const modelViewerViews: readonly ModelViewerView[] = ["front", "three-quarter", "side", "back"]
 
@@ -167,15 +213,17 @@ function viewSizeAt(distance: number, fov: number, aspect: number) {
  * The size an image of `ratio` (width over height) takes drawn with `object-fit` in a box: inside it with `contain`,
  * past it along one axis with `cover`.
  */
-function fitSize(ratio: number, box: { width: number; height: number }, fit: "contain" | "cover" = "contain") {
+function fitSize(ratio: number, box: { width: number; height: number }, fit: ObjectFit = ObjectFit.contain) {
   const wider = box.width / box.height > ratio
-  return wider === (fit === "contain")
+  return wider === (fit === ObjectFit.contain)
     ? { width: box.height * ratio, height: box.height }
     : { width: box.width, height: box.width / ratio }
 }
 
 export {
   clampNumber,
+  FULL_FRAMING,
+  clipReason,
   clampPitch,
   clampZoom,
   damp,
@@ -188,6 +236,7 @@ export {
   framingMarginRatio,
   modelViewerViews,
   nearestAngle,
+  refusalReason,
   orbitPosition,
   pitchRange,
   viewAngles,
@@ -200,8 +249,8 @@ export type {
   ModelViewerBounds,
   ModelViewerExpressions,
   ModelViewerFraming,
+  ModelViewerCamera,
   ModelViewerOrbit,
-  ModelViewerView,
   ModelViewerWeights,
   Vec3,
   WeightMap,

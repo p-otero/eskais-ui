@@ -12,12 +12,12 @@ The CSV and `.xlsx` code has no dependency, and the `.xlsx` code loads on first 
 
 ```ts
 // admin/imports.ts
-import { defineImport, FileFormat, ImportMode } from "@eskais/app-sdk"
+import { defineImport, FileFormat, ImportMode } from "@eskais/app-sdk/files"
 
 import { customers } from "./resources"
 
 export const customerImport = defineImport(customers, {
-  match: { "E-mail": "email", Country: "countryId" },
+  match: { "E-mail": "email", Country: "country" },
   mode: ImportMode.upsert,
   key: "email",
   formats: [FileFormat.csv, FileFormat.xlsx],
@@ -31,7 +31,9 @@ The `ResourcePage importer={customerImport}` prop, or `<ResourceImport importer=
 3. a preview with every invalid row and its issues, checked against the create schema;
 4. a run in batches with progress and Cancel.
 
-`ImportMode.upsert` updates the rows whose `key` matches, and the session's `import` permission (deny by default with `definePermissions`) gates the button.
+A value in a column that the resource's `hidden` leaves out of its row isn't saved, and the import says so: the preview marks the cell and counts them, and the summary's `leftOut` lists them by field, `[{ field: "reason", count: 2, lines: [3, 5] }]`, of the rows it saved. It's empty when every value was. Each preview row has its own `leftOut`, and an agent reads the same sentence in the import tool's `value` once it ends.
+
+`ImportMode.upsert` updates the rows whose `key` matches, and the resource's `can` for `import` (one of the `create` verbs) gates the button.
 
 ```tsx
 // admin/customer-import-button.tsx
@@ -42,7 +44,7 @@ import { ResourceImport } from "@/components/ui/resource-import"
 import { customerImport } from "./imports"
 
 export function CustomerImportButton({ onImported }: { onImported: (created: number) => void }) {
-  return <ResourceImport importer={customerImport} onDone={(summary) => onImported(summary.created)} />
+  return <ResourceImport importer={customerImport} onSuccess={(summary) => onImported(summary.created)} />
 }
 ```
 
@@ -83,7 +85,8 @@ When the server validates the whole file itself (`POST /api/products/import?dryR
 
 ```ts
 // admin/product-import.ts
-import { defineImport, httpServiceError, ServiceFailure, type ServerImport } from "@eskais/app-sdk"
+import { defineImport, type ServerImport } from "@eskais/app-sdk/files"
+import { httpServiceError, ServiceFailure } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { products, type Product } from "./products"
@@ -133,21 +136,23 @@ export const productImport = defineImport(products, { server })
 
 ## Export CSV, Excel and JSON
 
-`ResourcePage` and `ResourceTable` have an Export button: `exporter` is `true` (CSV, the default), `false`, or `{ formats: [FileFormat.csv, FileFormat.xlsx] }` for a menu. It writes the visible columns with their labels, for the current filter and sort.
+`exporter` gives `ResourcePage` and `ResourceTable` an Export button: `true` for CSV, or `{ formats: [FileFormat.csv, FileFormat.xlsx] }` for a menu. Without it there is none, and its code never loads. It writes the visible columns with their labels, for the current filter and sort.
 
 From code, `exportCsv` and `exportXlsx` read the resource's pages and give the file's contents:
 
 ```ts
 // admin/export-paid.ts
-import { exportXlsx, isRefusal, msg, resolveText, SortDirection, type Locale } from "@eskais/app-sdk"
+import { exportXlsx } from "@eskais/app-sdk/files"
+import { defineWords, resolveText, SortDirection, type Locale } from "@eskais/app-sdk"
 
-import { orders } from "./resources"
-import { OrderStatus } from "./schemas"
+import { orders, orderStatus } from "./resources"
+
+const words = defineWords("export-paid", { tooLarge: "{count} orders match; the most is {limit}." })
 
 export async function exportPaidOrders(signal: AbortSignal, locale: Locale) {
   const file = await exportXlsx(
     orders,
-    { filter: { status: [OrderStatus.paid] }, sort: [{ field: "placedAt", direction: SortDirection.desc }] },
+    { filter: { status: [orderStatus.values.paid] }, sort: [{ field: "placedAt", direction: SortDirection.desc }] },
     {
       columns: [
         { key: "number", label: orders.in(locale).fieldLabel("number") ?? "number" },
@@ -156,9 +161,9 @@ export async function exportPaidOrders(signal: AbortSignal, locale: Locale) {
       context: { signal },
       sheet: "Orders",
     },
-    (count, limit) => resolveText(msg("orders.exportTooLarge", { count, limit }), locale),
+    (count, limit) => resolveText(words.tooLarge({ count, limit }), locale),
   )
-  if (isRefusal(file)) throw new Error(file.reason)
+  if (!(file instanceof Blob)) throw new Error(file.reason)
   return file
 }
 ```
@@ -171,10 +176,13 @@ When an export needs its own columns, a name, a limit, JSON, or a job past some 
 
 ```ts
 // admin/exports.ts
-import { defineExport, defineJob, ExportFormat, JobState, type ExportJobInput } from "@eskais/app-sdk"
+import { defineExport, ExportFormat, type ExportJobInput } from "@eskais/app-sdk/files"
+import { Hidden } from "@eskais/app-sdk"
+import { defineJob, JobState } from "@eskais/app-sdk/live"
 import { z } from "zod"
 
 import { callJson } from "./http"
+import { Permission } from "./permissions"
 import { orders } from "./resources"
 
 const exportStatus = z.union([
@@ -200,7 +208,7 @@ export const ordersExport = defineExport(orders, {
   columns: [
     { key: "number" },
     { key: "total", value: (row) => row.total },
-    { key: "status", requires: "orders.audit" },
+    { key: "status", can: ({ has }) => has(Permission.ordersAudit) || Hidden },
   ],
   limit: 50_000,
   background: { job: exportJob, over: 5_000 },
@@ -221,7 +229,7 @@ export function OrdersList() {
 }
 ```
 
-- It exports the view the list shows: filter, search, sort and scope. Headers come from the catalogs in the person's language; a column whose `requires` the session lacks is left out.
+- It exports the view the list shows: filter, search, sort and scope. Headers are the fields' labels in the person's language; a column whose `can` answers `false` for the person is left out.
 - It refuses with why before reading anything: `can` refuses `export`, the format isn't offered, or the count is over `limit`. Over `background.over` rows (2 000 by default) it starts the job instead, and `NavJobs` shows its progress and Download.
 - `defineExport({ server: true })` makes the button download from the backend instead of building the file in the browser: `restService` builds `GET /api/orders?export=csv&columns=number,total` with the list's filter, search and sort, and the OpenAPI contract (`app-sdk openapi`) tells the backend team to answer it with the file, under the same session, tenant scope and permissions as the list.
 - Agents call `export({ format, filter, search, sort, columns })` on the records group; it returns `{ url, filename, mediaType, rows, content }` (`content` for CSV and JSON) or `{ job }`.
@@ -232,7 +240,8 @@ A field holds the stored file's reference (a URL or an id), never its bytes. `de
 
 ```ts
 // admin/uploads.ts
-import { defineUpload, problemDetailError, signedUrlTransport, type SignedTarget } from "@eskais/app-sdk"
+import { defineUpload, signedUrlTransport, type SignedTarget } from "@eskais/app-sdk/files"
+import { problemDetailError } from "@eskais/app-sdk"
 
 export const invoicePdf = defineUpload<string>({
   accept: [".pdf", "application/pdf"],
@@ -285,7 +294,8 @@ Give the upload the app's backend client (`backend: createBackendClient({ baseUr
 
 ```ts
 // admin/avatar-upload.ts
-import { createBackendClient, defineUpload, multipartTransport } from "@eskais/app-sdk"
+import { createBackendClient } from "@eskais/app-sdk/auth"
+import { defineUpload, multipartTransport } from "@eskais/app-sdk/files"
 
 declare function currentAccessToken(): Promise<string>
 
@@ -304,24 +314,26 @@ export const avatar = defineUpload<string>({
 
 A failed upload goes through the same `errors` as every other call (`useUpload` takes the `DataLayer`'s; `upload.open({ errors })` without React): a `401`, or a `419` (an expired session), waits for the one shared re-authentication (`useReauthenticate`, `defineErrors({ reauthenticate })`, `backendSession`'s expiry) and sends again with the new headers; the app's `codes` classify it, and `errors.text` words it, the server's message included where `messageSource` says so. The upload's `retry` still decides how many times a failure is tried again.
 
-Put it on a resource's field and `ResourceForm` draws the drop zone:
+Put it on a `file` or an `image` field and the form draws the drop zone:
 
 ```ts
-// admin/invoices.ts
-import { defineResource, FieldKind, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+// admin/receipts.ts
+import { defineResource, restService } from "@eskais/app-sdk"
+
+import { file, number, text } from "@/components/ui/fields"
 
 import { invoicePdf } from "./uploads"
 
-const invoice = z.object({ id: z.number(), number: z.string(), file: z.string().optional() })
-export type Invoice = z.infer<typeof invoice>
-
-export const invoices = defineResource<Invoice>()({
-  key: "invoices",
-  schema: invoice,
-  service: restService<Invoice, number>("/api/invoices"),
+export const receipts = defineResource("receipts", {
+  one: "Receipt",
+  other: "Receipts",
+  service: restService("/api/receipts"),
   title: (row) => row.number,
-  fields: [{ key: "number" }, { key: "file", as: FieldKind.file, upload: invoicePdf }],
+  fields: {
+    id: number(),
+    number: text({ label: "Number", required: true }),
+    file: file({ label: "PDF", upload: invoicePdf, nullable: true }),
+  },
 })
 ```
 
@@ -332,7 +344,6 @@ Outside a resource form, `ResourceUpload` is the same field:
 "use client"
 
 import { useText } from "@eskais/app-sdk/react"
-import { useState } from "react"
 
 import { ResourceUpload } from "@/components/ui/resource-upload"
 
@@ -340,10 +351,11 @@ import { invoicePdf } from "./uploads"
 
 export function InvoiceUpload() {
   const t = useText()
-  const [file, setFile] = useState<string | string[] | undefined>(undefined)
-  return <ResourceUpload upload={invoicePdf} value={file} onValueChange={setFile} label={t("invoices.file")} />
+  return <ResourceUpload upload={invoicePdf} name="invoice" label={t("invoices.file")} />
 }
 ```
+
+On its own it holds the stored reference: `defaultValue` starts it, `name` sends it with the `<form>` around it (one value per file), and `onValueChange` reports each change. Pass `value` and `onValueChange` together to hold it yourself.
 
 In an edit form, `ResourceForm` gives each upload the record's id as its `target`. While files are still sending, it holds Save with the reason beside it, and an agent's `submit` fails with that reason.
 
@@ -359,9 +371,10 @@ When the server takes the raw bytes on the record's own URL (`PUT /api/products/
 
 ```ts
 // admin/product-image.ts
-import { defineUpload, UploadTransportKind } from "@eskais/app-sdk"
+import { defineUpload, UploadTransportKind } from "@eskais/app-sdk/files"
 
-import { product, products, type Product } from "./products"
+import { products, type Product } from "./products"
+import { rowOf } from "./row-of"
 
 export const productImage = defineUpload<Product>({
   accept: ["image/png", "image/jpeg", "image/webp"],
@@ -372,7 +385,11 @@ export const productImage = defineUpload<Product>({
   transport: {
     kind: UploadTransportKind.raw,
     url: (_file, id) => `/api/products/${String(id)}/image`,
-    read: (body) => product.parse(body),
+    read: (body) => {
+      const row = rowOf(products, body)
+      if (row === undefined) throw new Error("The image's answer isn't a product.")
+      return row
+    },
   },
 })
 ```
@@ -404,8 +421,8 @@ export function ProductImageField({ row, label }: { row: Product; label: string 
 
 When the contract words its own refusals and labels, keep the upload and say them:
 
-- `issues: { [UploadIssueCode.type]: msg("products.imageType"), [UploadIssueCode.size]: msg("products.imageSize") }` on `defineUpload` replaces the catalog's sentence for that upload; a message gets `{ file, max }` ("Image must be {max} or smaller.").
-- `labels: { [UploadLabel.browse]: msg("products.chooseImage"), [UploadLabel.remove]: msg("products.removeImage") }` on `defineUpload` words that upload's field everywhere, in forms too: `drop`, `browse`, `remove`, `retry` and `cancel`, a message getting `{ name }`, the file's. The catalog's `resources.<key>.dropFile`, `browseFiles` and `upload.*` word every upload field of that resource's forms.
-- `alt: (file) => msg("products.imageAlt")` on `defineUpload` is a stored image's text alternative. In a resource form, a field's `altField: "imageAlt"` reads it from another field of the record as it's typed, so the person writes the image's description beside it.
+- `issues: { [UploadIssueCode.type]: words.imageType, [UploadIssueCode.size]: words.imageSize }` on `defineUpload` replaces the catalog's sentence for that upload; a message gets `{ file, max }` ("Image must be {max} or smaller.").
+- `labels: { [UploadLabel.browse]: "Choose an image", [UploadLabel.remove]: "Remove the image" }` on `defineUpload` words that upload's field everywhere, in forms too: `drop`, `browse`, `remove`, `retry` and `cancel`, a message getting `{ name }`, the file's. The catalog's `resources.<key>.dropFile`, `browseFiles` and `upload.*` word every upload field of that resource's forms.
+- `alt: () => "The product's photo"` on `defineUpload` is a stored image's text alternative. In a resource form, `image({ altField: "imageAlt" })` reads it from another field of the record as it's typed, so the person writes the image's description beside it.
 - `ResourceUpload labels={{ browse, drop, remove, retry, cancel }}` and `alt="Wing nut M6"` (or `alt={(file) => …}`) do the same for one field outside a form.
 - A field of your own (a plain labelled file input) keeps the transport, the checks and the cache write through `useUpload(productImage, { target: row.id })`.

@@ -1,12 +1,19 @@
 import { createChange, definePrimitive, type ChangeDetails, type ChangeOptions } from "@ui-sdk/core"
 
 import { settled } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 /**
  * Why the selection changed: `item-press` a row was opened, `focus-in` focus moved to another row while the detail
  * followed it, `close-press` Close or Back, `escape-key` Escape, `restore` the URL changed (Back, a deep link).
  */
-type MasterDetailSelectReason = "item-press" | "focus-in" | "close-press" | "escape-key" | "restore" | "imperative"
+type MasterDetailSelectReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.focusIn
+  | typeof ChangeReason.closePress
+  | typeof ChangeReason.escapeKey
+  | typeof ChangeReason.restore
+  | typeof ChangeReason.imperative
 
 type MasterDetailEntry = { id: string; label: string }
 

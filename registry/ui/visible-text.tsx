@@ -1,6 +1,6 @@
 import type { ClipboardEvent, ComponentProps } from "react"
 
-import { directionRuns, visibleSegments } from "@/lib/invisible-characters"
+import { directionRuns, TextSegmentKind, visibleSegments } from "@/lib/invisible-characters"
 
 type VisibleTextProps = Omit<ComponentProps<"bdi">, "children"> & {
   /** Untrusted text: shown character for character, with every character that wouldn't show drawn as its code. */
@@ -43,7 +43,7 @@ function VisibleText({ text, className, onCopy, ...props }: VisibleTextProps) {
       {...props}
     >
       {segments.map((segment, index) =>
-        segment.kind === "text" ? (
+        segment.kind === TextSegmentKind.text ? (
           // oxlint-disable-next-line react/no-array-index-key -- segments of one string have no identity but their order
           <Runs key={index} text={segment.text} />
         ) : (

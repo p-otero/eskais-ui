@@ -2,63 +2,68 @@ import type { Example } from "../gallery"
 
 export const permissionExamples: readonly Example[] = [
   {
-    title: "helpdesk-permissions.ts",
-    lead: "A helpdesk where agents work their own tickets, leads work any, and only admins delete.",
-    code: `export const Op = { read: "read", reply: "reply", assign: "assign", remove: "remove" } as const
-export const Role = { admin: "admin", lead: "lead", agent: "agent" } as const
+    title: "helpdesk-tickets.ts",
+    lead: "A helpdesk where agents reply to their own tickets, leads to any, and only admins delete.",
+    code: `export const Permission = {
+  ticketsUpdateAny: "tickets.updateAny",
+  ticketsUpdateOwn: "tickets.updateOwn",
+  ticketsRemove: "tickets.remove",
+  ticketsReassign: "tickets.reassign",
+} as const
 
-export const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.update]: Op.reply,
-    [ResourceAction.remove]: Op.remove,
-    "tickets.reassign": Op.assign, // an action's id
-  },
-  roles: (claims: Claims) => claims.role,
-  rules: {
-    roles: {
-      [Role.admin]: { read: true, reply: true, assign: true, remove: true },
-      [Role.lead]: { read: true, reply: true, assign: true },
-      [Role.agent]: { read: true, reply: true },
-    },
-    resources: {
-      tickets: {
-        reply: (ctx, row?: Ticket) =>
-          row === undefined || row.assigneeId === ctx.claims.userId || ctx.roles.includes(Role.lead) ||
-          { allowed: false, reason: msg("tickets.notYours") },
-      },
+export const tickets = defineResource("tickets", {
+  // …
+  can: {
+    remove: ({ has }) => has(Permission.ticketsRemove),
+    update: ({ row, has, user }) => {
+      if (row?.status === ticketStatus.values.closed) return { allowed: false, reason: "The ticket is closed." }
+      if (has(Permission.ticketsUpdateAny)) return true
+      const own = row === undefined || row.assigneeId === user?.id
+      return (own && has(Permission.ticketsUpdateOwn)) || { allowed: false, reason: "Only the assignee or a lead can reply." }
     },
   },
-})`,
+})
+
+export const reassign = defineAction(tickets, { id: "tickets.reassign", label: "Reassign", can: ({ has }) => has(Permission.ticketsReassign) || Hidden, … })`,
   },
   {
-    title: "grants.ts",
-    lead: "Permissions the server grants per resource in the session's claims, instead of fixed roles.",
-    code: `export const permissions = definePermissions({
-  operations: Op,
-  uses: { [ResourceAction.list]: Op.read, [ResourceAction.update]: Op.write, [ResourceAction.export]: Op.export },
-  // { invoices: ["read", "export"], "*": ["read"] } from your API's token
-  grants: (claims: { grants: Grants<Op> }) => claims.grants,
+    title: "blocked-customer.ts",
+    lead: "No refund for a blocked customer, whatever the person may do: the row the server sends says so.",
+    code: `export const refund = defineAction(orders, {
+  id: "orders.refund",
+  label: "Refund",
+  can: ({ has, row }) =>
+    has(Permission.ordersRefund) && (!row?.customerBlocked || { allowed: false, reason: "The customer is blocked." }),
+  request: { path: "{id}/refund" },
 })`,
   },
   {
     title: "margin-column.ts",
-    lead: "Finance sees the margin column and field; everyone else never gets it, not even in exports.",
-    code: `export const products = defineResource<Product>()({
-  key: "products",
-  columns: [{ key: "name" }, { key: "price" }, { key: "margin", as: ColumnKind.number, requires: Op.finance }],
-  fields: [{ key: "name" }, { key: "price" }, { key: "margin", requires: Op.finance }],
-})`,
+    lead: "Finance sees the margin; everyone else never gets it: no column, no form field, nothing in exports.",
+    code: `const finance = ({ has }: CanContext) => has(Permission.productsMargin) || Hidden
+
+export const products = defineResource("products", {
+  // …
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true }),
+    price: money({ label: "Price", required: true }),
+    margin: number({ label: "Margin", can: finance }),
+  },
+})
+
+// GET /me sends the names the person holds: ["products.read", "products.margin"]
+export const app = defineApp({ resources: [products], permissions: Permission })`,
   },
   {
     title: "own-button.tsx",
-    lead: "A button of your own asks the same session, so it agrees with the blocks and the route handler.",
+    lead: "A button of your own asks the same app, so it agrees with the blocks and the route handler.",
     code: `function RefundButton({ order }: { order: Order }) {
-  const allowed = usePermission(Op.refund, { resource: orders, row: order })
+  const { decision, run } = useAction(refund, { on: order })
+  const refused = decision.kind === DecisionKind.denied ? decision.reason : undefined
   return (
-    <Button disabled={allowed !== true} focusableWhenDisabled tooltip={allowed === true ? undefined : allowed.reason}>
-      {t("refund")}
+    <Button disabled={refused !== undefined} focusableWhenDisabled tooltip={refused} onClick={() => run()}>
+      Refund
     </Button>
   )
 }`,
@@ -73,22 +78,22 @@ export const navExamples: readonly Example[] = [
   items: [
     {
       group: "work",
-      label: msg("nav.work"),
+      label: "Work",
       items: [
         navItem(tickets, { shortcut: "g t", badge: count(tickets, { assigneeId: null }, { tone: Tone.warning }) }),
         navItem(customers, { shortcut: "g c" }),
       ],
     },
-    { group: "admin", label: msg("nav.admin"), collapsible: true, items: [navItem(members), navItem(macros)] },
+    { group: "admin", label: "Admin", collapsible: true, items: [navItem(members), navItem(macros)] },
   ],
 })`,
   },
   {
     title: "own-pages.ts",
     lead: "Pages of your own beside the resources: a dashboard and reports only some roles open.",
-    code: `{ id: "dashboard", label: msg("nav.dashboard"), icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
-{ id: "reports", label: msg("nav.reports"), icon: ChartIcon, to: "/reports", can: "reports.read", keywords: ["kpi"] },
-settingsItem(preferences, { to: "/settings", can: "settings.read" }),`,
+    code: `{ id: "dashboard", label: "Dashboard", icon: LayoutDashboardIcon, to: "/dashboard", shortcut: "g d" },
+{ id: "reports", label: "Reports", icon: ChartIcon, to: "/reports", can: ({ has }) => has(Permission.reportsRead) },
+settingsItem(preferences, { to: "/settings", can: ({ has }) => has(Permission.settingsRead) }),`,
   },
   {
     title: "mobile-bar.ts",
@@ -101,11 +106,10 @@ settingsItem(preferences, { to: "/settings", can: "settings.read" }),`,
   },
   {
     title: "nested.ts",
-    lead: "Inventory with locations under it; the breadcrumb names the record from its title.",
+    lead: "Inventory with locations under it; the breadcrumb names the record from its resource's title.",
     code: `navItem(warehouses, {
   children: [navItem(locations), navItem(transfers)],
-  crumb: async ({ id }) => (await warehouses.service.get(Number(id), { signal: AbortSignal.timeout(5000) })).name,
-})`,
+}) // /warehouses/3 reads "Inventory › North dock" through defineResource's title: (warehouse) => warehouse.name`,
   },
 ]
 
@@ -117,15 +121,15 @@ export const shortcutExamples: readonly Example[] = [
   {
     id: "tickets.new",
     keys: "c",
-    label: msg("shortcuts.newTicket"),
-    group: msg("shortcuts.tickets"),
+    label: "New ticket",
+    group: "Tickets",
     run: ({ router }) => router?.navigate(tickets.paths.create()),
   },
   {
     id: "tickets.send",
     keys: "mod+enter", // fires in fields too, since it has a modifier
-    label: msg("shortcuts.sendReply"),
-    group: msg("shortcuts.tickets"),
+    label: "Send the reply",
+    group: "Tickets",
     can: () => (composer.open ? true : { allowed: false, reason: "No reply is open." }),
     run: () => composer.send(),
     palette: false,
@@ -135,8 +139,8 @@ export const shortcutExamples: readonly Example[] = [
   {
     title: "resource-shortcuts.ts",
     lead: "Each list's own keys, declared on the resource, joined to the manifest by navItem.",
-    code: `export const invoices = defineResource<Invoice>()({
-  key: "invoices",
+    code: `export const invoices = defineResource("invoices", {
+  // …
   shortcuts: { list: "g i", create: "n" },
 })`,
   },

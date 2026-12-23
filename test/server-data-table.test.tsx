@@ -15,10 +15,14 @@ import { UrlPageStyle, UrlSortSyntax } from "@/lib/url-grammar"
 import { memoryUrlState } from "@/lib/url-state"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+import { TaskStatus } from "@/lib/agent-task-types"
+
+const OPEN = "open"
 
 const agent = createAgent()
 
-type Task = { id: string; title: string; status: "open" | "done"; points: number }
+type Task = { id: string; title: string; status: typeof OPEN | typeof TaskStatus.done; points: number }
 
 const tasks: Task[] = Array.from({ length: 7 }, (_, index) => ({
   id: `t${String(index + 1)}`,
@@ -236,6 +240,28 @@ describe("ServerDataTable", () => {
     await waitFor(() => expect(adapter.read().toString()).toBe("sortField=title&sortOrder=ASC"))
   })
 
+  test("a sort of the loaded rows gives way to a sort the address sets", async () => {
+    const user = userEvent.setup({ delay: null })
+    const adapter = memoryUrlState("")
+    const loadedStatus: DataTableColumn<Task> = {
+      id: "status",
+      header: "Status",
+      cell: (task) => task.status,
+      sortValue: (task) => task.status,
+    }
+    const loadedColumns = [...columns.filter((column) => column.id !== loadedStatus.id), loadedStatus]
+    renderTable({ source: source(), columns: loadedColumns, urlState: { adapter } })
+    await waitFor(() => expect(titles()).toHaveLength(3))
+    await user.click(screen.getByRole("button", { name: "Sort by Status" }))
+    expect(screen.getByRole("columnheader", { name: /Status/ }).getAttribute("aria-sort")).toBe("ascending")
+    act(() => {
+      adapter.write(new URLSearchParams("sort=points.desc"), { replace: false })
+    })
+    await waitFor(() => expect(titles()).toEqual(["Task G", "Task F", "Task E"]))
+    expect(screen.getByRole("columnheader", { name: /Points/ }).getAttribute("aria-sort")).toBe("descending")
+    expect(screen.getByRole("columnheader", { name: /Status/ }).getAttribute("aria-sort")).not.toBe("ascending")
+  })
+
   test("previous and next without a total; page size changes go back to page 1", async () => {
     const user = userEvent.setup({ delay: null })
     renderTable({ source: source({ total: "none" }) })
@@ -266,9 +292,7 @@ describe("ServerDataTable", () => {
   test("agents sort, page and filter by name", async () => {
     renderTable({ source: source() })
     await waitFor(() => expect(titles()).toHaveLength(3))
-    const entries = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const entries = agent.snapshot().filter(isOnPage)
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const names = entries.map((entry) => entry.label)
     for (const name of ["Tasks", "Tasks filters", "Search tasks", "Rows per page"]) expect(names).toContain(name)

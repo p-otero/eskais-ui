@@ -3,7 +3,7 @@
   "info": {
     "title": "Shop",
     "version": "2.0.0",
-    "description": "**Every request is checked again.** The app hides and disables what a person may not do, for their convenience only. The backend decides from the signed-in session, never from what the app showed or sent. A request doesn't say whether an agent made it for the person: where that matters, give the agent credentials of its own.\n\n**Permissions.** An operation's `x-permission` names the use the app asks about and the resource it's about (`update` on `customers`, an action's own `customers.block`), on the record when there is one. Answer 401 when nobody is signed in, and 403 when the person may not, with why in `detail`, worded for them: the app shows it as it is. Answer 404 for a record they may not know exists.\n\n**Tenants.** A request names the tenant it's for. Check that the person belongs to it, and answer 403 when they don't. Read and write only that tenant's records: one of another tenant is a 404, as if it didn't exist. Take the tenant of what's created from the request, never from its body.\n\n**Rows.** What a list leaves out for a person is left out of everything read from it: `count`, the totals of a page, an export, a search, and every aggregate. An `AggregateResult`'s `value`, `count`, `groups` and `series` cover only the rows that person could list, with the same filter and search; a field they may not read can't be aggregated, grouped, sorted or exported either. Answer 403 rather than a figure over rows they can't see.\n\n**Files.** A `GET` with `export` answers 200 with the file only. A failure is a `Problem` with its own status and content type, so the app never saves it as the file.\n\n**Approvals.** A call that needs a person answers 202 with an `AwaitingApproval` and changes nothing. The same call by the same actors, while it waits or runs, answers the same one again. Once it ran, the next identical call gets its result; after a rejection, a refusal with `because: approval-rejected`.\n\nA decision is checked when it arrives, not when the call was made: whoever decides is a person, never an agent, belongs to the approval's tenant, is let by the rule, and isn't the one who asked unless the rule says they may be. `key` is the stored call's, so nobody approves a call other than the one they read. Then, before it runs: whoever asked still has the permission, an agent's grant still covers it, and the records still have the version they had. Refuse with 403 or 409 when one fails, and mark the approval `expired`, so it's asked again. Change the status and start the run in one step: two people approving at once run it once. The call runs with the requester's rights, never with those of whoever approved it.\n\n**The audit log.** An entry from the app is a claim: take its actor, tenant and time from the session and the clock, and record the writes the backend makes itself. Entries are never changed or deleted, and a person lists only those of their tenant."
+    "description": "**Every request is checked again.** The app hides and disables what a person may not do, for their convenience only. The backend decides from the signed-in session, never from what the app showed or sent. A request doesn't say whether an agent made it for the person: where that matters, give the agent credentials of its own.\n\n**Permissions.** `GET /me` answers the person's `permissions`, by name; the app hides and disables controls from them. A row may carry `can`, by action key, with `allowed` and a `reason` worded for the person: the app shows that reason on the disabled control. Answer 401 when nobody is signed in, and 403 when the person may not, with why in `detail`, worded for them: the app shows it as it is. Answer 404 for a record they may not know exists.\n\n**Pending.** A call that is accepted but not done (it waits for a person, a review, a queue) answers 202 with a `Pending` and its `reason`, and changes nothing yet. The app shows the reason and treats the call as neither done nor failed.\n\n**Tenants.** A request names the tenant it's for. Check that the person belongs to it, and answer 403 when they don't. Read and write only that tenant's records: one of another tenant is a 404, as if it didn't exist. Take the tenant of what's created from the request, never from its body.\n\n**Rows.** What a list leaves out for a person is left out of everything read from it: `count`, the totals of a page, an export, a search, and every aggregate. An `AggregateResult`'s `value`, `count`, `groups` and `series` cover only the rows that person could list, with the same filter and search; a field they may not read can't be aggregated, grouped, sorted or exported either. Answer 403 rather than a figure over rows they can't see.\n\n**Files.** A `GET` with `export` answers 200 with the file only. A failure is a `Problem` with its own status and content type, so the app never saves it as the file.\n\n**The audit log.** An entry from the app is a claim: take its actor, tenant and time from the session and the clock, and record the writes the backend makes itself. Entries are never changed or deleted, and a person lists only those of their tenant."
   },
   "servers": [
     {
@@ -20,10 +20,6 @@
     "/api/customers": {
       "get": {
         "operationId": "customers_list",
-        "x-permission": {
-          "use": "list",
-          "resource": "customers"
-        },
         "summary": "Customers list",
         "tags": [
           "customers"
@@ -36,7 +32,8 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "oneOf": [
+                      "description": "a bare array, or an object with its rows in `items` or `data` or `content` and how many there are in `total` or `totalElements` or `meta.total`",
+                      "anyOf": [
                         {
                           "type": "object",
                           "properties": {
@@ -48,6 +45,16 @@
                             },
                             "total": {
                               "type": "integer"
+                            },
+                            "totalElements": {
+                              "type": "integer"
+                            },
+                            "meta": {
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                }
+                              }
                             },
                             "hasMore": {
                               "type": "boolean"
@@ -61,6 +68,78 @@
                           },
                           "required": [
                             "items"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "data": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/customers"
+                              }
+                            },
+                            "total": {
+                              "type": "integer"
+                            },
+                            "totalElements": {
+                              "type": "integer"
+                            },
+                            "meta": {
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            },
+                            "nextCursor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "data"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "content": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/components/schemas/customers"
+                              }
+                            },
+                            "total": {
+                              "type": "integer"
+                            },
+                            "totalElements": {
+                              "type": "integer"
+                            },
+                            "meta": {
+                              "properties": {
+                                "total": {
+                                  "type": "integer"
+                                }
+                              }
+                            },
+                            "hasMore": {
+                              "type": "boolean"
+                            },
+                            "nextCursor": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "content"
                           ]
                         },
                         {
@@ -249,10 +328,6 @@
       },
       "post": {
         "operationId": "customers_create",
-        "x-permission": {
-          "use": "create",
-          "resource": "customers"
-        },
         "summary": "New customer",
         "tags": [
           "customers"
@@ -287,11 +362,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -322,21 +397,17 @@
       },
       "delete": {
         "operationId": "customers_delete_matching",
-        "x-permission": {
-          "use": "remove",
-          "resource": "customers"
-        },
         "summary": "Remove customer",
         "tags": [
           "customers"
         ],
         "responses": {
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -432,10 +503,6 @@
     "/api/customers/count": {
       "get": {
         "operationId": "customers_count",
-        "x-permission": {
-          "use": "list",
-          "resource": "customers"
-        },
         "summary": "Customers list: how many match",
         "tags": [
           "customers"
@@ -446,7 +513,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "anyOf": [
                     {
                       "type": "integer"
                     },
@@ -459,6 +526,47 @@
                       },
                       "required": [
                         "count"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "total": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "total"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "totalElements": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "totalElements"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "meta": {
+                          "type": "object",
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "total"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "meta"
                       ]
                     }
                   ]
@@ -552,10 +660,6 @@
       ],
       "get": {
         "operationId": "customers_get",
-        "x-permission": {
-          "use": "get",
-          "resource": "customers"
-        },
         "summary": "Customer",
         "tags": [
           "customers"
@@ -597,10 +701,6 @@
       },
       "patch": {
         "operationId": "customers_update",
-        "x-permission": {
-          "use": "update",
-          "resource": "customers"
-        },
         "summary": "Edit Customer",
         "tags": [
           "customers"
@@ -635,11 +735,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -692,21 +792,17 @@
       },
       "delete": {
         "operationId": "customers_delete",
-        "x-permission": {
-          "use": "remove",
-          "resource": "customers"
-        },
         "summary": "Remove customer",
         "tags": [
           "customers"
         ],
         "responses": {
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -764,10 +860,6 @@
     "/api/customers/restore": {
       "post": {
         "operationId": "customers_restore",
-        "x-permission": {
-          "use": "restore",
-          "resource": "customers"
-        },
         "summary": "Restore",
         "tags": [
           "customers"
@@ -795,11 +887,11 @@
         },
         "responses": {
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -905,10 +997,6 @@
       ],
       "get": {
         "operationId": "orders_list",
-        "x-permission": {
-          "use": "list",
-          "resource": "orders"
-        },
         "summary": "Orders list",
         "tags": [
           "orders"
@@ -1046,10 +1134,6 @@
       },
       "post": {
         "operationId": "orders_create",
-        "x-permission": {
-          "use": "create",
-          "resource": "orders"
-        },
         "summary": "New order",
         "tags": [
           "orders"
@@ -1076,11 +1160,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1115,10 +1199,6 @@
       ],
       "get": {
         "operationId": "orders_get",
-        "x-permission": {
-          "use": "get",
-          "resource": "orders"
-        },
         "summary": "Order",
         "tags": [
           "orders"
@@ -1152,10 +1232,6 @@
       },
       "patch": {
         "operationId": "orders_update",
-        "x-permission": {
-          "use": "update",
-          "resource": "orders"
-        },
         "summary": "Edit Order",
         "tags": [
           "orders"
@@ -1197,11 +1273,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1246,21 +1322,17 @@
       },
       "delete": {
         "operationId": "orders_delete",
-        "x-permission": {
-          "use": "remove",
-          "resource": "orders"
-        },
         "summary": "Remove order",
         "tags": [
           "orders"
         ],
         "responses": {
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1328,10 +1400,6 @@
       ],
       "get": {
         "operationId": "products_list",
-        "x-permission": {
-          "use": "list",
-          "resource": "products"
-        },
         "summary": "Products list",
         "tags": [
           "products"
@@ -1342,7 +1410,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "description": "a bare array, or an object with its rows in `items` or `data` or `content` and how many there are in `total` or `totalElements` or `meta.total`",
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -1354,6 +1423,16 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
                         },
                         "hasMore": {
                           "type": "boolean"
@@ -1367,6 +1446,78 @@
                       },
                       "required": [
                         "items"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/products"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/products"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content"
                       ]
                     },
                     {
@@ -1470,10 +1621,6 @@
       },
       "post": {
         "operationId": "products_create",
-        "x-permission": {
-          "use": "create",
-          "resource": "products"
-        },
         "summary": "New product",
         "tags": [
           "products"
@@ -1500,11 +1647,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1536,10 +1683,6 @@
       ],
       "get": {
         "operationId": "products_get",
-        "x-permission": {
-          "use": "get",
-          "resource": "products"
-        },
         "summary": "Product",
         "tags": [
           "products"
@@ -1562,10 +1705,6 @@
       },
       "put": {
         "operationId": "products_update",
-        "x-permission": {
-          "use": "update",
-          "resource": "products"
-        },
         "summary": "Edit Product",
         "tags": [
           "products"
@@ -1592,11 +1731,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1608,21 +1747,17 @@
       },
       "delete": {
         "operationId": "products_delete",
-        "x-permission": {
-          "use": "remove",
-          "resource": "products"
-        },
         "summary": "Remove product",
         "tags": [
           "products"
         ],
         "responses": {
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1639,10 +1774,6 @@
     "/api/plans": {
       "get": {
         "operationId": "plans_list",
-        "x-permission": {
-          "use": "list",
-          "resource": "plans"
-        },
         "summary": "Plans list",
         "tags": [
           "plans"
@@ -1653,7 +1784,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "description": "a bare array, or an object with its rows in `items` or `data` or `content` and how many there are in `total` or `totalElements` or `meta.total`",
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -1665,6 +1797,16 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
                         },
                         "hasMore": {
                           "type": "boolean"
@@ -1678,6 +1820,78 @@
                       },
                       "required": [
                         "items"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/plans"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/plans"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content"
                       ]
                     },
                     {
@@ -1770,10 +1984,6 @@
       },
       "post": {
         "operationId": "plans_create",
-        "x-permission": {
-          "use": "create",
-          "resource": "plans"
-        },
         "summary": "New plan",
         "tags": [
           "plans"
@@ -1800,11 +2010,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1828,10 +2038,6 @@
       ],
       "get": {
         "operationId": "plans_get",
-        "x-permission": {
-          "use": "get",
-          "resource": "plans"
-        },
         "summary": "Plan",
         "tags": [
           "plans"
@@ -1854,10 +2060,6 @@
       },
       "patch": {
         "operationId": "plans_update",
-        "x-permission": {
-          "use": "update",
-          "resource": "plans"
-        },
         "summary": "Edit Plan",
         "tags": [
           "plans"
@@ -1884,11 +2086,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1900,21 +2102,17 @@
       },
       "delete": {
         "operationId": "plans_delete",
-        "x-permission": {
-          "use": "remove",
-          "resource": "plans"
-        },
         "summary": "Remove plan",
         "tags": [
           "plans"
         ],
         "responses": {
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -1945,10 +2143,6 @@
         "tags": [
           "customers"
         ],
-        "x-permission": {
-          "use": "customers.activate",
-          "resource": "customers"
-        },
         "responses": {
           "200": {
             "description": "Customer",
@@ -1969,11 +2163,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -2040,7 +2234,8 @@
           "in": "path",
           "required": true,
           "schema": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         }
       ],
@@ -2050,10 +2245,6 @@
         "tags": [
           "customers"
         ],
-        "x-permission": {
-          "use": "customers.changePlan",
-          "resource": "customers"
-        },
         "requestBody": {
           "required": true,
           "content": {
@@ -2084,11 +2275,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -2155,10 +2346,6 @@
         "tags": [
           "customers"
         ],
-        "x-permission": {
-          "use": "customers.assign",
-          "resource": "customers"
-        },
         "requestBody": {
           "required": true,
           "content": {
@@ -2181,11 +2368,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -2224,13 +2411,6 @@
         "tags": [
           "customers"
         ],
-        "x-permission": {
-          "use": [
-            "customers.reopen",
-            "customers.suspend"
-          ],
-          "resource": "customers"
-        },
         "requestBody": {
           "required": true,
           "content": {
@@ -2268,11 +2448,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -2341,17 +2521,14 @@
         "tags": [
           "customers"
         ],
-        "x-permission": {
-          "use": "history",
-          "resource": "customers"
-        },
         "responses": {
           "200": {
             "description": "Newest first.",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "description": "a bare array, or an object with its rows in `items` or `data` or `content` or `revisions` and how many there are in `total` or `totalElements` or `meta.total`",
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -2363,6 +2540,16 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
                         },
                         "hasMore": {
                           "type": "boolean"
@@ -2376,6 +2563,114 @@
                       },
                       "required": [
                         "items"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Revision"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Revision"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "revisions": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Revision"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "revisions"
                       ]
                     },
                     {
@@ -2436,7 +2731,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "description": "a bare array, or an object with its rows in `items` or `data` or `content` or `messages` and how many there are in `total` or `totalElements` or `meta.total`",
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -2448,6 +2744,16 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
                         },
                         "hasMore": {
                           "type": "boolean"
@@ -2461,6 +2767,114 @@
                       },
                       "required": [
                         "items"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Message"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Message"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "messages": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Message"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "messages"
                       ]
                     },
                     {
@@ -2553,11 +2967,11 @@
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -2575,10 +2989,6 @@
         "tags": [
           "customers"
         ],
-        "x-permission": {
-          "use": "customers.block",
-          "resource": "customers"
-        },
         "requestBody": {
           "required": true,
           "content": {
@@ -2623,10 +3033,6 @@
                   },
                   "input": {
                     "$ref": "#/components/schemas/customers_block.input"
-                  },
-                  "preview": {
-                    "type": "boolean",
-                    "description": "Answers what it would change, as `preview`, and changes nothing."
                   }
                 },
                 "required": [
@@ -2642,35 +3048,20 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "result": {}
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "preview": {
-                          "$ref": "#/components/schemas/Preview"
-                        }
-                      },
-                      "required": [
-                        "preview"
-                      ]
-                    }
-                  ]
+                  "type": "object",
+                  "properties": {
+                    "result": {}
+                  }
                 }
               }
             }
           },
           "202": {
-            "description": "It waits for a person's approval and changed nothing.",
+            "description": "Accepted: it waits, and changed nothing yet.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AwaitingApproval"
+                  "$ref": "#/components/schemas/Pending"
                 }
               }
             }
@@ -2700,126 +3091,21 @@
         ]
       }
     },
-    "/api/approvals": {
+    "/api/me": {
       "get": {
-        "operationId": "approvals_list",
-        "summary": "The calls waiting for a person",
+        "operationId": "me",
+        "summary": "The signed-in person and what they may do",
+        "description": "`permissions` names what the person may do; the app hides and disables controls from it, and the backend still checks every call.",
         "tags": [
-          "approvals"
+          "session"
         ],
         "responses": {
           "200": {
-            "description": "Newest first.",
+            "description": "The person.",
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
-                    {
-                      "type": "object",
-                      "properties": {
-                        "items": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/Approval"
-                          }
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "hasMore": {
-                          "type": "boolean"
-                        },
-                        "nextCursor": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
-                        }
-                      },
-                      "required": [
-                        "items"
-                      ]
-                    },
-                    {
-                      "type": "array",
-                      "items": {
-                        "$ref": "#/components/schemas/Approval"
-                      }
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Problem"
-          }
-        },
-        "parameters": [
-          {
-            "name": "X-Tenant-Id",
-            "in": "header",
-            "required": true,
-            "description": "The tenant the request is for.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "in": "query",
-            "schema": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "approved",
-                  "rejected",
-                  "expired"
-                ]
-              }
-            },
-            "explode": true
-          }
-        ]
-      }
-    },
-    "/api/approvals/{id}": {
-      "parameters": [
-        {
-          "name": "id",
-          "in": "path",
-          "required": true,
-          "schema": {
-            "type": "string"
-          }
-        }
-      ],
-      "post": {
-        "operationId": "approvals_decide",
-        "summary": "Approves or rejects a call",
-        "description": "Only a person decides, never an agent, nor whoever asked unless the rule lets them. Approving checks the requester's permission, the records' versions and `key` again, then runs the call once.",
-        "tags": [
-          "approvals"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ApprovalDecision"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The approval as decided, with the `outcome` of its run.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Approval"
+                  "$ref": "#/components/schemas/Me"
                 }
               }
             }
@@ -2890,7 +3176,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "description": "a bare array, or an object with its rows in `items` or `data` or `content` or `entries` and how many there are in `total` or `totalElements` or `meta.total`",
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -2902,6 +3189,16 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
                         },
                         "hasMore": {
                           "type": "boolean"
@@ -2915,6 +3212,114 @@
                       },
                       "required": [
                         "items"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AuditEntry"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AuditEntry"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "entries": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/AuditEntry"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "entries"
                       ]
                     },
                     {
@@ -2951,8 +3356,7 @@
                 "done",
                 "refused",
                 "failed",
-                "awaiting-approval",
-                "approved",
+                "pending",
                 "rejected"
               ]
             }
@@ -3152,7 +3556,8 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "oneOf": [
+                  "description": "a bare array, or an object with its rows in `items` or `data` or `content` and how many there are in `total` or `totalElements` or `meta.total`",
+                  "anyOf": [
                     {
                       "type": "object",
                       "properties": {
@@ -3164,6 +3569,16 @@
                         },
                         "total": {
                           "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
                         },
                         "hasMore": {
                           "type": "boolean"
@@ -3177,6 +3592,78 @@
                       },
                       "required": [
                         "items"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Notification"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "content": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/Notification"
+                          }
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "totalElements": {
+                          "type": "integer"
+                        },
+                        "meta": {
+                          "properties": {
+                            "total": {
+                              "type": "integer"
+                            }
+                          }
+                        },
+                        "hasMore": {
+                          "type": "boolean"
+                        },
+                        "nextCursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "content"
                       ]
                     },
                     {
@@ -3839,16 +4326,15 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "number"
+            "type": "number",
+            "readOnly": true
           },
           "name": {
-            "type": "string",
-            "minLength": 1
+            "type": "string"
           },
           "email": {
             "type": "string",
-            "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            "format": "email"
           },
           "status": {
             "type": "string",
@@ -3865,20 +4351,25 @@
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "format": "date-time"
           },
           "deletedAt": {
             "anyOf": [
               {
                 "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                "format": "date-time"
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "can": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "description": "Optional: whether the person may run each action on this row, by the action's key (`refund`)."
           }
         },
         "required": [
@@ -3890,15 +4381,11 @@
           "planId",
           "createdAt",
           "deletedAt"
-        ],
-        "additionalProperties": false
+        ]
       },
       "customers.create": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "number"
-          },
           "name": {
             "type": "string",
             "minLength": 1
@@ -3906,7 +4393,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            "minLength": 1
           },
           "status": {
             "type": "string",
@@ -3916,22 +4403,21 @@
             ]
           },
           "countryId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "planId": {
             "type": "string"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "format": "date-time"
           },
           "deletedAt": {
             "anyOf": [
               {
                 "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -3940,7 +4426,6 @@
           }
         },
         "required": [
-          "id",
           "name",
           "email",
           "status",
@@ -3953,9 +4438,6 @@
       "customers.update": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "number"
-          },
           "name": {
             "type": "string",
             "minLength": 1
@@ -3963,7 +4445,7 @@
           "email": {
             "type": "string",
             "format": "email",
-            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+            "minLength": 1
           },
           "status": {
             "type": "string",
@@ -3973,22 +4455,21 @@
             ]
           },
           "countryId": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "planId": {
             "type": "string"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "format": "date-time"
           },
           "deletedAt": {
             "anyOf": [
               {
                 "type": "string",
-                "format": "date-time",
-                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                "format": "date-time"
               },
               {
                 "type": "null"
@@ -4001,7 +4482,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "number"
+            "type": "number",
+            "readOnly": true
           },
           "customerId": {
             "type": "number"
@@ -4013,35 +4495,8 @@
             "type": "number"
           },
           "version": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "customerId",
-          "number",
-          "total",
-          "version"
-        ],
-        "additionalProperties": false
-      },
-      "orders.create": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "customerId": {
-            "type": "number"
-          },
-          "number": {
-            "type": "string"
-          },
-          "total": {
-            "type": "number"
-          },
-          "version": {
-            "type": "number"
+            "type": "number",
+            "readOnly": true
           }
         },
         "required": [
@@ -4052,22 +4507,37 @@
           "version"
         ]
       },
-      "orders.update": {
+      "orders.create": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "number"
-          },
           "customerId": {
             "type": "number"
           },
           "number": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "total": {
             "type": "number"
+          }
+        },
+        "required": [
+          "customerId",
+          "number",
+          "total"
+        ]
+      },
+      "orders.update": {
+        "type": "object",
+        "properties": {
+          "customerId": {
+            "type": "number"
           },
-          "version": {
+          "number": {
+            "type": "string",
+            "minLength": 1
+          },
+          "total": {
             "type": "number"
           }
         }
@@ -4076,27 +4546,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "price": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "price"
-        ],
-        "additionalProperties": false
-      },
-      "products.create": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
+            "type": "string",
+            "readOnly": true
           },
           "name": {
             "type": "string"
@@ -4111,21 +4562,34 @@
           "price"
         ]
       },
-      "products.update": {
+      "products.create": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           },
           "price": {
             "type": "number"
           }
         },
         "required": [
-          "id",
+          "name",
+          "price"
+        ]
+      },
+      "products.update": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "price": {
+            "type": "number"
+          }
+        },
+        "required": [
           "name",
           "price"
         ]
@@ -4134,23 +4598,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "plans.create": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
+            "type": "string",
+            "readOnly": true
           },
           "name": {
             "type": "string"
@@ -4161,14 +4610,24 @@
           "name"
         ]
       },
+      "plans.create": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
       "plans.update": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
           "name": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         }
       },
@@ -4180,8 +4639,7 @@
           },
           "from": {
             "type": "string",
-            "format": "date",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+            "format": "date"
           }
         },
         "required": [
@@ -4237,7 +4695,8 @@
             "const": "blocked"
           },
           "reason": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -4414,152 +4873,6 @@
           "fn"
         ]
       },
-      "Approval": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "key": {
-            "type": "string",
-            "description": "The same for the same call by the same actors."
-          },
-          "action": {
-            "type": "string"
-          },
-          "label": {
-            "type": "string"
-          },
-          "resource": {
-            "type": "string"
-          },
-          "operation": {
-            "type": "string",
-            "enum": [
-              "list",
-              "get",
-              "create",
-              "update",
-              "remove",
-              "restore",
-              "export",
-              "import",
-              "history"
-            ]
-          },
-          "ids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "target": {
-            "type": "object",
-            "properties": {
-              "kind": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind"
-            ]
-          },
-          "input": {},
-          "preview": {
-            "$ref": "#/components/schemas/Preview"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "requestedBy": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Actor"
-            }
-          },
-          "tenant": {
-            "type": "string"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "rejected",
-              "expired"
-            ]
-          },
-          "requestedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "decidedBy": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Actor"
-            }
-          },
-          "decidedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "note": {
-            "type": "string"
-          },
-          "outcome": {
-            "type": "object",
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              },
-              "result": {},
-              "message": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "ok"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "action",
-          "label",
-          "ids",
-          "requestedBy",
-          "status",
-          "requestedAt",
-          "expiresAt"
-        ]
-      },
-      "ApprovalDecision": {
-        "type": "object",
-        "properties": {
-          "decision": {
-            "type": "string",
-            "enum": [
-              "approve",
-              "reject"
-            ]
-          },
-          "key": {
-            "type": "string",
-            "description": "The approval's `key` as the person read it; refuse another."
-          },
-          "note": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "decision",
-          "key"
-        ]
-      },
       "AuditEntry": {
         "type": "object",
         "properties": {
@@ -4602,15 +4915,11 @@
               "done",
               "refused",
               "failed",
-              "awaiting-approval",
-              "approved",
+              "pending",
               "rejected"
             ]
           },
           "detail": {
-            "type": "string"
-          },
-          "approval": {
             "type": "string"
           }
         },
@@ -4622,68 +4931,20 @@
           "outcome"
         ]
       },
-      "AwaitingApproval": {
+      "Capability": {
         "type": "object",
-        "description": "A call that didn't run: it waits for a person, runs since one approved it, or a person rejected it.",
+        "description": "Whether the person may run one action on this row, as a row's `can` holds it by the action's key.",
         "properties": {
-          "action": {
-            "type": "string"
-          },
-          "code": {
-            "type": "string",
-            "enum": [
-              "refused",
-              "unavailable"
-            ]
+          "allowed": {
+            "type": "boolean"
           },
           "reason": {
-            "type": "string"
-          },
-          "message": {
-            "type": "string"
-          },
-          "text": {
-            "type": "string"
-          },
-          "because": {
             "type": "string",
-            "enum": [
-              "approval-pending",
-              "approval-rejected"
-            ]
-          },
-          "approval": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "status": {
-                "type": "string",
-                "enum": [
-                  "pending",
-                  "approved",
-                  "rejected",
-                  "expired"
-                ]
-              },
-              "expiresAt": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "required": [
-              "id",
-              "status",
-              "expiresAt"
-            ]
+            "description": "Why not, worded for the person."
           }
         },
         "required": [
-          "action",
-          "code",
-          "because",
-          "approval"
+          "allowed"
         ]
       },
       "Change": {
@@ -4698,6 +4959,22 @@
         },
         "required": [
           "path"
+        ]
+      },
+      "Me": {
+        "type": "object",
+        "description": "The signed-in person: the app's `me` reads it, and `has` answers from `permissions`.",
+        "properties": {
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of what the person may do. A name the app doesn't know is ignored."
+          }
+        },
+        "required": [
+          "permissions"
         ]
       },
       "Message": {
@@ -4891,48 +5168,18 @@
           "until"
         ]
       },
-      "Preview": {
+      "Pending": {
         "type": "object",
-        "description": "What an action would change, with nothing changed.",
+        "description": "Accepted, and not done yet: it waits for someone or something, and changed nothing so far.",
         "properties": {
-          "summary": {
-            "type": "string"
-          },
-          "records": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "resource": {
-                  "type": "string"
-                },
-                "kind": {
-                  "type": "string",
-                  "enum": [
-                    "created",
-                    "updated",
-                    "removed"
-                  ]
-                },
-                "changes": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Change"
-                  }
-                }
-              },
-              "required": [
-                "id"
-              ]
-            }
+          "reason": {
+            "type": "string",
+            "description": "Why it waits, worded for the person: shown as it is."
           }
-        }
+        },
+        "required": [
+          "reason"
+        ]
       },
       "Problem": {
         "type": "object",

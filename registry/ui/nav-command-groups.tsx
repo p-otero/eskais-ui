@@ -1,26 +1,20 @@
 "use client"
 
-import {
-  ActionTargetKind,
-  PaletteEntryKind,
-  paletteValue,
-  refusalReason,
-  type CheckContext,
-  type Command,
-  type Nav,
-  type NavItem,
-  type SearchResults,
-  type ShortcutDef,
-} from "@eskais/app-sdk"
-import { useDataLayer, useLocalized, useNav } from "@eskais/app-sdk/react"
+import { TargetKind, DecisionKind, type Decision, type Nav, type NavItem, type ShortcutDef } from "@eskais/app-sdk"
+import { checkAction, PaletteEntryKind, paletteValue } from "@eskais/app-sdk/blocks"
+import { dataLabelsOf } from "@eskais/app-sdk"
+import { type Command, type SearchResults } from "@eskais/app-sdk/features"
+import { useDataLayer, useLabels, useLocalized, useNav } from "@eskais/app-sdk/react"
 
 import { CommandGroup, CommandGroupLabel, CommandItem, CommandItemIcon } from "@/components/ui/command"
+import { favoritePrefix, recentPrefix } from "@/components/ui/nav-palette-value"
 import type { AnyAction } from "@/components/ui/resource-actions"
 import { isIcon, useResolveText } from "@/components/ui/resource-kit"
 import { ShortcutHint } from "@/components/ui/shortcuts"
 
-const favoritePrefix = "nav:favorite:"
-const recentPrefix = "nav:recent:"
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
 
 const noActions: readonly AnyAction[] = []
 const noCommands: readonly Command[] = []
@@ -74,9 +68,10 @@ function PageGroup({ label, items, valueOf }: { label: string; items: NavItem[];
 
 function ActionEntry({ action: given }: { action: AnyAction }) {
   const action = useLocalized(given)
-  const { session, labels } = useDataLayer()
-  const reason = refusalReason(
-    action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed }),
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const reason = decisionReason(
+    checkAction(action, { kind: TargetKind.none }, { session, notAllowed: labels.notAllowed }),
   )
   return (
     <CommandItem
@@ -94,9 +89,13 @@ function ActionEntry({ action: given }: { action: AnyAction }) {
 }
 
 function CommandEntry({ command }: { command: Command }) {
-  const { session, labels } = useDataLayer()
-  const { icon, keywords, shortcut } = command.options
-  const reason = refusalReason(command.check({ session, notAllowed: labels.notAllowed }))
+  const { session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
+  const { icon, shortcut } = command.options
+  const { keywords } = command.palette
+  const reason = decisionReason(
+    checkAction(command, { kind: TargetKind.none }, { session, notAllowed: labels.notAllowed }),
+  )
   return (
     <CommandItem
       value={paletteValue(PaletteEntryKind.command, command.id)}
@@ -133,9 +132,11 @@ function grouped<Entry>(entries: readonly Entry[], nameOf: (entry: Entry) => str
   return [...groups]
 }
 
-function shortcutsOf<Route>(nav: Nav<Route>, context: CheckContext) {
+function shortcutsOf<Route>(nav: Nav<Route>, session: ReturnType<typeof useDataLayer>["session"]) {
   const shortcuts = nav.shortcuts()
-  return shortcuts.entries.filter((entry) => entry.palette !== false && shortcuts.check(entry.id, context) === true)
+  return shortcuts.entries.filter(
+    (entry) => entry.palette !== false && shortcuts.check(entry.id, { session }).kind === DecisionKind.allowed,
+  )
 }
 
 type NavCommandGroupsProps<Route> = {
@@ -160,14 +161,15 @@ function NavCommandGroups<Route>({
   query = "",
   pages = true,
 }: NavCommandGroupsProps<Route>) {
-  const { labels, locale, session } = useDataLayer()
+  const { locale, session } = useDataLayer()
+  const labels = useLabels(dataLabelsOf)
   const text = useResolveText()
   const state = useNav(nav)
   const byId = new Map(state.items.map((item) => [item.id, item]))
   const pick = (ids: readonly string[]) => ids.flatMap((id) => byId.get(id) ?? [])
-  const shownActions = actions.filter((action) => action.visibleFor({ kind: ActionTargetKind.none }, { session }))
+  const shownActions = actions.filter((action) => action.visibleFor({ kind: TargetKind.none }, { session }))
   const shownCommands = commands
-    .filter((command) => command.visibleFor({ session }))
+    .filter((command) => command.visibleFor({ kind: TargetKind.none }, { session }))
     .map((command) => command.in(locale))
   const shortcutGroup = (entry: ShortcutDef) => {
     const name = text(entry.group)
@@ -204,7 +206,7 @@ function NavCommandGroups<Route>({
           ))}
         </CommandGroup>
       ))}
-      {grouped(shortcutsOf(nav, { session }), shortcutGroup).map(([name, entries]) => (
+      {grouped(shortcutsOf(nav, session), shortcutGroup).map(([name, entries]) => (
         <CommandGroup key={name}>
           <CommandGroupLabel>{name}</CommandGroupLabel>
           {entries.map((entry) => (
@@ -232,12 +234,5 @@ function NavCommandGroups<Route>({
   )
 }
 
-/** The page a favourite's or a recent's value opens, as `paletteValue` names it; any other value as it is. */
-function paletteValueOf(value: string) {
-  for (const prefix of [favoritePrefix, recentPrefix])
-    if (value.startsWith(prefix)) return paletteValue(PaletteEntryKind.page, value.slice(prefix.length))
-  return value
-}
-
-export { NavCommandGroups, paletteValueOf }
+export { NavCommandGroups }
 export type { NavCommandGroupsProps }

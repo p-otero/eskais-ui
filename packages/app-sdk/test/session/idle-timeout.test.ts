@@ -1,15 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
-import {
-  createIdleTimeout,
-  createSessionHolds,
-  endSession,
-  IdleStatus,
-  onSessionEnd,
-  SessionEndReason,
-  tabChannel,
-} from "../../src/index.ts"
+import { createIdleTimeout } from "../../src/session/idle-timeout.ts"
+import { createSessionHolds } from "../../src/session/holds.ts"
+import { endSession, onSessionEnd, SessionEndReason } from "../../src/index.ts"
+import { IdleStatus } from "../../src/entry/auth.ts"
+import { tabChannel } from "../../src/session/tab-channel.ts"
 import { tabHub } from "./tab-hub.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const minute = 60_000
 
@@ -47,7 +44,7 @@ describe("createIdleTimeout", () => {
     await vi.advanceTimersByTimeAsync(minute)
     expect(timeout.getSnapshot().status).toBe(IdleStatus.idle)
     expect(order).toEqual([`flush:${SessionEndReason.idle}`, "onIdle"])
-    expect(timeout.stay()).toEqual({ allowed: false, reason: "the session has already ended" })
+    expect(timeout.stay()).toEqual(denied("the session has already ended"))
     detach()
     off()
   })
@@ -67,7 +64,7 @@ describe("createIdleTimeout", () => {
     expect(vi.getTimerCount()).toBe(1)
     await vi.advanceTimersByTimeAsync(2 * minute)
     expect(timeout.getSnapshot().status).toBe(IdleStatus.warning)
-    expect(timeout.stay()).toBe(true)
+    expect(timeout.stay()).toEqual(allowed)
     expect(timeout.getSnapshot()).toMatchObject({ status: IdleStatus.active, deadline: undefined })
     detach()
     expect(vi.getTimerCount()).toBe(0)

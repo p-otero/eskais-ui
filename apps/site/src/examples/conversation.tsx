@@ -2,14 +2,19 @@ import { useRef, useState } from "react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Conversation, ConversationMessage, type ConversationMessageStatus } from "@/components/ui/conversation"
+import {
+  Conversation,
+  ConversationMessage,
+  ConversationMessageStatus,
+  ConversationRole,
+} from "@/components/ui/conversation"
 import { ConversationActivity } from "@/components/ui/conversation-activity"
 import { ConversationComposer } from "@/components/ui/conversation-composer"
 import { useNow } from "@/components/ui/relative-time"
 
 type Message = {
   id: string
-  from: "user" | "assistant" | "system"
+  from: typeof ConversationRole.user | typeof ConversationRole.assistant | typeof ConversationRole.system
   text: string
   at: number
   status?: ConversationMessageStatus
@@ -100,18 +105,18 @@ export default function ConversationDemo() {
               key={message.id}
               messageId={message.id}
               from={message.from}
-              author={message.from === "assistant" ? "Atlas" : undefined}
+              author={message.from === ConversationRole.assistant ? "Atlas" : undefined}
               avatar={
-                message.from === "assistant" ? (
+                message.from === ConversationRole.assistant ? (
                   <Avatar size="sm">
                     <AvatarFallback>AT</AvatarFallback>
                   </Avatar>
                 ) : undefined
               }
-              time={message.from === "system" ? undefined : message.at}
+              time={message.from === ConversationRole.system ? undefined : message.at}
               now={now}
               status={message.status}
-              statusText={message.status === "interrupted" ? "Stopped" : undefined}
+              statusText={message.status === ConversationMessageStatus.interrupted ? "Stopped" : undefined}
               onRetry={() => streamInto(message.id)}
               labels={{ retry: "Try again" }}
             >

@@ -10,7 +10,8 @@ import {
   WalletIcon,
 } from "lucide-react"
 
-import { MobileNav, type MobileNavItem } from "@/components/ui/mobile-nav"
+import { MobileNav, MobileNavMaterial, type MobileNavItem } from "@/components/ui/mobile-nav"
+import { keysOf } from "@/lib/narrow"
 
 const tabs = [
   { label: "Home", icon: <HouseIcon /> },
@@ -37,7 +38,7 @@ const backgrounds = {
 
 function background(params: URLSearchParams) {
   const name = params.get("bg")
-  return name === "light" || name === "dark" || name === "stripes" ? name : "photo"
+  return keysOf(backgrounds).find((key) => key === name) ?? "photo"
 }
 
 function MobileNavFloatingCheck() {
@@ -78,7 +79,9 @@ function MobileNavFloatingCheck() {
         label="Primary"
         variant="floating"
         always
-        material={params.get("material") === "surface" ? "surface" : "liquid"}
+        material={
+          params.get("material") === MobileNavMaterial.surface ? MobileNavMaterial.surface : MobileNavMaterial.liquid
+        }
         items={items}
         overflow={params.has("overflow") ? overflow : undefined}
         action={

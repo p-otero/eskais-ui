@@ -1,16 +1,22 @@
-import { defineResource, ResourceAction } from "@eskais/app-sdk"
+import { defineResource, Hidden } from "@eskais/app-sdk"
 import { GlobeIcon } from "lucide-react"
 
-import { country, type Country } from "./schemas"
+import { number, text } from "@/components/ui/fields"
+
 import { countryService } from "./services"
 
-export const countries = defineResource<Country>()({
-  key: "countries",
+export const countries = defineResource("countries", {
+  one: "Country",
+  other: "Countries",
   icon: GlobeIcon,
-  schema: country,
   service: countryService,
   title: (row) => row.name,
   description: (row) => row.code,
-  can: (action) => action === ResourceAction.list || action === ResourceAction.get,
+  fields: {
+    id: number(),
+    code: text({ label: "Code" }),
+    name: text({ label: "Name" }),
+  },
+  can: { create: Hidden, update: Hidden, remove: Hidden },
   staleTime: 60 * 60_000,
 })

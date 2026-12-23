@@ -1,149 +1,150 @@
 import {
-  ActionScope,
-  ActionTargetKind,
   Align,
-  belongsTo,
-  ColumnKind,
+  data,
   defineAction,
   defineBulkAction,
   defineResource,
-  FilterKind,
+  Filter,
   Idempotency,
   MobileSlot,
   msg,
+  PendingError,
+  resolveText,
   SortDirection,
   std,
-  type ActionTarget,
   type CallContext,
+  type CanAnswer,
   type Resource,
-  type TextRefusal,
 } from "@eskais/app-sdk"
 import { PackageIcon } from "lucide-react"
+import { z } from "zod"
 
+import { choice, datetime, money, number, relation, text } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
 
 import { customers } from "./customers"
 import { exportOrders } from "./jobs"
-import { OrderAside } from "./order-aside"
+import { OrderAside, sendReminder } from "./order-aside"
 import { orderEditScreen } from "./order-edit"
-import { Op } from "./permissions"
-import { order, OrderStatus, type Order } from "./schemas"
-import { orderService } from "./services"
+import { approvalLimit, both, Permission, readOnly, writes } from "./permissions"
+import { orderStatus, type Order } from "./schemas"
+import { customerCountry, orderService } from "./services"
 
-export const orderTones = {
-  [OrderStatus.pending]: Tone.warning,
-  [OrderStatus.paid]: Tone.info,
-  [OrderStatus.shipped]: Tone.success,
-  [OrderStatus.cancelled]: Tone.neutral,
-}
-
-export const orders = defineResource<Order>()({
-  key: "orders",
-  icon: PackageIcon,
-  schema: order,
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
   service: orderService,
-  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
   title: (row) => row.number,
-  relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
-  columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
-    { key: "customer", mobile: MobileSlot.description },
-    { key: "customer.country.name" },
-    {
-      key: "total",
-      as: ColumnKind.currency,
-      align: Align.end,
+  fields: {
+    id: number(),
+    number: text({ label: "Number", sortable: true, column: { mobile: MobileSlot.title } }),
+    customerId: relation(() => customers, {
+      label: "Customer",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.description },
+      form: { colSpan: 2 },
+    }),
+    total: money({
+      label: "Total",
+      required: true,
+      min: 0,
       sortable: true,
-      mobile: MobileSlot.meta,
-    },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: orderTones,
-    },
-    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true, mobile: MobileSlot.description },
-  ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
-  fields: [
-    { key: "customer", colSpan: 2 },
-    { key: "number" },
-    { key: "status" },
-    { key: "total" },
-    { key: "placedAt" },
-  ],
+      column: { align: Align.end, mobile: MobileSlot.meta },
+    }),
+    status: choice(orderStatus, { label: "Status", required: true, filter: Filter.multiple }),
+    placedAt: datetime({
+      label: "Placed",
+      required: true,
+      relative: true,
+      sortable: true,
+      column: { mobile: MobileSlot.description },
+    }),
+    country: text({ label: "Country", nullable: true, computed: true }),
+    updatedAt: data(z.iso.datetime()),
+  },
+  computed: { country: ({ customerId }) => customerCountry(customerId) ?? null },
+  can: { create: writes, update: writes, remove: writes, import: writes },
+  idempotency: { create: Idempotency.key, update: Idempotency.idempotent },
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
+  icon: PackageIcon,
   audit: { updatedAt: "updatedAt" },
-  actions: (): readonly unknown[] => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
-  detail: { primary: "orders.markPaid", aside: (row) => <OrderAside order={row} /> },
+  actions: () => [markOrderPaid, approveOrder, cancelOrder, exportSelectedOrders],
+  detail: { aside: (row) => <OrderAside order={row} remind={remindOrder} /> },
   routes: { edit: orderEditScreen((): Resource<Order, number> => orders) },
   refresh: { onFocus: true, staleTime: 10_000 },
 })
 
-function rowsOf(target: ActionTarget<Order>): readonly Order[] {
-  if (target.kind === ActionTargetKind.row) return [target.row]
-  if (target.kind === ActionTargetKind.rows) return target.rows
-  return []
-}
+const setStatus = (status: Order["status"]) => (rows: readonly Order[], context: CallContext) =>
+  Promise.all(rows.map((row) => orderService.update(row.id, { status }, context)))
 
-const setStatus = (status: Order["status"]) => async (target: ActionTarget<Order>, context: CallContext) => {
-  await Promise.all(rowsOf(target).map((row) => orderService.update(row.id, { status }, context)))
-}
-
-const onlyPending =
-  (reason: string) =>
-  (row?: Order): true | TextRefusal =>
-    row && row.status !== OrderStatus.pending ? { allowed: false, reason: msg(reason) } : true
+const onlyPending = (row: Order | undefined, reason: string): CanAnswer =>
+  row?.status === orderStatus.values.pending || { allowed: false, reason: msg(reason) }
 
 /** A bank transfer arrived: the order shows as paid at once, and goes back if the server says no. */
-export const markOrderPaid = defineAction<Order>({
+export const markOrderPaid = defineBulkAction(orders, {
   id: "orders.markPaid",
-  resource: orders,
-  requires: Op.write,
-  scope: [ActionScope.row, ActionScope.bulk],
-  can: onlyPending("demo.orders.onlyPendingPayment"),
-  run: (target, _input, context) => setStatus(OrderStatus.paid)(target, context),
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  label: "Mark as paid",
+  can: (context) => both(writes(context), () => onlyPending(context.row, "demo.orders.onlyPendingPayment")),
+  batch: async (rows, _input, context) => {
+    await setStatus(orderStatus.values.paid)(rows, context)
+  },
+  optimistic: (row) => ({ ...row, status: orderStatus.values.paid }),
   success: msg("demo.orders.markedPaid"),
 })
 
-export const approveOrder = defineAction<Order>({
+/**
+ * A manager approves orders up to the limit, an administrator any. Spec: the backend takes a larger one from a manager
+ * and answers 202 until an administrator decides, which this in-browser stand-in does by throwing `PendingError`.
+ */
+export const approveOrder = defineAction(orders, {
   id: "orders.approve",
-  resource: orders,
-  scope: ActionScope.row,
-  requires: Op.approve,
+  label: "Approve",
   confirm: {
     title: msg("demo.orders.approveTitle"),
     description: msg("demo.orders.approveDescription"),
   },
-  can: onlyPending("demo.orders.onlyPendingApproval"),
-  run: (target, _input, context) => setStatus(OrderStatus.paid)(target, context),
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  can: ({ has, row }) =>
+    both(has(Permission.approveOrders) || readOnly, () => onlyPending(row, "demo.orders.onlyPendingApproval")),
+  run: async (row, _input, context) => {
+    if (row.total > approvalLimit && context.session?.has(Permission.approveAnyTotal) !== true)
+      throw new PendingError(resolveText(msg("demo.permissions.overLimit", { limit: approvalLimit })))
+    await setStatus(orderStatus.values.paid)([row], context)
+  },
   success: msg("demo.orders.approved"),
 })
 
-export const cancelOrder = defineBulkAction<Order>({
+export const cancelOrder = defineBulkAction(orders, {
   id: "orders.cancel",
-  resource: orders,
-  requires: Op.write,
+  label: "Cancel order",
   idempotency: Idempotency.idempotent,
   confirm: {
     tone: Tone.destructive,
     title: msg("demo.orders.cancelTitle"),
     description: msg("demo.orders.cancelDescription"),
   },
-  can: onlyPending("demo.orders.onlyPending"),
-  each: (row, _input, context) => orderService.update(row.id, { status: OrderStatus.cancelled }, context),
-  optimistic: (row) => ({ ...row, status: OrderStatus.cancelled }),
+  can: (context) => both(writes(context), () => onlyPending(context.row, "demo.orders.onlyPending")),
+  each: (row, _input, context) => orderService.update(row.id, { status: orderStatus.values.cancelled }, context),
+  optimistic: (row) => ({ ...row, status: orderStatus.values.cancelled }),
   success: msg("demo.orders.cancelled"),
 })
 
 /** Exports the selected orders as a background job, which the shell's jobs menu follows. */
-export const exportSelectedOrders = defineAction<Order>({
+export const exportSelectedOrders = defineBulkAction(orders, {
   id: "orders.export",
   label: msg(std.export),
-  resource: orders,
-  scope: ActionScope.bulk,
-  requires: Op.read,
-  run: (target, _input, context) => exportOrders.start({ ids: rowsOf(target).map((row) => row.id) }, context),
+  batch: async (rows, _input, context) => {
+    await exportOrders.start({ ids: rows.map((row) => row.id) }, context)
+  },
   success: msg("demo.orders.exportStarted"),
+})
+
+/** Emails the customer a reminder of the unpaid order: once every 30 seconds per order. */
+export const remindOrder = defineAction<Order, void, { sentAt: number; nextAvailableAt: number }>(orders, {
+  id: "orders.remind",
+  label: "Send payment reminder",
+  can: (context) => both(writes(context), () => onlyPending(context.row, "demo.orders.onlyPendingReminder")),
+  run: (row) => Promise.resolve(sendReminder(row.id)),
 })

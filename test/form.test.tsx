@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch"
 import { ignoreAnnouncer } from "@/lib/test-utils"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -121,9 +122,7 @@ test("submits parsed values and maps a server error to its field", async () => {
 test("an agent fills and submits the form", async () => {
   const onSubmit = vi.fn()
   render(<ProjectForm onSubmit={onSubmit} />)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const result = await agent.act({
     steps: [

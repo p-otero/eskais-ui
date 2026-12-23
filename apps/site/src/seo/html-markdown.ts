@@ -28,6 +28,8 @@ const inlineTags = new Set([
   "var",
 ])
 
+const PLAIN_TEXT = "text"
+const CODE_BLOCK_SLOT = "code-block"
 const skippedTags = new Set(["button", "canvas", "iframe", "img", "input", "nav", "script", "select", "style", "svg"])
 const skippedRoles = new Set(["tablist", "toolbar", "slider", "switch", "progressbar", "dialog", "menu", "status"])
 const skippedSlots = new Set(["preview", "code-block-header", "code-line-number"])
@@ -117,7 +119,7 @@ function codeBlock(element: HtmlElement) {
   const language = element.attributes["data-language"] ?? ""
   return blocks(
     title && /\.\w+$/.test(title) ? `${inlineCode(title)}:` : undefined,
-    fence(code, language === "text" ? "" : language),
+    fence(code, language === PLAIN_TEXT ? "" : language),
   )
 }
 
@@ -140,7 +142,7 @@ function listBlock(element: HtmlElement, options: Options) {
 
 function block(element: HtmlElement, options: Options): string[] {
   if (skipped(element)) return []
-  if (element.attributes["data-slot"] === "code-block") return [codeBlock(element)]
+  if (element.attributes["data-slot"] === CODE_BLOCK_SLOT) return [codeBlock(element)]
   const heading = /^h([1-6])$/.exec(element.tag)
   if (heading) {
     const text = tidy(inline(element, options))

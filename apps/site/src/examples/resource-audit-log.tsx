@@ -1,16 +1,7 @@
-import {
-  ActorKind,
-  AuditOutcome,
-  auditRedacted,
-  defineAudit,
-  defineLocale,
-  memoryAuditSink,
-  type AuditEntry,
-} from "@eskais/app-sdk"
+import { ActorKind, defineApp, defineLocale } from "@eskais/app-sdk"
+import { AuditOutcome, auditRedacted, defineAudit, memoryAuditSink, type AuditEntry } from "@eskais/app-sdk/history"
 import en from "@eskais/app-sdk/locales/en.json"
 import { DataLayer } from "@eskais/app-sdk/react"
-import { QueryClient } from "@tanstack/react-query"
-import { useState } from "react"
 
 import { ResourceAuditLog } from "@/components/ui/resource-audit-log"
 
@@ -27,7 +18,7 @@ const entries: AuditEntry[] = [
     operation: "orders.refund",
     label: "Refund SO-1042",
     input: { reason: "Damaged on arrival" },
-    outcome: AuditOutcome.awaitingApproval,
+    outcome: AuditOutcome.pending,
   },
   {
     id: "e3",
@@ -64,10 +55,13 @@ const entries: AuditEntry[] = [
 const audit = defineAudit({ sink: memoryAuditSink(entries) })
 const locale = defineLocale("en", { base: en })
 
+const app = defineApp({
+  audit,
+})
+
 export default function ResourceAuditLogDemo() {
-  const [client] = useState(() => new QueryClient())
   return (
-    <DataLayer client={client} locale={locale} audit={audit}>
+    <DataLayer locale={locale} app={app}>
       <ResourceAuditLog className="w-full max-w-2xl" />
     </DataLayer>
   )

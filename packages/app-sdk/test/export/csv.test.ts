@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import { exportCsv, toCsv } from "../../src/index.ts"
+import { exportCsv, toCsv } from "../../src/entry/files.ts"
 import { backoffice, signal } from "../fixtures.ts"
+import { denied } from "../decisions.ts"
 
 describe("CSV export", () => {
   test("escapes quotes, separators and formula starts", () => {
@@ -33,6 +34,6 @@ describe("CSV export", () => {
       { columns: [{ key: "email", label: "Email" }], context: { signal: signal() } },
       (total, limit) => `${String(total)} rows exceed the ${String(limit)}-row limit`,
     )
-    expect(refused).toEqual({ allowed: false, reason: "40 rows exceed the 10-row limit" })
+    expect(refused).toEqual(denied("40 rows exceed the 10-row limit"))
   })
 })

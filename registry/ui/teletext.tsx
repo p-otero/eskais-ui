@@ -24,6 +24,10 @@ import { useTeletextSubpages } from "@/components/ui/use-teletext-subpages"
 import { useLocale } from "@/lib/locale"
 import { cn, cssVars } from "@/lib/utils"
 
+/** How the screen looks: a curved tube with scanlines, or flat. */
+export const TeletextScreen = { crt: "crt", flat: "flat" } as const
+export type TeletextScreen = (typeof TeletextScreen)[keyof typeof TeletextScreen]
+
 type TeletextLabels = {
   /** Describes the page region to screen readers: how to tune with the number keys. */
   hint: string
@@ -49,7 +53,7 @@ type TeletextProps = Omit<TeletextOptions, "pages"> & {
   /** How long each subpage stays before the next, in ms. Default 12000. */
   subpageMs?: number
   /** `crt` (the default) adds scanlines and a darker rim, as a tube set had; `flat` leaves them to a screen it sits in. */
-  screen?: "crt" | "flat"
+  screen?: TeletextScreen
   /** The locale for the header's date and clock; the page's `lang` by default. */
   locale?: string
   labels?: Partial<TeletextLabels>

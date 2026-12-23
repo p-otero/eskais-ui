@@ -79,7 +79,7 @@ const deviceCodePrompt = definePrimitive({
         return true
       },
       /** Writes the verification page's address to the clipboard. Resolves to `"copied"`. */
-      copyLink(event?: Event): Promise<"copied" | false> | false {
+      copyLink(event?: Event) {
         const refused = refusal("copyLink", event)
         if (refused !== null) return refused
         const uri = context.options().verificationUri ?? ""

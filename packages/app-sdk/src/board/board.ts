@@ -1,28 +1,28 @@
 import type { Action } from "../action/action.ts"
-import { assumeType } from "../core/assume.ts"
 import { ColumnKind, ResourceAction } from "../core/constants.ts"
 import type { CallContext, CheckContext } from "../core/contracts.ts"
-import { firstRefusal, refuse, type Allowed } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { allowedDecision, combine, deniedDecision, type Decision } from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import { isRecord } from "../core/guards.ts"
 import { linesTotal, linesTotalText } from "../forms/lines.ts"
 import { format } from "../i18n/fmt.ts"
 import type { Locale } from "../i18n/locale.ts"
 import { amountText } from "../money/amount-text.ts"
-import type { RegisteredOperation } from "../permissions/permissions.ts"
 import type { Path, ResolvedColumn, Resource, ToneName } from "../resource/resource-types.ts"
-import { valueLabelsIn } from "../resource/resource-relations.ts"
 import { valueAt } from "../services/memory-query.ts"
-import { defineValues, type AnyValues, type Values } from "../values/values.ts"
+import { catalogValues, valuesUnder, type Values } from "../values/values.ts"
 import type { ViewOptions } from "../view/view.ts"
-import {
-  defineWorkflow,
-  type MoveInput,
-  type TransitionDef,
-  type TransitionInputs,
-  type TransitionRequest,
-  type Workflow,
-} from "../workflow/workflow.ts"
+import { defineWorkflow } from "../workflow/workflow.ts"
+import type {
+  MoveInput,
+  TransitionDef,
+  TransitionInputs,
+  TransitionRequest,
+  Workflow,
+} from "../workflow/workflow-types.ts"
+
+const english = { refusals: refusalsEn }
 
 /** What a board's `run` gets besides the card and the column: the call's context, and what the column asked. */
 export type BoardMoveContext = CallContext & { readonly input: unknown }
@@ -37,17 +37,17 @@ export type BoardMoveInto<T, V extends string = string> = Omit<TransitionDef<T, 
 export type BoardMoveOptions<T, V extends string = string> = {
   /** By column, the columns its cards may go to; every other column by default. */
   allowed?: Readonly<Partial<Record<V, readonly V[]>>>
-  /** Asked of the session for every move; by default the resource's `update` on the card. */
-  requires?: RegisteredOperation
+  /** Asked for every move, as a transition's `can`; by default the resource's `can` for `update` on the card. */
+  can?: TransitionDef<T, V, unknown>["can"]
   /**
-   * By column, what a move into it asks or checks first: `{ lost: { input: z.object({ reason: z.string().min(1) }) } }`
+   * By column, what a move into it asks or checks first: `{ lost: { input: { reason: text({ required: true }) } } }`
    * opens a dialog for the reason after a drag, a key or the card's menu, and cancelling it leaves the card where it was.
    */
   into?: Readonly<Partial<Record<V, BoardMoveInto<T, V>>>>
   /** The endpoint a move goes to, `{ path: "{id}/move" }`: the body is the column by `groupBy`'s name, then the input. */
   request?: TransitionRequest<T, V>
   /** The move itself; by default the service's update of `groupBy`, with the card's version. */
-  run?: (row: T, to: V, context: BoardMoveContext) => Promise<unknown>
+  run?(row: T, to: V, context: BoardMoveContext): Promise<unknown>
 }
 
 export type BoardOptions<T, F, V extends string> = {
@@ -58,18 +58,20 @@ export type BoardOptions<T, F, V extends string> = {
   /**
    * The columns, in order, with their labels and tones (`defineValues`). Default the workflow's states, else the
    * `values` of the resource's column or field named `groupBy`, else that field's enum in the schema, with its labels
-   * from `valueLabels` or the catalog and its column's `tones`.
+   * from the field's choices or the catalog and its column's `tones`.
    */
   columns?: Values<V>
   /** The fields under each card's title, by key: their column's label and kind render them. */
   card?: readonly (Path<T> | (string & {}))[]
-  /** A field added up under each column's title, as its column prints it: `"amount"` with `ColumnKind.currency`. */
+  /** A field added up under each column's title, as its column prints it: `"amount"`. */
   total?: Path<T>
   /** The most cards a column holds: a card from elsewhere can't enter a full column. */
-  wipLimits?: Readonly<Partial<Record<V, number>>>
+  wipLimits?: Readonly<Partial<Record<NoInfer<V>, number>>>
   /** A `defineWorkflow` over `groupBy`, or which columns go to which. */
+  // Workaround: with the columns read from `allowed`'s keys, one `into` alone names is unknown, and TypeScript doesn't
+  // report an unknown key inside a union: its `input` would go unchecked.
   // oxlint-disable-next-line typescript/no-explicit-any -- a workflow's transition inputs aren't part of the board's type; it moves through `move`
-  move?: Workflow<T, V, any> | BoardMoveOptions<T, V>
+  move?: Workflow<T, V, any, any, any> | BoardMoveOptions<T, NoInfer<V>>
   /** Its filters and search, in the URL like a list's (`defineView`). */
   view?: ViewOptions<F>
   /** The most cards it reads. Default 500. */
@@ -116,37 +118,28 @@ export type Board<T, F = Record<string, unknown>, Id = unknown> = {
    * Whether the card may go to the column: the resource's `update` on it, the workflow's way there and, with the
    * board's `rows`, the column's WIP limit.
    */
-  checkMove(row: T, to: string, context?: BoardCheckContext<T>): Allowed
+  checkMove(row: T, to: string, context?: BoardCheckContext<T>): Decision
 }
 
 const isWorkflow = <T, V extends string>(
   // oxlint-disable-next-line typescript/no-explicit-any -- as `BoardOptions.move`
-  move: Workflow<T, V, any> | BoardMoveOptions<T, V> | undefined,
+  move: Workflow<T, V, any, any, any> | BoardMoveOptions<T, V> | undefined,
   // oxlint-disable-next-line typescript/no-explicit-any -- as above
-): move is Workflow<T, V, any> => move !== undefined && "checkMove" in move
+): move is Workflow<T, V, any, any, any> => move !== undefined && "checkMove" in move
 
 function enumValues<T, Id, F>(resource: Resource<T, Id, F>, key: string): Values | undefined {
   const values = resource.properties().find((property) => property.key === key)?.enum
   if (!values) return undefined
-  const labels = valueLabelsIn(resource.options, key)
-  const tones = resource.options.columns?.find((entry) => entry.key === key)?.tones
-  return defineValues<Record<string, string>>(Object.fromEntries(values.map((value) => [value, value])), {
-    messages: `resources.${resource.key}.values.${key}`,
-    ...(labels ? { labels } : {}),
-    ...(tones ? { tones } : {}),
-  })
+  return catalogValues(`resources.${resource.key}.values.${key}`, values)
 }
 
-function columnValues<T, Id, F, V extends string>(
-  resource: Resource<T, Id, F>,
-  options: BoardOptions<T, F, V>,
-): Values<V> {
+function columnValues<T, Id, F>(resource: Resource<T, Id, F>, options: BoardOptions<T, F, string>): Values {
   if (options.columns) return options.columns
   if (isWorkflow(options.move)) return options.move.states
-  const column = resource.options.columns?.find((entry) => entry.key === options.groupBy)
-  const field = resource.options.fields?.find((entry) => "key" in entry && entry.key === options.groupBy)
-  const found: AnyValues | undefined =
-    column?.values ?? (field && "values" in field ? field.values : undefined) ?? enumValues(resource, options.groupBy)
+  const declared = resource.options.columns.find((entry) => entry.key === options.groupBy)?.values
+  const found: Values | undefined = declared
+    ? valuesUnder(`resources.${resource.key}.values.${options.groupBy}`, declared)
+    : enumValues(resource, options.groupBy)
   if (found) return found
   throw new TypeError(
     `The board over "${resource.key}" needs its columns: "${options.groupBy}" isn't an enum in the schema, so pass \`columns: defineValues(…)\`, a workflow, or \`values\` on its column.`,
@@ -168,7 +161,9 @@ function builtWorkflow<T, Id, F, V extends string>(
         {
           from: list.filter((from) => from !== to && (move.allowed?.[from]?.includes(to) ?? true)),
           to,
-          requires: move.requires ?? false,
+          can:
+            move.can ??
+            (({ has, user, row }) => resource.options.can?.({ verb: ResourceAction.update, row, has, user }) ?? true),
           ...into?.[to],
           ...(run
             ? { run: (row: T, input: unknown, context: CallContext) => run(row, to, { ...context, input }) }
@@ -177,15 +172,12 @@ function builtWorkflow<T, Id, F, V extends string>(
       ]
     }),
   )
-  return defineWorkflow<T, Id, F, V, TransitionInputs>({
+  return defineWorkflow<T, Id, F, keyof T & string, V, TransitionInputs>({
     resource,
     field,
     states,
     transitions,
     ...(move.request === undefined ? {} : { request: move.request }),
-    ...(move.requires === undefined
-      ? { when: (row: T, session) => resource.check(ResourceAction.update, row, { session }) }
-      : {}),
   })
 }
 
@@ -196,8 +188,9 @@ function builtWorkflow<T, Id, F, V extends string>(
  */
 export function defineBoard<T, Id, F, V extends string = string>(
   resource: Resource<T, Id, F>,
-  options: BoardOptions<NoInfer<T>, NoInfer<F>, V>,
+  given: BoardOptions<NoInfer<T>, NoInfer<F>, V>,
 ): Board<T, F, Id> {
+  const options: BoardOptions<T, F, string> = given
   const states = columnValues(resource, options)
   const workflow: Workflow<T, string, TransitionInputs> = isWorkflow(options.move)
     ? options.move
@@ -223,9 +216,7 @@ export function defineBoard<T, Id, F, V extends string = string>(
     const columnOf = (row: T) => words.parse(row[field])
     return {
       id,
-      // Workaround: `V` types the caller's column names only; the board reads them as strings, and a `run` that takes
-      // a `V` is only ever called with one of the columns.
-      options: assumeType<BoardOptions<T, F, string>>(options),
+      options,
       resource: local,
       field,
       limit: options.limit ?? 500,
@@ -274,9 +265,11 @@ export function defineBoard<T, Id, F, V extends string = string>(
         const held = rows?.filter((each) => columnOf(each) === to && each !== row).length ?? 0
         const full =
           limit !== undefined && rows !== undefined && columnOf(row) !== to && held >= limit
-            ? refuse(packageText("refusals.columnFull", { column: words.label(to), limit }, locale))
-            : true
-        return firstRefusal(local.check(ResourceAction.update, row, check), flow.checkMove(row, to, check), full)
+            ? deniedDecision(
+                ownText(english, "refusals.columnFull", { column: words.ownLabel(to) ?? to, limit }, locale),
+              )
+            : allowedDecision()
+        return combine(local.check(ResourceAction.update, row, check), flow.checkMove(row, to, check), full)
       },
     }
   }

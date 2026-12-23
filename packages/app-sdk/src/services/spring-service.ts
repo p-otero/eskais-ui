@@ -1,9 +1,8 @@
-import { assumeType } from "../core/assume.ts"
 import { PagePositionKind, TotalKind } from "../core/constants.ts"
-import type { Page, ResourceService } from "../core/contracts.ts"
+import type { Page, WritableService } from "../core/contracts.ts"
 import type { ServiceError } from "../core/errors.ts"
 import { isBoolean, isNumber, isRecord, isString } from "../core/guards.ts"
-import { summaryOf } from "./rest-read.ts"
+import { promisedRows, summaryOf } from "./rest-read.ts"
 import { restService, type RestServiceOptions } from "./rest-service.ts"
 
 /** Spring Data's `Page<T>`, or the `PagedModel` that `VIA_DTO` serialization writes (`page: {…}`). */
@@ -118,10 +117,7 @@ const springMembers = [
 ]
 
 function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
-  if (Array.isArray(raw)) {
-    // Workaround: a body that is a bare list is the server's rows, typed by the service's `T`.
-    return { items: assumeType<T[]>(raw) }
-  }
+  if (Array.isArray(raw)) return { items: promisedRows<T>(raw) }
   if (!isRecord(raw) || !Array.isArray(raw.content)) return { items: [] }
   const meta = isRecord(raw.page) ? raw.page : raw
   const number = isNumber(meta.number) ? meta.number : undefined
@@ -136,8 +132,7 @@ function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
         : undefined
   const hasPrevious = isBoolean(raw.first) ? !raw.first : number === undefined ? undefined : number > 0
   return {
-    // Workaround: `content` is checked to be a list above; its rows are the server's, typed by the service's `T`.
-    items: assumeType<T[]>(raw.content),
+    items: promisedRows<T>(raw.content),
     ...(slice || totalElements === undefined ? {} : { total: totalElements }),
     ...(hasMore === undefined ? {} : { hasMore }),
     ...(hasPrevious === undefined ? {} : { hasPrevious }),
@@ -152,7 +147,7 @@ function readSpringPage<T>(raw: unknown, slice: boolean): Page<T> {
 export function springService<T, Id = string, F = Record<string, unknown>, Create = Partial<T>, Update = Partial<T>>(
   base: string,
   options: SpringServiceOptions<T, F, Id, Create> = {},
-): ResourceService<T, Id, F, Create, Update> {
+): WritableService<T, Id, F, Create, Update> {
   const { slice = false, select, springFilter: expression, fieldPath, projection, ...rest } = options
   const pathOf = fieldPath ?? ((path: string) => path.replace(violationPrefix, ""))
   const mapError = (error: ServiceError): ServiceError => {

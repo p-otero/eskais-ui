@@ -1,39 +1,39 @@
 import {
-  belongsTo,
   createSession,
   defineResource,
-  embeds,
   hasMany,
-  manyToMany,
+  Loaded,
   memoryRouter,
   memoryService,
-  ResourceAction,
   RowsMode,
+  TextFormat,
   type ResourceService,
 } from "@eskais/app-sdk"
 import { z } from "zod"
 
-const country = z.object({ id: z.number(), name: z.string().meta({ title: "Nombre" }) })
+import { data, group, number, relation, text } from "@/components/ui/fields"
+
+const country = z.object({ id: z.number(), name: z.string() })
 const customer = z.object({
   id: z.number(),
-  name: z.string().min(1).meta({ title: "Nombre" }),
-  email: z.email().meta({ title: "Email" }),
-  countryId: z.number().meta({ title: "País" }),
+  name: z.string().min(1),
+  email: z.email(),
+  countryId: z.number(),
 })
-const tag = z.object({ id: z.number(), name: z.string().min(2).meta({ title: "Nombre" }) })
-const address = z.object({ street: z.string().meta({ title: "Calle" }), city: z.string().meta({ title: "Ciudad" }) })
+const tag = z.object({ id: z.number(), name: z.string().min(2) })
+const address = z.object({ street: z.string(), city: z.string() })
 const line = z.object({
   id: z.number(),
   orderId: z.number(),
-  product: z.string().min(1).meta({ title: "Producto" }),
-  quantity: z.number().min(1).meta({ title: "Cantidad" }),
+  product: z.string().min(1),
+  quantity: z.number().min(1),
 })
 const order = z.object({
   id: z.number(),
-  number: z.string().min(1).meta({ title: "Número" }),
-  customerId: z.number().meta({ title: "Cliente" }),
-  tagIds: z.array(z.number()).meta({ title: "Etiquetas" }),
-  address: address.optional().meta({ title: "Dirección" }),
+  number: z.string().min(1),
+  customerId: z.number(),
+  tagIds: z.array(z.number()),
+  address: address.optional(),
 })
 
 type Counts = Record<string, number>
@@ -93,63 +93,77 @@ function shop(options: { path?: string; hideCustomers?: boolean } = {}) {
       address: { street: "Gran Vía 1", city: "Madrid" },
     })),
   })
-  const countries = defineResource<z.infer<typeof country>>()({
-    key: "shop-countries",
-    label: { one: "País", other: "Países" },
-    schema: country,
+  const countries = defineResource("shop-countries", {
+    one: "País",
+    other: "Países",
     service: counting("countries", countryService, counts),
     title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre" }),
+    },
   })
-  const customers = defineResource<z.infer<typeof customer>>()({
-    key: "shop-customers",
-    label: { one: "Cliente", other: "Clientes" },
-    schema: customer,
+  const customers = defineResource("shop-customers", {
+    one: "Cliente",
+    other: "Clientes",
     service: counting("customers", customerService, counts),
     title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre", required: true }),
+      email: text({ label: "Email", required: true, format: TextFormat.email }),
+      countryId: relation(() => countries, { label: "País", required: true, show: "name", load: true }),
+    },
+    related: { orders: hasMany("shop-orders", { foreignKey: "customerId" }) },
+    can: { get: () => (options.hideCustomers === true ? { allowed: false, reason: "Sin acceso a clientes." } : true) },
     description: (row) => row.email,
     routes: { base: "customers" },
-    relations: {
-      country: belongsTo(() => countries, { key: "countryId" }),
-      orders: hasMany("shop-orders", { foreignKey: "customerId" }),
-    },
-    columns: [{ key: "name" }, { key: "email" }, { key: "country.name" }],
   })
-  const tags = defineResource<z.infer<typeof tag>>()({
-    key: "shop-tags",
-    label: { one: "Etiqueta", other: "Etiquetas" },
-    schema: tag,
+  const tags = defineResource("shop-tags", {
+    one: "Etiqueta",
+    other: "Etiquetas",
     service: counting("tags", tagService, counts),
     title: (row) => row.name,
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre", required: true, minLength: 2 }),
+    },
   })
-  const lines = defineResource<z.infer<typeof line>>()({
-    key: "shop-lines",
-    label: { one: "Línea", other: "Líneas" },
-    schema: line,
+  const lines = defineResource("shop-lines", {
+    one: "Línea",
+    other: "Líneas",
     service: lineService,
     title: (row) => row.product,
+    fields: {
+      id: data(z.number()),
+      orderId: number({ required: true }),
+      product: text({ label: "Producto", required: true }),
+      quantity: number({ label: "Cantidad", required: true, min: 1 }),
+    },
   })
-  const orders = defineResource<z.infer<typeof order>>()({
-    key: "shop-orders",
-    label: { one: "Pedido", other: "Pedidos" },
-    schema: order,
+  const orders = defineResource("shop-orders", {
+    one: "Pedido",
+    other: "Pedidos",
     service: counting("orders", orderService, counts),
     title: (row) => row.number,
-    routes: { base: "orders" },
-    relations: {
-      customer: belongsTo(() => customers, { key: "customerId" }),
-      tags: manyToMany(() => tags, { key: "tagIds" }),
-      lines: hasMany(() => lines, { foreignKey: "orderId", mode: RowsMode.inline }),
-      address: embeds(address),
+    fields: {
+      id: data(z.number()),
+      number: text({ label: "Número", required: true }),
+      customerId: relation(() => customers, { label: "Cliente", required: true, show: "name", load: true }),
+      tagIds: relation(() => tags, { label: "Etiquetas", show: "name", load: true, multiple: true }),
+      address: group(
+        {
+          street: text({ label: "Calle" }),
+          city: text({ label: "Ciudad" }),
+        },
+        { label: "Dirección", column: false, loaded: Loaded.detail },
+      ),
     },
-    columns: [{ key: "number" }, { key: "customer" }, { key: "customer.country.name" }, { key: "tags" }],
-    fields: [{ key: "number" }, { key: "customer" }, { key: "tags" }, { key: "lines" }, { key: "address" }],
+    related: { lines: hasMany(() => lines, { foreignKey: "orderId", mode: RowsMode.inline }) },
+    routes: { base: "orders" },
   })
   const session = createSession({
     user: { name: "Ana" },
-    can: (action, subject) =>
-      options.hideCustomers === true && subject?.resource === "shop-customers" && action === ResourceAction.get
-        ? { allowed: false, reason: "Sin acceso a clientes." }
-        : true,
   })
   const router = memoryRouter(options.path ?? "/orders")
   return {

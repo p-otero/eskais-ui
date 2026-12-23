@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { checkMessage, formatMessage } from "../../src/index.ts"
+import { checkMessage, formatMessage } from "../../src/i18n/format.ts"
 
 describe("formatMessage", () => {
   test("puts arguments in, formatting numbers for the language", () => {

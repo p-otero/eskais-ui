@@ -83,7 +83,9 @@ const treeFileIcon: TreeIconResolver = (item, state) => {
   return extensionIcons[extension] ?? FileIcon
 }
 
-type TreeProps<Mode extends TreeMode = "single"> = TreePrimitiveProps<Mode> & {
+const SINGLE_MODE = "single" satisfies TreeMode
+
+type TreeProps<Mode extends TreeMode = typeof SINGLE_MODE> = TreePrimitiveProps<Mode> & {
   /**
    * With `items` or `paths` and no children, the icon of each row the tree renders: `treeFileIcon` (folders and
    * files) by default, a function of the item and its state, or `false` for none.
@@ -97,7 +99,7 @@ const treeClassName =
   // oxlint-disable-next-line shadcn/no-arbitrary-values -- one level of indent is the size-4 indicator and its gap
   "flex flex-col text-body outline-none [--tree-indent:calc(1rem+var(--gap-inline))] data-disabled:opacity-50"
 
-function Tree<Mode extends TreeMode = "single">({
+function Tree<Mode extends TreeMode = typeof SINGLE_MODE>({
   className,
   icon = treeFileIcon,
   onFollow,

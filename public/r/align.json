@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "align",
+  "title": "Align",
+  "description": "Align: start, center and end, as one constant for every part placed along a line.",
+  "files": [
+    {
+      "path": "registry/lib/align.ts",
+      "content": "/** Where something sits along a line: at its start, centered or at its end, in the writing direction. */\nexport const Align = {\n  start: \"start\",\n  center: \"center\",\n  end: \"end\",\n} as const\nexport type Align = (typeof Align)[keyof typeof Align]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

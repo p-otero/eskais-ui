@@ -1,7 +1,8 @@
-import { replaceEqualDeep, type QueryClient } from "@tanstack/react-query"
+import { replaceEqualDeep, type QueryClient } from "@tanstack/query-core"
 
 import { isRecord } from "../core/guards.ts"
-import { withoutStaleRelations, type Relations } from "../resource/relations.ts"
+import type { Relations } from "../resource/relations.ts"
+import { withoutStaleRelations } from "../resource/relation-support.ts"
 
 type Change = { readonly id: string; readonly shown: unknown; readonly before: unknown }
 

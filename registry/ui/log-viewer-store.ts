@@ -1,7 +1,15 @@
 import { hasAnsi, parseAnsi, type AnsiLine, type AnsiSpan, type AnsiStyle } from "@/lib/ansi"
 
 /** How serious a line is. Any other string is kept and shown as is; `error` and `fatal` count as errors. */
-type LogLevel = "trace" | "debug" | "info" | "warn" | "error" | "fatal"
+export const LogLevel = {
+  trace: "trace",
+  debug: "debug",
+  info: "info",
+  warn: "warn",
+  error: "error",
+  fatal: "fatal",
+} as const
+export type LogLevel = (typeof LogLevel)[keyof typeof LogLevel]
 
 type LogLine = {
   /** Its place in the stream, from 1, never reused: lines keep their id when older ones leave the buffer. */
@@ -282,4 +290,4 @@ function isErrorLevel(line: LogLine) {
 }
 
 export { createLogStore, isErrorLevel }
-export type { LogInput, LogLevel, LogLine, LogStore, LogStoreOptions, LogStoreSnapshot, LogWriteOptions }
+export type { LogInput, LogLine, LogStore, LogStoreOptions, LogStoreSnapshot, LogWriteOptions }

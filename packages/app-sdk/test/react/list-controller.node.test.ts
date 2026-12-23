@@ -6,20 +6,23 @@ import { z } from "zod"
 
 import {
   createSession,
+  data,
   defineErrors,
   defineResource,
   defineView,
   memoryService,
-  NewRows,
   ResourceAction,
+  serviceError,
   ServiceErrorKind,
   ServiceFailure,
-  serviceError,
   SortDirection,
-  TotalKind,
+  textField,
 } from "../../src/index.ts"
-import { createResourceList } from "../../src/react/index.ts"
+import { NewRows, TotalKind } from "../../src/core/constants.ts"
+import { createResourceList } from "../../src/react/list-controller.ts"
+import { customerFields } from "../customer-fields.ts"
 import { backoffice, customer, CustomerStatus, type Customer } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 afterEach(() => {
   vi.useRealTimers()
@@ -108,9 +111,9 @@ describe("createResourceList (pure Node, no DOM)", () => {
     type Row = z.infer<typeof rowSchema>
     let reads = 0
     const base = memoryService<Row, number>(rowSchema, { rows: [{ id: 1, name: "One" }] })
-    const resource = defineResource<Row>()({
-      key: "errored",
-      schema: rowSchema,
+    const resource = defineResource("errored", {
+      one: "Row",
+      other: "Rows",
       service: {
         ...base,
         list: (query, context) => {
@@ -120,6 +123,11 @@ describe("createResourceList (pure Node, no DOM)", () => {
           }
           return base.list(query, context)
         },
+      },
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
       },
     })
 
@@ -154,8 +162,9 @@ describe("createResourceList (pure Node, no DOM)", () => {
   test("walks 16 screen states in Node with typed summary and permission checks", async () => {
     const { customerService } = backoffice({ count: 40 })
     const summarySchema = z.object({ count: z.number() })
-    const customers = defineResource<Customer>()({
-      key: "customers-matrix",
+    const customers = defineResource<Customer>()("customers-matrix", {
+      one: "Customer",
+      other: "Customers",
       schema: customer,
       service: {
         ...customerService,
@@ -164,15 +173,15 @@ describe("createResourceList (pure Node, no DOM)", () => {
           return { ...page, summary: { count: page.total ?? page.items.length } }
         },
       },
+      title: (row) => row.name,
+      fields: customerFields,
+      can: { create: ({ has }) => has("customers.create") || { allowed: false, reason: "Admins only" } },
       summary: { schema: summarySchema },
     })
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const admin = createSession({ user: { id: 1, name: "Ana" }, can: () => true })
-    const viewer = createSession({
-      user: { id: 2, name: "Leo" },
-      can: (action) => (action === ResourceAction.create ? { allowed: false, reason: "Admins only" } : true),
-    })
+    const admin = createSession({ user: { id: 1, name: "Ana" }, permissions: ["customers.create"] })
+    const viewer = createSession({ user: { id: 2, name: "Leo" } })
     const list = createResourceList(customers, { client, session: admin })
 
     const states: {
@@ -207,11 +216,8 @@ describe("createResourceList (pure Node, no DOM)", () => {
       expect(next.filter.status === undefined || snap.rows.every((row) => row.status === next.filter.status)).toBe(true)
     }, Promise.resolve())
 
-    expect(customers.check(ResourceAction.create, undefined, { session: admin })).toBe(true)
-    expect(customers.check(ResourceAction.create, undefined, { session: viewer })).toEqual({
-      allowed: false,
-      reason: "Admins only",
-    })
+    expect(customers.check(ResourceAction.create, undefined, { session: admin })).toEqual(allowed)
+    expect(customers.check(ResourceAction.create, undefined, { session: viewer })).toEqual(denied("Admins only"))
 
     list.dispose()
   })

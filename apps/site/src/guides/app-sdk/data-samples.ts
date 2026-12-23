@@ -1,8 +1,7 @@
 export const concurrencyCode = `import { defineResource, restService } from "@eskais/app-sdk"
 
-export const products = defineResource<Product>()({
-  key: "products",
-  service: restService<Product, number>("/api/products"),
+export const products = defineResource("products", {
+  service: restService("/api/products"),
   // Updates and deletes send it as If-Match; a newer record on the server fails them with an EditConflict
   concurrency: { version: (row) => row.updatedAt },
   …
@@ -31,34 +30,52 @@ try {
   })
 }`
 
-export const optimisticCode = `export const markOrderPaid = defineAction<Order>({
+export const optimisticCode = `export const markOrderPaid = defineAction(orders, {
   id: "orders.markPaid",
-  resource: orders,
-  run: (target, _input, context) => setStatus(target, OrderStatus.paid, context),
+  label: "Mark as paid",
+  request: { path: "{id}/pay" },
   // Lists, feeds and the record show it at once; a failure puts every copy back and says so
-  optimistic: (row) => ({ ...row, status: OrderStatus.paid }),
+  optimistic: (row) => ({ ...row, status: orderStatus.values.paid }),
   invalidates: [customers], // refreshed after it succeeds, with the action's own resource
 })
 
 // A plain update can do the same
-await update(order.id, { status: OrderStatus.paid }, { optimistic: true })`
+await update(order.id, { status: orderStatus.values.paid }, { optimistic: true })`
 
-export const actionButtonCode = `import { ActionTargetKind } from "@eskais/app-sdk"
+export const actionButtonCode = `import { TargetKind } from "@eskais/app-sdk"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
 
-export const orders = defineResource<Order>()({
+export const orders = defineResource("orders", {
   …
   detail: {
     // One button for any action, wherever it goes: pending, off with the reason, confirm, toasts
-    aside: (row) => <ResourceActionButton action={sendReminder} target={{ kind: ActionTargetKind.row, row }} />,
+    aside: (row) => <ResourceActionButton action={sendReminder} on={row} />,
   },
 })
 
 <ResourceActionButton action={exportReport} /> // no target: a global action
-<ResourceActionButton action={remind} target={{ kind: ActionTargetKind.rows, rows: selected }} /> // bulk`
+<ResourceActionButton action={remind} on={selected} /> // bulk`
+
+export const partHooksCode = `"use client"
+import { useRowActions } from "@eskais/app-sdk/react"
+
+function OrderRowButtons({ order }: { order: Order }) {
+  // Open, edit, the row's actions, history and delete: off with why when the session can't, run with a toast
+  const menu = useRowActions(orders, order, [refund, sendReminder], { onEdit, notify: showNotice })
+  return (
+    <div role="group" aria-label={menu.label}>
+      {menu.items.map((item) => (
+        <Button key={item.id} tooltip={item.reason} focusableWhenDisabled {...item.props}>
+          {item.label}
+        </Button>
+      ))}
+      <OpenedAction opened={menu.opened} on={order} close={menu.close} />
+    </div>
+  )
+}`
 
 export const feedCode = `"use client"
-import { useResourceFeed } from "@eskais/app-sdk/react"
+import { useResourceFeed } from "@eskais/app-sdk/live/react"
 
 function RecentOrders({ customerId }: { customerId: number }) {
   const feed = useResourceFeed(orders, { filter: { customerId }, size: 5 })

@@ -9,8 +9,6 @@ export type AdapterOptions = {
   base?: Locale
   /** The IANA zone dates show in; `UTC` without one. */
   timeZone?: string
-  /** The ISO 4217 code money shows in when a column or a call names none. */
-  currency?: string
 }
 
 function adapt(
@@ -18,7 +16,7 @@ function adapt(
   own: Translate,
   ownHas: (key: string) => boolean,
   base: Locale | undefined,
-  where: { timeZone?: string | undefined; currency?: string | undefined },
+  where: { timeZone?: string | undefined },
 ): Locale {
   const has = (key: string) => ownHas(key) || base?.has(key) === true
   const t: Translate = (key, values) => {
@@ -26,13 +24,11 @@ function adapt(
     return base ? base.t(key, values) : key
   }
   const timeZone = where.timeZone ?? base?.timeZone
-  const currency = where.currency ?? base?.currency
   return Object.freeze({
     code,
     t,
     has,
     ...(timeZone === undefined ? {} : { timeZone }),
-    ...(currency === undefined ? {} : { currency }),
   })
 }
 

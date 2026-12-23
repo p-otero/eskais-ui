@@ -1,4 +1,4 @@
-import { GitPullRequestIcon } from "lucide-react"
+import { CheckIcon, GitPullRequestIcon } from "lucide-react"
 import { lazy, useState } from "react"
 import { z } from "zod"
 
@@ -11,7 +11,6 @@ import { Select } from "@/components/ui/select"
 import { StageTrack, type Stage } from "@/components/ui/stage-track"
 import { toast } from "@/components/ui/toast"
 import { tones, type Tone } from "@/lib/tone"
-import { cn } from "@/lib/utils"
 
 import { Deferred } from "./deferred"
 import { LandingSection } from "./landing-section"
@@ -33,20 +32,18 @@ const roles = [
   { value: "viewer", label: "Viewer" },
 ]
 
-const lineCounts = [
-  { label: "Form and FormField", lines: 49, className: "w-2/5 bg-primary" },
-  {
-    label: "react-hook-form by hand",
-    lines: 123,
-    className: "w-full bg-series-remaining",
-  },
+const handled = [
+  "Labels, descriptions and required marks",
+  "Errors from the schema and from the server, on their fields",
+  "The pending state while it submits",
+  "Focus on the first problem",
 ]
 
 function FormsCard() {
   return (
     <BentoTile
       eyebrow="Forms"
-      title="Validation, errors and focus in 49 lines"
+      title="Validation, errors and focus, wired in"
       description="Form on react-hook-form with any Standard Schema. Controls bind by name, server errors land on their fields, focus goes to the first problem."
       span={4}
     >
@@ -70,19 +67,16 @@ function FormsCard() {
         </Form>
         <div className="flex flex-col justify-center gap-group">
           <p className="text-body-sm text-muted-foreground">
-            The same invite form, with labels, descriptions, errors, pending state and focus management:
+            What Form and FormField give every field, which react-hook-form alone leaves you to write:
           </p>
-          {lineCounts.map((row) => (
-            <div key={row.label} className="flex flex-col gap-inline">
-              <div className="flex items-baseline justify-between gap-items text-body-sm">
-                <span>{row.label}</span>
-                <span className="font-mono text-caption">{row.lines} lines</span>
-              </div>
-              <div className="h-2 rounded-full bg-muted" aria-hidden="true">
-                <div className={cn("h-full rounded-full", row.className)} />
-              </div>
-            </div>
-          ))}
+          <ul className="flex flex-col gap-items text-body-sm">
+            {handled.map((text) => (
+              <li key={text} className="flex items-center gap-inline">
+                <CheckIcon className="size-3.5 shrink-0 text-success" />
+                {text}
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </BentoTile>

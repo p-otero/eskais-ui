@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
@@ -205,4 +205,67 @@ test("by default a number still snaps to its step", async () => {
   const user = await typeIn("12.34")
   await user.tab()
   expect(submitted()).toBe("12")
+})
+
+describe.each(forms)("%s, with clamp={false}", (_name, CostField) => {
+  test.each([
+    ["9", "9"],
+    ["0", "0"],
+    ["-5", "-5"],
+    ["1200.5", "1200.5"],
+    ["2", "2"],
+  ])("typing %s keeps it, in the bounds or out of them", async (typed, value) => {
+    const onValueChange = vi.fn()
+    render(<CostField clamp={false} min={0.01} max={2.75} onValueChange={onValueChange} />)
+    const user = await typeIn(typed)
+    expect(submitted()).toBe(value)
+    await user.tab()
+    expect(submitted()).toBe(value)
+    expect(onValueChange).toHaveBeenLastCalledWith(Number(value), expect.anything())
+    await user.click(cost())
+    await user.keyboard("{Enter}")
+    expect(submitted()).toBe(value)
+  })
+
+  test("a paste, a deletion and an autofill keep theirs", async () => {
+    render(<CostField clamp={false} min={10} max={20} />)
+    const user = userEvent.setup({ delay: null })
+    await user.click(cost())
+    await user.paste("250")
+    expect(submitted()).toBe("250")
+    await user.keyboard("{Backspace}{Backspace}")
+    expect(submitted()).toBe("2")
+    fireEvent.input(cost(), { target: { value: "99" } })
+    await user.tab()
+    expect(submitted()).toBe("99")
+    expect(cost().value).toBe("99")
+  })
+
+  test("the arrows, the keys and the buttons still stop at the bounds", async () => {
+    render(<CostField clamp={false} min={1} max={5} />)
+    const user = await typeIn("9")
+    await user.keyboard("{ArrowUp}")
+    expect(submitted()).toBe("9")
+    await user.keyboard("{ArrowDown}")
+    expect(submitted()).toBe("5")
+    await user.keyboard("{ArrowUp}")
+    expect(submitted()).toBe("5")
+    expect(screen.getByRole("button", { name: "Increase" }).hasAttribute("data-disabled")).toBe(true)
+    await typeIn("0")
+    await user.keyboard("{ArrowUp}")
+    expect(submitted()).toBe("1")
+    await user.keyboard("{End}")
+    expect(submitted()).toBe("5")
+  })
+
+  test("an agent hears the bounds and the app's controller sets it as given", async () => {
+    const controller = createNumberInputController()
+    render(<CostField clamp={false} controller={controller} min={1} max={5} />)
+    await settle()
+    const result = await act(() => agent.act({ steps: [{ ref: "Cost", action: "setValue", args: [0] }] }))
+    expect(result.error?.message).toContain("takes a number from 1 to 5, not 0")
+    expect(submitted()).toBe("")
+    act(() => void controller.setValue(-9.5))
+    expect(controller.getValue()).toBe(-9.5)
+  })
 })

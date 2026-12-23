@@ -1,4 +1,5 @@
-import { defineAction, defineCommand, defineSearch, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { defineAction, type RouterAdapter, type Session } from "@eskais/app-sdk"
+import { defineCommand, defineSearch } from "@eskais/app-sdk/features"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -23,7 +24,7 @@ afterEach(cleanup)
 function Layer({ children, router, session }: { children: ReactNode; router?: RouterAdapter; session?: Session }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} session={session} locale={spanish}>
+    <DataLayer client={client} router={router} user={session?.user} locale={spanish}>
       {children}
     </DataLayer>
   )

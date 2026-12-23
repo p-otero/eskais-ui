@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { partsOf } from "../perf/parts.mjs"
 import { checks } from "./checks.mjs"
 import { buildGraph, globToRegExp, root } from "./graph.mjs"
 import { shard } from "./shards.mjs"
@@ -65,12 +66,14 @@ const jobPaths = {
   ],
   mockup: [
     "packages/mockup/**",
+    "packages/mockup-name/**",
     "packages/app-sdk/**",
     "apps/next-example/**",
     "tooling/mockup-package-check.mjs",
     "tooling/app-sdk-package-check.mjs",
     "tooling/mockup-release.mjs",
     "tooling/app-sdk-release.mjs",
+    "tooling/mockup-name-release.mjs",
   ],
   site: [
     "apps/site/**",
@@ -85,6 +88,7 @@ const jobPaths = {
     "tooling/app-sdk-demo-check.mjs",
   ],
   next: ["packages/app-sdk/**", "apps/next-example/**", "tooling/next-check.mjs"],
+  adoption: ["packages/app-sdk/**", "registry/ui/**", "registry/lib/**", "tooling/app-sdk-adoption/**"],
   screenshots: ["tooling/screenshots.mjs"],
 }
 
@@ -145,7 +149,7 @@ function checkCoverage(graph, read) {
       (file) => file.startsWith("tooling/") && file.endsWith(".mjs") && file !== "tooling/showcase-browser.mjs",
     )
     const literals = new Set(
-      scripts.flatMap((file) => [...read(file).matchAll(/["'`/=]([\w-]+)["'`&$]/g)].map((match) => match[1])),
+      scripts.flatMap((file) => [...read(file).matchAll(/["'`/=]([\w-]+)["'`&$#]/g)].map((match) => match[1])),
     )
     const demos = new Set(check.demos ?? [])
     if (check.showcase !== false) {
@@ -281,10 +285,11 @@ function select({
   const why = {}
   const hit = (key, path) => (why[key] ??= []).push(path)
   const tests = new Set()
+  // Perf: the files that import a changed path, walked once per path, rather than every test's imports walked per test.
+  const importersOf = new Map(paths.map((path) => [path, graph.dependents([path])]))
   for (const test of testFiles) {
-    const reached = graph.closure([test])
     for (const path of code) {
-      if (reached.has(path)) {
+      if (importersOf.get(path).has(test)) {
         tests.add(test)
         hit(`test ${test}`, path)
       }
@@ -310,18 +315,20 @@ function select({
 
   const perfFiles = new Set(graph.closure(graph.files.filter((file) => file.startsWith("tooling/perf/"))))
   const perfSelection = perfBudgetsReached(graph, read, showcase, code, items)
-  jobs.perf = perfSelection.all || perfSelection.labels.length + perfSelection.bundles.length > 0
 
   const covered = (path) =>
     isDocs(path) ||
     isAlwaysRun(path) ||
-    [...tests].some((test) => graph.closure([test]).has(path)) ||
+    [...tests].some((test) => importersOf.get(path).has(test)) ||
     [...coverage.values()].some(({ files }) => files.has(path)) ||
     perfFiles.has(path) ||
     Object.values(jobPaths).some((globs) => matcher(globs)(path))
   for (const path of paths) if (!covered(path)) reasons.push(`no rule covers ${path}`)
 
   const full = reasons.length > 0
+  const { all: allPerf, ...perfNames } = perfSelection
+  const perfParts = partsOf(full || allPerf ? undefined : perfNames)
+  jobs.perf = perfParts.length > 0
   const pick = (suite) =>
     checks.filter((check) => check.suites.includes(suite) && (full || selectedChecks.has(check.id)))
   const showcaseChecks = pick("showcase")
@@ -335,8 +342,9 @@ function select({
     checks: { showcase: showcaseChecks.map((check) => check.id), compiler: compilerChecks.map((check) => check.id) },
     shards: [...shard(showcaseChecks, "showcase"), ...shard(compilerChecks, "compiler")],
     perf: full ? "all" : perfSelection,
+    perfParts,
     jobs: full
-      ? { consumer: true, mockup: true, site: true, next: true, perf: true, screenshots: true }
+      ? { consumer: true, mockup: true, site: true, next: true, adoption: true, perf: true, screenshots: true }
       : { ...jobs, screenshots: jobs.screenshots || showcaseChecks.length > 0 },
     why,
   }
@@ -350,18 +358,25 @@ function perfBudgetsReached(graph, read, showcase, code, items) {
     return code.some((path) => files.has(path))
   }
   const scenarioFiles = (id) => showcase.scenarios.get(id) ?? []
-  const vitals = read("tooling/perf/vitals-core.mjs")
-  const vitalsQuery = new Map(
-    [...vitals.matchAll(/id: "([\w-]+)",\s*query: "\?demo=([\w-]+)(?:&scenario=([\w-]+))?/g)].map((match) => [
-      match[1],
-      match[3] ? scenarioFiles(match[3]) : (showcase.pages.get(match[2]) ?? []),
-    ]),
-  )
+  const queriedPages = (script, budgeted = {}) => {
+    const queries = new Map(
+      [...read(script).matchAll(/id: "([\w-]+)",\s*query: "\?demo=([\w-]+)(?:&scenario=([\w-]+))?/g)].map((match) => [
+        match[1],
+        match[3] ? scenarioFiles(match[3]) : (showcase.pages.get(match[2]) ?? []),
+      ]),
+    )
+    return Object.keys(budgeted).filter((id) => reaches(queries.get(id) ?? []))
+  }
   const labels = Object.keys(budgets.keys).filter((label) => reaches(scenarioFiles(label.split(":")[0])))
   const layers = Object.keys(budgets.layers).filter((id) => reaches(scenarioFiles(id)))
-  const vitalsIds = Object.keys(budgets.vitals ?? {}).filter((id) => reaches(vitalsQuery.get(id) ?? []))
+  const vitalsIds = queriedPages("tooling/perf/vitals-core.mjs", budgets.vitals)
+  const firstScreens = queriedPages("tooling/perf/first-screen.mjs", budgets.firstScreens)
   const bundles = [...items].toSorted()
-  return { all: perfTooling, labels, layers, vitals: vitalsIds, bundles }
+  const appSdk = code.some(
+    (path) => path.startsWith("packages/app-sdk/src/") || path === "packages/app-sdk/test/primitive-entries.ts",
+  )
+  const appSdkEntries = appSdk ? Object.keys(budgets.appSdkEntries ?? {}) : []
+  return { all: perfTooling, labels, layers, firstScreens, vitals: vitalsIds, bundles, appSdkEntries }
 }
 
 function summary(plan) {
@@ -389,14 +404,17 @@ function summary(plan) {
     const perf = plan.perf
     lines.push(
       "",
-      `### Perf: ${perf.all ? "all" : `${String(perf.labels.length)} key scenarios, ${String(perf.layers.length)} layer counts, ${String(perf.vitals.length)} vitals, ${String(perf.bundles.length)} bundles`}`,
+      `### Perf: ${perf.all ? "all" : `${String(perf.labels.length)} key scenarios, ${String(perf.layers.length)} layer counts, ${String(perf.firstScreens.length)} first screens, ${String(perf.vitals.length)} vitals, ${String(perf.bundles.length)} bundles, ${String(perf.appSdkEntries.length)} App SDK entries`}`,
     )
   }
   lines.push(
     "",
     "### Jobs",
     "",
-    ...Object.entries(plan.jobs).map(([job, run]) => `- ${job}: ${run ? "runs" : "skipped"}`),
+    ...Object.entries(plan.jobs).map(
+      ([job, run]) =>
+        `- ${job}: ${run ? "runs" : "skipped"}${run && job === "perf" ? ` (${plan.perfParts.join(", ")})` : ""}`,
+    ),
   )
   lines.push(
     "",
@@ -476,6 +494,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       browser: String(plan.shards.length > 0),
       compiler: String(plan.shards.some((entry) => entry.suite === "compiler")),
       perf: !plan.jobs.perf ? "" : plan.perf === "all" || plan.perf.all ? "all" : JSON.stringify(plan.perf),
+      "perf-parts": JSON.stringify(plan.perfParts),
       ...Object.fromEntries(Object.entries(plan.jobs).map(([job, run]) => [`run-${job}`, String(run)])),
     }
     appendFileSync(

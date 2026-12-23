@@ -1,35 +1,33 @@
 "use client"
 
+import { amountRelations, checkFields, fieldValueOf, formSchemaOf, valueAt } from "@eskais/app-sdk/blocks"
+import { type EditConflict, seriesLabelsOf, uploadLabelsOf } from "@eskais/app-sdk"
 import {
-  checkFields,
   ConflictMode,
-  ErrorReason,
+  conflictText,
+  DecisionKind,
   FieldKind,
   FormLayout,
-  formSchemaOf,
   FormStage,
-  refusalReason,
   ResourceAction,
   ResourceFormMode,
-  ServiceErrorKind,
-  valueAt,
-  type EditConflict,
-  type DraftOptions,
+  type Decision,
   type FieldDef,
-  type Resource,
   type ResourceInputs,
-  type SeriesCreated,
   type Version,
+  type EditableResource,
 } from "@eskais/app-sdk"
-import { useDraft, useEditConflict, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
-import { useRef, useState, type ReactNode } from "react"
+import { type DraftOptions, type SeriesCreated } from "@eskais/app-sdk/features"
+import { useDraft } from "@eskais/app-sdk/features/react"
+import { useEditConflict, useLabels, useResource, useResourceLayer, useResourceMutations } from "@eskais/app-sdk/react"
+import { useMemo, useRef, useState, type ReactNode } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerBackdrop, DrawerContent, DrawerHeader, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
 import { Form, FormActions, FormRootError, FormServerError } from "@/components/ui/form"
 import { FormDialog } from "@/components/ui/form-dialog"
 import { LoadingState } from "@/components/ui/loading-state"
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import { EmptySize } from "@/components/ui/empty"
 import {
   ResourceQuickCreateContext,
   type QuickCreateOpener,
@@ -37,19 +35,21 @@ import {
 } from "@/components/ui/resource-combobox"
 import { ResourceConflictDialog } from "@/components/ui/resource-conflict"
 import { ResourceConflictAlert } from "@/components/ui/resource-conflict-alert"
-import { ResourceFormUploadsContext, useResourceFormUploads } from "@/components/ui/resource-field-controls"
+import { ResourceFormUploadsContext, useResourceFormUploads } from "@/components/ui/resource-form-uploads"
 import { ResourceFields } from "@/components/ui/resource-fields"
+import { ResourceRecordMissing } from "@/components/ui/resource-own-screen"
 import { ResourceRecord } from "@/components/ui/resource-record"
 import { useSeriesCreate } from "@/components/ui/resource-recurrence"
+import { permitted } from "@/components/ui/resource-kit"
 import { toast } from "@/components/ui/toast"
 import { useResourceChildren } from "@/components/ui/resource-form-children"
+import { ResourceFormCurrencies, type CurrencyRecords } from "@/components/ui/resource-form-currencies"
 import { DraftControls } from "@/components/ui/resource-form-draft"
 import {
   changedValues,
   emptyValue,
   formFieldsSchema,
   passThrough,
-  permittedFields,
   pickFields,
   sentValues,
   shownKeys,
@@ -59,20 +59,24 @@ import { fieldLabel, save, type ServerWords } from "@/components/ui/resource-for
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
+}
+
 const RefusedEdit = { view: "view", form: "form" } as const
 type RefusedEdit = (typeof RefusedEdit)[keyof typeof RefusedEdit]
 
 type ResourceFormProps<T, Id, F, Create = Partial<T>> = {
-  resource: Resource<T, Id, F> & ResourceInputs<Create, unknown>
+  resource: EditableResource<T, Id, F> & ResourceInputs<Create, unknown>
   id?: Id
-  /** A partial row, or the resource's create body: an order's lines as its service takes them. */
+  /** Over the resource's own `defaults` in a create: a partial row, or the resource's create body: an order's lines as its service takes them. */
   defaults?: Partial<T> | Partial<Create>
   /** `inline` (default), `dialog` or `drawer`; `page` is `inline` on a page of its own. */
   mode?: ResourceFormMode
   trigger?: ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  fields?: readonly (string | FieldDef<T>)[]
+  fields?: readonly (string | FieldDef)[]
   layout?: FormLayout
   /** Unsaved changes: a warning before they're lost, and a draft to restore. On by default. */
   draft?: boolean | Omit<DraftOptions, "key">
@@ -144,7 +148,7 @@ function ResourceQuickCreate({ children }: { children: ReactNode }) {
 function ResourceForm<T, Id, F, Create = Partial<T>>({
   resource: resourceProp,
   id,
-  defaults,
+  defaults: given,
   mode = ResourceFormMode.inline,
   trigger,
   open,
@@ -160,9 +164,14 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   className,
 }: ResourceFormProps<T, Id, F, Create>) {
   const { labels, resource, locale, session, errors, localeCode } = useResourceLayer(resourceProp)
+  const uploadLabels = useLabels(uploadLabelsOf)
+  const seriesLabels = useLabels(seriesLabelsOf, resourceProp)
   const stage = id === undefined ? FormStage.create : FormStage.edit
-  const record = useResource(resource, id)
-  const rows: Resource<T, Id, F> = resource
+  const currencyPaths = useMemo(() => amountRelations(resource).flatMap(({ reads }) => reads), [resource])
+  const record = useResource(resource, id, { paths: currencyPaths })
+  const [related, setRelated] = useState<CurrencyRecords>()
+  const defaults = stage === FormStage.create ? { ...resource.options.defaults, ...given } : given
+  const rows: EditableResource<T, Id, F> = resource
   const mutations = useResourceMutations(rows)
   const draft = useDraft<Values>(
     draftOption === false
@@ -173,7 +182,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
         },
   )
   const [formKey, setFormKey] = useState(0)
-  const { uploads, held, tracker } = useResourceFormUploads(id, labels.upload.busy, {
+  const { uploads, held, tracker } = useResourceFormUploads(id, uploadLabels.busy, {
     discardOnClose: draftOption === false,
     resource,
   })
@@ -181,14 +190,14 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const [readFor, setReadFor] = useState<{ formKey: number; version: Version | undefined; values: Values }>()
   const row = record.row
   const one = resource.label(1)
-  const shown = permittedFields(pickFields(resource.fields(stage), chosen, locale), session, resource)
+  const shown = permitted(pickFields(resource.formFields(stage), chosen, locale), session)
   const keys = shown.map((field) => field.key)
   const series = stage === FormStage.create ? shown.find((field) => field.kind === FieldKind.recurrence) : undefined
   const children = useResourceChildren(shown, id)
   const seriesCreate = useSeriesCreate(series)
-  const base = { ...(isRecord(defaults) ? defaults : {}), ...(isRecord(row) ? row : {}) }
+  const base = { ...(isRecord(defaults) ? defaults : {}), ...(isRecord(row) ? row : {}), ...related }
   const schema = formFieldsSchema(
-    formSchemaOf(resource, stage, keys, { fields: shown, record: base }) ?? passThrough,
+    formSchemaOf(resource, stage, keys, { fields: shown, record: base, session }) ?? passThrough,
     shown,
   )
   const words: ServerWords = {
@@ -209,7 +218,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
     stage === FormStage.create
       ? (resource.createLabel ?? labels.create(one))
       : labels.editRecord(row === undefined ? one : resource.title(row))
-  const allowed = refusalReason(
+  const allowed = decisionReason(
     resource.check(stage === FormStage.create ? ResourceAction.create : ResourceAction.update, row, {
       session,
       notAllowed: labels.notAllowed,
@@ -218,7 +227,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const defaultValues: Values = Object.fromEntries(
     shown.map((field) => {
       if (children.keys.includes(field.key)) return [field.key, children.previous[field.key] ?? []]
-      const fromRow = row === undefined ? undefined : valueAt(row, field.key)
+      const fromRow = row === undefined ? undefined : fieldValueOf(field, row)
       const fromDefaults = valueAt(defaults, field.key)
       return [field.key, fromRow ?? fromDefaults ?? emptyValue(field)]
     }),
@@ -230,7 +239,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
 
   const finish = async (saved: T, values: Values, sent: readonly string[] = []) => {
     tracker.commit()
-    await save(() => children.save(resource.idOf(saved), values), words)
+    await save(() => children.save(resource.idOf(saved), values, base), words)
     draft.draft?.discard()
     const reverted = Object.fromEntries(sent.map((key) => [key, read.values[key]]))
     const undo =
@@ -253,7 +262,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
   const finishSeries = (created: SeriesCreated<T>) => {
     tracker.commit()
     draft.draft?.discard()
-    toast.success(labels.series.created(created.items.length, created.skipped.length, localeCode))
+    toast.success(seriesLabels.created(created.items.length, created.skipped.length, localeCode))
     setFormKey((key) => key + 1)
     const first = created.items[0]
     if (first !== undefined) onSaved?.(first)
@@ -280,7 +289,7 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
           return new FormServerError()
         }
         setConflict({ error, values })
-        return new FormServerError(labels.errors[ErrorReason.editConflict])
+        return new FormServerError(conflictText(resource, error, { errors, locale, labels }))
       },
       seriesCreate.failed,
     )
@@ -308,33 +317,28 @@ function ResourceForm<T, Id, F, Create = Partial<T>>({
       />
     )
 
-  const draftLabel = labels.draft(title)
   const body = (
     <ResourceFormUploadsContext value={uploads}>
-      {draft.draft ? <DraftControls draft={draft} label={draftLabel} /> : null}
-      <ResourceFields
-        fields={shown}
-        context={{ row, record: base, disabled: allowed !== undefined }}
-        grid={layout === FormLayout.grid}
-      />
+      {draft.draft ? <DraftControls draft={draft} label={labels.draft(title)} /> : null}
+      <ResourceFormCurrencies resource={resource} record={base} records={related} onRead={setRelated}>
+        <ResourceFields
+          fields={shown}
+          context={{ row, record: base, related, disabled: allowed !== undefined, schema }}
+          grid={layout === FormLayout.grid}
+        />
+      </ResourceFormCurrencies>
       {seriesCreate.alert}
       {conflictMode === ConflictMode.alert ? (
         <ResourceConflictAlert resource={resource} conflict={staleSave} saveAnyway={saveAnyway} />
       ) : null}
     </ResourceFormUploadsContext>
   )
-  const submitLabel = resource.submitLabel(stage) ?? labels.save
+  const submitLabel = resource.submitLabel(stage) ?? (id === undefined ? labels.createRecord(one) : labels.saveChanges)
 
   if (id !== undefined && (record.isLoading || children.loading)) return <LoadingState label={labels.loading} />
   if (id !== undefined && record.error)
     return (
-      <Empty size="panel">
-        <EmptyHeader>
-          <EmptyTitle>
-            {record.error.kind === ServiceErrorKind.forbidden ? labels.forbidden(one) : labels.notFound(one)}
-          </EmptyTitle>
-        </EmptyHeader>
-      </Empty>
+      <ResourceRecordMissing resource={resource} error={record.error} onRetry={record.refetch} size={EmptySize.panel} />
     )
 
   const inline = mode !== ResourceFormMode.dialog && mode !== ResourceFormMode.drawer

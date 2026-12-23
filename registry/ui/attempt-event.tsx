@@ -11,7 +11,7 @@ import {
 import type { ReactNode } from "react"
 
 import { AttemptStatusPill } from "@/components/ui/task-status"
-import type { AgentRef, AttemptStatus, AttemptView } from "@/lib/agent-task-types"
+import { type AgentRef, AttemptStatus, type AttemptView, ContextMode } from "@/lib/agent-task-types"
 import type { Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import {
@@ -77,8 +77,8 @@ function AttemptEvent({ attempt, ...options }: AttemptEventOptions & { attempt: 
   const name = formatAttemptId(attempt.id)
   const kind = labels.kind[attempt.kind] ?? attempt.kind
   const threads = { renderThreadLink: options.renderThreadLink, onOpenThread: options.onOpenThread }
-  const forked = attempt.contextMode === "reuse" || attempt.contextMode === "fork"
-  const live = attempt.status === "active" || attempt.status === "dispatching"
+  const forked = attempt.contextMode === ContextMode.reuse || attempt.contextMode === ContextMode.fork
+  const live = attempt.status === AttemptStatus.active || attempt.status === AttemptStatus.dispatching
   const time = { now, locale, timeZone }
 
   return (

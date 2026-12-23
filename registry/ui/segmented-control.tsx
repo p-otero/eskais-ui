@@ -11,6 +11,7 @@ import { createContext, use, useState, type ComponentProps, type PointerEvent } 
 
 import { cnState } from "@/lib/utils"
 import { assumeType } from "@/lib/narrow"
+import { PointerType } from "@/lib/change-reason"
 
 const SegmentedControlPressContext = createContext<SegmentedControlController | null>(null)
 
@@ -71,7 +72,8 @@ function SegmentedControlItem({
   // Spec: checking on press is allowed by WCAG 2.5.2 (Pointer Cancellation) because pressing another item undoes it.
   const checkOnPress = (event: PointerEvent<HTMLButtonElement>) => {
     onPointerDown?.(event)
-    if (!pressController || event.defaultPrevented || event.button !== 0 || event.pointerType === "touch") return
+    if (!pressController || event.defaultPrevented || event.button !== 0 || event.pointerType === PointerType.touch)
+      return
     pressController.setValue(props.value, { reason: "item-press", event: event.nativeEvent })
   }
   return (

@@ -6,7 +6,7 @@ Tables, lists and comboboxes over any backend, with no app around them.
 
 - Decide the data layer in the first step that touches data; later steps build on it.
 - Don't mix the two for the same records: a `useServerQuery` beside a resource skips its session scope, permissions, error policy and refreshes.
-- Two names differ. Here, `defineServerResource({ key, fetch })` declares one cached query. App SDK's `defineResource<T>()({ key, schema, service })` declares a kind of record.
+- Two names differ. Here, `defineServerResource({ key, fetch })` declares one cached query. App SDK's `defineResource("orders", { fields, service })` declares a kind of record.
 
 Four layers, each its own registry item:
 
@@ -21,7 +21,7 @@ Four layers, each its own registry item:
 
 ## 1. Wrap the endpoint in a source
 
-Pick the adapter for how the backend pages. Each adapter is a registry item of its own (the Item column below), so add only the one your backend speaks: `npx shadcn@latest add @eskais/page-source-rest`. `server-data-table` and the other components bring `page-source` but no adapter. Adapters never fetch: they build the call and read the answer. For a protocol none of them covers, build a source with the kit in `page-source`: `adapterSource`, `pageNumberOf`, `cursorPositionOf`, `appendParams`, `writeSort` and `restCallOf`.
+Pick the adapter for how the backend pages. Each adapter is a registry item of its own (the Item column below), so add only the one your backend speaks: `npx shadcn@4.23.0 add @eskais/page-source-rest`. `server-data-table` and the other components bring `page-source` but no adapter. Adapters never fetch: they build the call and read the answer. For a protocol none of them covers, build a source with the kit in `page-source`: `adapterSource`, `pageNumberOf`, `cursorPositionOf`, `appendParams`, `writeSort` and `restCallOf`.
 
 ```ts
 import { readJson } from "@/lib/page-source"
@@ -84,7 +84,7 @@ type TaskFilter = FilterValues<typeof taskFilters>
 | GraphQL       | `graphqlWhere(ast, { dialect: "hasura" \| "prisma" })`                | typed            | Hasura, Prisma                     | `filter-graphql` |
 | Search only   | `searchOnly(schema, values, { param })`                               | text             | a `q` endpoint                     | `filter-schema`  |
 
-`queryParams`, `jsonAst` and `searchOnly` come with `filter-schema`; each query language is an item of its own (the Item column), so add only the one your server reads: `npx shadcn@latest add @eskais/filter-rsql`.
+`queryParams`, `jsonAst` and `searchOnly` come with `filter-schema`; each query language is an item of its own (the Item column), so add only the one your server reads: `npx shadcn@4.23.0 add @eskais/filter-rsql`.
 
 Every serializer escapes for its grammar, or throws `FilterSerializeError` for what it can't write safely (a wildcard inside a text match, `NaN`, a date OData can't write). Dates: `dates: "iso" | "iso-date" | "epoch-ms" | (value) => string`, ISO 8601 by default, from strings, `Date` (in UTC) or Temporal values.
 

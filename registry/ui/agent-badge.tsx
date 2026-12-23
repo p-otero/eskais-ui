@@ -61,12 +61,15 @@ function shortModel(agent: AgentRef) {
   return agent.label ?? agent.model.slice(agent.model.lastIndexOf("/") + 1)
 }
 
+export const AgentBadgeVariant = { compact: "compact", detail: "detail" } as const
+export type AgentBadgeVariant = (typeof AgentBadgeVariant)[keyof typeof AgentBadgeVariant]
+
 type AgentBadgeProps = Omit<PartProps<"span">, "children"> & {
   /** The agent that ran, or the configured one when nothing ran yet. */
   agent: AgentRef
   /** What was configured; a marker shows when it differs from `agent`. */
   requested?: AgentRef
-  variant?: "compact" | "detail"
+  variant?: AgentBadgeVariant
   /** Show the effort as "name: value". Defaults to true in the detail variant. */
   showEffortName?: boolean
   labels?: Partial<AgentBadgeLabels>
@@ -89,7 +92,7 @@ function AgentBadge({
   ...props
 }: AgentBadgeProps) {
   const labels = { ...agentBadgeLabels, ...labelOverrides }
-  const detail = variant === "detail"
+  const detail = variant === AgentBadgeVariant.detail
   const differs = requested !== undefined && !sameAgent(agent, requested)
   const effort = formatEffort(agent.effort, showEffortName ?? detail, labels)
   const requestedInFull = differs ? `${labels.requested} ${describeAgent(requested, labels)}` : undefined

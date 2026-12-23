@@ -1,4 +1,5 @@
 import { focusManager, type Query, type QueryCacheNotifyEvent, type QueryClient } from "@tanstack/react-query"
+import { CacheEvent, FetchStatus } from "@/components/ui/server-data-cache"
 
 /**
  * How often a hook reloads its query while it's shown, in ms; `false` doesn't. A function of the hook's state decides
@@ -90,13 +91,13 @@ function schedule(client: QueryClient, queryHash: string, poll: Poll) {
   poll.timer = undefined
   const query = client.getQueryCache().get(queryHash)
   const intervalMs = shortestInterval(poll)
-  if (query === undefined || intervalMs === undefined || query.state.fetchStatus !== "idle") return
+  if (query === undefined || intervalMs === undefined || query.state.fetchStatus !== FetchStatus.idle) return
   const settledAt = Math.max(query.state.dataUpdatedAt, query.state.errorUpdatedAt)
   const dueAt = Math.max(settledAt + intervalMs, poll.retryAt ?? 0)
   const delayMs = Math.max(0, dueAt - Date.now())
   poll.timer = setTimeout(() => {
     poll.timer = undefined
-    if (query.state.fetchStatus !== "idle" || client.getQueryCache().get(queryHash) !== query) return
+    if (query.state.fetchStatus !== FetchStatus.idle || client.getQueryCache().get(queryHash) !== query) return
     query.fetch(undefined, { meta: pollFetch }).then(
       () => {
         poll.retryAt = undefined
@@ -121,7 +122,7 @@ function keepRowsWhenRateLimited(query: Query, poll: Poll, error: unknown) {
 function startPoller(client: QueryClient): Poller {
   const polls = new Map<string, Poll>()
   const onQueryEvent = (event: QueryCacheNotifyEvent) => {
-    if (event.type !== "updated" && event.type !== "added") return
+    if (event.type !== CacheEvent.updated && event.type !== CacheEvent.added) return
     const poll = polls.get(event.query.queryHash)
     if (poll !== undefined) schedule(client, event.query.queryHash, poll)
   }

@@ -1,15 +1,9 @@
 import { describe, expect, test, vi } from "vitest"
 
-import {
-  createSession,
-  defineDraft,
-  DraftStatus,
-  FlushOn,
-  memoryPreferences,
-  memoryRouter,
-  valueAt,
-  type PreferencesStore,
-} from "../../src/index.ts"
+import { createSession, memoryRouter } from "../../src/index.ts"
+import { defineDraft, DraftStatus, FlushOn } from "../../src/entry/features.ts"
+import { memoryPreferences, type PreferencesStore } from "../../src/entry/settings.ts"
+import { valueAt } from "../../src/entry/blocks.ts"
 
 function slowStore() {
   const writes: unknown[] = []

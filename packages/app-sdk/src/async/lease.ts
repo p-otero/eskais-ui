@@ -1,6 +1,7 @@
 import { ErrorReason, Operation } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { classifyError, type AppError, type Errors, type RetryOptions } from "../errors/define-errors.ts"
+import { type AppError, type Errors, type RetryOptions } from "../errors/define-errors.ts"
+import { classifyError } from "../errors/plain-error.ts"
 import { onSessionEnd } from "../session/session-end.ts"
 import type { Session } from "../session/session.ts"
 import { epochOf } from "./clock.ts"

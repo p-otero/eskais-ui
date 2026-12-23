@@ -1,12 +1,15 @@
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import { ValueType } from "../core/constants.ts"
 import type { AttachContext } from "../core/contracts.ts"
 import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision } from "../core/decision.ts"
 import { sessionHolds, type SessionHolds } from "./holds.ts"
 import { endSession, SessionEndReason } from "./session-end.ts"
 import { branded, InstanceKind, isKind } from "../core/brand.ts"
 import { tabChannel, type TabChannel } from "./tab-channel.ts"
+
+const english = { refusals: refusalsEn }
 
 export const IdleStatus = { active: "active", warning: "warning", idle: "idle" } as const
 export type IdleStatus = (typeof IdleStatus)[keyof typeof IdleStatus]
@@ -45,7 +48,7 @@ export type IdleTimeout = {
   /** Counts as activity, unless the warning is showing: then only `stay` keeps the session. */
   activity(): void
   /** In every tab. Refused once the session has ended. */
-  stay(): Allowed
+  stay(): Decision
   /** As running out would. */
   end(reason?: SessionEndReason): Promise<void>
   /** Runs after `onIdle`. Returns the cleanup. */
@@ -188,11 +191,11 @@ export function createIdleTimeout(options: IdleTimeoutOptions): IdleTimeout {
       },
       activity,
       stay() {
-        if (snapshot.status === IdleStatus.idle) return refuse(packageText("refusals.sessionEnded"))
+        if (snapshot.status === IdleStatus.idle) return deniedDecision(ownText(english, "refusals.sessionEnded"))
         lastPosted = 0
         touch(now())
         schedule()
-        return true
+        return allowedDecision()
       },
       end: (reason = SessionEndReason.logout) => finish(reason, true),
       onIdle(listener) {

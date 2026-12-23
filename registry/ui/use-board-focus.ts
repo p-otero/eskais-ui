@@ -2,7 +2,8 @@
 
 import { useCallback, useLayoutEffect, useRef } from "react"
 
-type Intent = "panel" | "card" | null
+export const BoardFocusIntent = { panel: "panel", card: "card" } as const
+export type BoardFocusIntent = (typeof BoardFocusIntent)[keyof typeof BoardFocusIntent] | null
 
 function selectButton(root: HTMLElement | null, id: string | null) {
   if (!root || id === null) return null
@@ -20,7 +21,7 @@ function selectButton(root: HTMLElement | null, id: string | null) {
  */
 function useBoardFocus(selectedId: string | null, { modal = false } = {}) {
   const bodyRef = useRef<HTMLDivElement>(null)
-  const intent = useRef<Intent>(null)
+  const intent = useRef<BoardFocusIntent>(null)
   const previous = useRef<string | null>(selectedId)
   const lastTask = useRef<string | null>(selectedId)
 
@@ -33,11 +34,11 @@ function useBoardFocus(selectedId: string | null, { modal = false } = {}) {
     const root = bodyRef.current
     if (!root || modal) return
     if (selectedId !== null) {
-      if (wanted === "panel") root.querySelector<HTMLElement>('[data-slot="task-detail-title"]')?.focus()
+      if (wanted === BoardFocusIntent.panel) root.querySelector<HTMLElement>('[data-slot="task-detail-title"]')?.focus()
       return
     }
     const lost = document.activeElement === null || document.activeElement === document.body
-    if (closed !== null && (wanted === "card" || lost)) selectButton(root, closed)?.focus()
+    if (closed !== null && (wanted === BoardFocusIntent.card || lost)) selectButton(root, closed)?.focus()
   }, [selectedId, modal])
 
   const focusPanelNext = useCallback(() => {

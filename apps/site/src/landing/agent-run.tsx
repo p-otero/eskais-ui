@@ -4,6 +4,7 @@ import { agentTaskBoardLabels } from "@/lib/agent-task-board-labels"
 import type { TaskView } from "@/lib/agent-task-types"
 
 import { agent, approval, onApprovalAsked } from "../agent"
+import type { RunPhase } from "./agent-phase"
 
 const labels = agentTaskBoardLabels.proposals
 
@@ -33,10 +34,10 @@ function ProposalDecisions({ label, task, onApprove, onReject }: ProposalDecisio
 type SeenControl = { component: string; label: string; confirm: boolean }
 
 type AgentRunStep =
-  | { phase: "read"; controls: SeenControl[] }
-  | { phase: "act"; call: string }
-  | { phase: "confirm"; sentence: string }
-  | { phase: "result"; ok: boolean; message?: string }
+  | { phase: typeof RunPhase.read; controls: SeenControl[] }
+  | { phase: typeof RunPhase.act; call: string }
+  | { phase: typeof RunPhase.confirm; sentence: string }
+  | { phase: typeof RunPhase.result; ok: boolean; message?: string }
 
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {

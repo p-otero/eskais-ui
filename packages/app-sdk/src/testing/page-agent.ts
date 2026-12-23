@@ -1,5 +1,32 @@
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
-import type { AgentActResult, AgentDriver, AgentEntry, AgentStep } from "./agent-testing.ts"
+
+export type AgentStep = { ref: string; action: string; args?: unknown[] }
+
+/** What `act` resolves with: UI SDK's result. */
+export type AgentActResult = {
+  ok: boolean
+  error?: { step?: number | undefined; message: string } | undefined
+  steps?: readonly unknown[] | undefined
+  values?: Readonly<Record<string, unknown>> | undefined
+}
+
+/** A component in the agent's snapshot. */
+export type AgentEntry = {
+  ref: string
+  component: string
+  label?: string | undefined
+  actions: readonly string[]
+  /** The sentence of a `data-agent-confirm` mark: a step on it waits for a person. */
+  confirm?: string | undefined
+  offPage?: boolean | undefined
+  disabled?: boolean | undefined
+}
+
+/** The bridge from `createAgent()` (`@ui-sdk/react/agent`), or `pageAgent(page)` in a browser. */
+export type AgentDriver = {
+  act: (input: { steps: AgentStep[] }) => Promise<AgentActResult>
+  snapshot: () => readonly AgentEntry[] | Promise<readonly AgentEntry[]>
+}
 
 /** What a page function receives: the bridge tool to call, its input, and the global that holds the bridge, if any. */
 export type AgentPageCall = { tool: string; input: Record<string, unknown>; global: string | null }
@@ -83,7 +110,7 @@ const isActResult = (value: unknown): value is AgentActResult => isRecord(value)
 const fromPage = (output: unknown): unknown => (isString(output) ? JSON.parse(output) : output)
 
 /**
- * The app's agent in a Playwright page, for the helpers: `expectAgentRefused(pageAgent(page), step)`. Each call runs
+ * The app's agent in a Playwright page: `decisionOf((await pageAgent(page).act({ steps })).error)`. Each call runs
  * in the page through its WebMCP tools, where the app's `registerTools` `allow` applies, or the global in `options`.
  */
 export function pageAgent(page: AgentPage, options: PageAgentOptions = {}): AgentDriver {

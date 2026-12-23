@@ -5,8 +5,12 @@ import { settled, unavailable } from "@/lib/action-refusal"
 import { createLogIndex, type LogIndexChange } from "@/components/ui/log-viewer-index"
 import { createLogScroller } from "@/components/ui/log-viewer-scroller"
 import { isErrorLevel, type LogLine, type LogStore } from "@/components/ui/log-viewer-store"
+import { ChangeReason } from "@/lib/change-reason"
 
-type LogViewerChangeReason = "toggle-press" | "input-change" | "imperative"
+type LogViewerChangeReason =
+  | typeof ChangeReason.togglePress
+  | typeof ChangeReason.inputChange
+  | typeof ChangeReason.imperative
 
 type LogViewerAnnouncements = {
   /** Read after new errors arrive, at most once per `announceDelay`. */
@@ -32,7 +36,7 @@ type LogViewerOptions = {
   sources?: readonly string[]
   /** How a line reads when copied, or read by agents. */
   format?: (line: LogLine) => string
-  onCopy?: (text: string, details: ChangeDetails<"copy">) => void
+  onCopy?: (text: string, details: ChangeDetails<typeof ChangeReason.copy>) => void
   /** What screen readers hear as lines arrive: new errors (default), a count of new lines, or nothing. */
   announce?: "errors" | "lines" | "off"
   /** The least time between two announcements, in ms. @defaultValue 5000 */

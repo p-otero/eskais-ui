@@ -1,0 +1,14 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "request-status",
+  "title": "Request status",
+  "description": "Request status: pending, error and success, as one constant for data loads and the states that show them.",
+  "files": [
+    {
+      "path": "registry/lib/request-status.ts",
+      "content": "import type { AsyncOptionsStatus } from \"@ui-sdk/react/async-options\"\n\n/** Where a request for data stands: still waiting, failed, or answered. */\nexport const RequestStatus = {\n  pending: \"pending\",\n  error: \"error\",\n  success: \"success\",\n} as const\nexport type RequestStatus = (typeof RequestStatus)[keyof typeof RequestStatus]\n\n/** Where options that load in the background stand, in UI SDK's words: nothing asked yet, loading, or failed. */\nexport const OptionsStatus = {\n  idle: \"idle\",\n  loading: \"loading\",\n  error: \"error\",\n} as const satisfies Record<string, AsyncOptionsStatus>\nexport type OptionsStatus = (typeof OptionsStatus)[keyof typeof OptionsStatus]\n",
+      "type": "registry:lib"
+    }
+  ],
+  "type": "registry:lib"
+}

@@ -1,10 +1,10 @@
 import type { Backend } from "../backend/backend.ts"
 import { isNumber, isRecord, isString } from "../core/guards.ts"
 import type { UploadLabels } from "../core/data-labels.ts"
-import { localeOr } from "../i18n/app-locale.ts"
+import { localeOr } from "../i18n/current-locale.ts"
 import type { RetryOptions } from "../errors/define-errors.ts"
-import { dataLabelsOf } from "../i18n/labels.ts"
-import { isMessageRef, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
+import { uploadLabelsOf } from "../i18n/upload-messages.ts"
+import { isMessageRef, messageText, resolveText, type Locale, type Text, type TextRefusal } from "../i18n/locale.ts"
 import { format } from "../i18n/fmt.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import { sendChunked } from "./chunked.ts"
@@ -151,7 +151,7 @@ export function fileSizeText(bytes: number, code = "en"): string {
 }
 
 function labelsOf(options: UploadCheckOptions) {
-  return options.labels ?? dataLabelsOf(localeOr(options.locale)).upload
+  return options.labels ?? uploadLabelsOf(localeOr(options.locale))
 }
 
 function asFile(made: File | Blob, from: File) {
@@ -215,7 +215,7 @@ function transportContext(context: UploadSendContext, backend: Backend | undefin
 function ownIssue(text: Text | undefined, locale: Locale | undefined, values: Readonly<Record<string, unknown>>) {
   if (text === undefined) return undefined
   if (!isMessageRef(text)) return resolveText(text, locale)
-  return localeOr(locale).t(text.key, { ...values, ...text.values })
+  return messageText(text, localeOr(locale), values)
 }
 
 /** A record keeps the reference the transport resolves with, never the bytes. */

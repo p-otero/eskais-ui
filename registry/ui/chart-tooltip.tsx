@@ -1,7 +1,7 @@
 "use client"
 
 import type { ReactNode } from "react"
-import type { TooltipPayloadEntry } from "recharts"
+import type { LegendType, TooltipPayloadEntry } from "recharts"
 
 import { useLocale } from "@/lib/locale"
 import { chartSwatchColor, formatChartValue, resolveChartSeries, type ChartFormatOptions } from "@/lib/chart-config"
@@ -9,7 +9,8 @@ import { cn, cssVars } from "@/lib/utils"
 import { useChart } from "@/components/ui/chart-context"
 import { isRecord } from "@/lib/narrow"
 
-type ChartIndicator = "dot" | "line" | "dashed"
+export const ChartIndicator = { dot: "dot", line: "line", dashed: "dashed" } as const
+export type ChartIndicator = (typeof ChartIndicator)[keyof typeof ChartIndicator]
 
 type ChartTooltipContentProps = ChartFormatOptions & {
   active?: boolean
@@ -33,6 +34,8 @@ const tooltipSurfaceClassName =
 const indicatorClassName =
   "shrink-0 rounded-xs border-(--indicator-color) bg-(--indicator-color) data-[indicator=dot]:size-2.5 data-[indicator=line]:w-1 data-[indicator=dashed]:w-0 data-[indicator=dashed]:border-2 data-[indicator=dashed]:border-dashed data-[indicator=dashed]:bg-transparent"
 
+const HIDDEN_SERIES: LegendType = "none"
+
 function ChartTooltipContent({
   active,
   payload,
@@ -52,7 +55,7 @@ function ChartTooltipContent({
 }: ChartTooltipContentProps) {
   const { config } = useChart()
   const locale = useLocale(localeProp)
-  const items = (payload ?? []).filter((item) => item.type !== "none")
+  const items = (payload ?? []).filter((item) => item.type !== HIDDEN_SERIES)
   if (!active || items.length === 0) return null
 
   const first = items[0]
@@ -69,7 +72,7 @@ function ChartTooltipContent({
         {labelContent}
       </div>
     )
-  const nested = items.length === 1 && indicator !== "dot"
+  const nested = items.length === 1 && indicator !== ChartIndicator.dot
 
   return (
     <div data-slot="chart-tooltip" className={cn(tooltipSurfaceClassName, className)}>
@@ -85,7 +88,10 @@ function ChartTooltipContent({
             <div
               key={`${String(item.dataKey ?? item.name)}-${item.graphicalItemId}`}
               data-slot="chart-tooltip-item"
-              className={cn("flex w-full flex-wrap items-stretch gap-inline", indicator === "dot" && "items-center")}
+              className={cn(
+                "flex w-full flex-wrap items-stretch gap-inline",
+                indicator === ChartIndicator.dot && "items-center",
+              )}
             >
               {formatter && item.value !== undefined ? (
                 formatter(item.value, item.name, item, index)
@@ -99,7 +105,7 @@ function ChartTooltipContent({
                       aria-hidden="true"
                       style={cssVars({ "--indicator-color": indicatorColor })}
                       // oxlint-disable-next-line p-otero/spacing-tokens -- centres the dashed bar on the label's line
-                      className={cn(indicatorClassName, nested && indicator === "dashed" && "my-0.5")}
+                      className={cn(indicatorClassName, nested && indicator === ChartIndicator.dashed && "my-0.5")}
                     />
                   ) : null}
                   <div
@@ -129,4 +135,4 @@ function ChartTooltipContent({
 }
 
 export { ChartTooltipContent }
-export type { ChartIndicator, ChartTooltipContentProps }
+export type { ChartTooltipContentProps }

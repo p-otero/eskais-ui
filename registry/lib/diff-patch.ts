@@ -1,4 +1,4 @@
-import type { DiffHunk, DiffLine, FileDiff } from "@/lib/diff-types"
+import { type DiffHunk, type DiffLine, DiffLineKind, type FileDiff, FileStatus } from "@/lib/diff-types"
 
 const hunkHeader = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/
 
@@ -68,14 +68,14 @@ function newFile(): FileDiff {
 function finish(file: FileDiff, prefixed: boolean, fallback: [string, string] | null) {
   if (fallback) {
     const [oldPath, newPath] = fallback.map((path) => stripPrefix(path, prefixed))
-    if (file.oldPath === null && file.status !== "added") file.oldPath = oldPath ?? null
-    if (file.newPath === null && file.status !== "deleted") file.newPath = newPath ?? null
+    if (file.oldPath === null && file.status !== FileStatus.added) file.oldPath = oldPath ?? null
+    if (file.newPath === null && file.status !== FileStatus.deleted) file.newPath = newPath ?? null
   }
-  if (file.status === "modified" && file.oldPath && file.newPath && file.oldPath !== file.newPath) {
+  if (file.status === FileStatus.modified && file.oldPath && file.newPath && file.oldPath !== file.newPath) {
     file.status = "renamed"
   }
-  if (file.status === "added") file.oldPath = null
-  if (file.status === "deleted") file.newPath = null
+  if (file.status === FileStatus.added) file.oldPath = null
+  if (file.status === FileStatus.deleted) file.newPath = null
   return file
 }
 
@@ -229,7 +229,7 @@ function formatHunks(hunks: readonly DiffHunk[]) {
     const heading = hunk.heading ? ` ${hunk.heading}` : ""
     out.push(`@@ -${range(hunk.oldStart, hunk.oldLines)} +${range(hunk.newStart, hunk.newLines)} @@${heading}`)
     for (const line of hunk.lines) {
-      out.push((line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " ") + line.text)
+      out.push((line.kind === DiffLineKind.added ? "+" : line.kind === DiffLineKind.removed ? "-" : " ") + line.text)
       if (line.noNewline) out.push("\\ No newline at end of file")
     }
   }

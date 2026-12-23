@@ -1,5 +1,7 @@
-import { joinPath, LiveStatus } from "@eskais/app-sdk"
-import { useLive } from "@eskais/app-sdk/react"
+import { useText } from "@eskais/app-sdk/react"
+import { joinPath } from "@eskais/app-sdk"
+import { LiveStatus } from "@eskais/app-sdk/live"
+import { useLive } from "@eskais/app-sdk/live/react"
 import { ShoppingCartIcon } from "lucide-react"
 import { useSyncExternalStore } from "react"
 
@@ -15,7 +17,6 @@ import { checkout, ordersLive } from "./live"
 import { Language } from "./locale"
 import { router } from "./nav"
 import { roles, type Role } from "./permissions"
-import { useText } from "./use-text"
 
 function LiveOrders() {
   const text = useText()

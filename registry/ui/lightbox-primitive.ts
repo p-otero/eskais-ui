@@ -2,8 +2,12 @@ import { createChange, definePrimitive, type ChangeDetails, type ChangeOptions }
 
 import { settled, unavailable } from "@/lib/action-refusal"
 import { isElementOf } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
-type LightboxIndexChangeReason = "item-press" | "list-navigation" | "imperative"
+type LightboxIndexChangeReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.listNavigation
+  | typeof ChangeReason.imperative
 
 type LightboxOptions = {
   index?: number

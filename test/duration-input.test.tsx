@@ -12,7 +12,7 @@ import { DurationInput, type DurationInputProps } from "@/components/ui/duration
 import { durationInput } from "@/components/ui/duration-input-primitive"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Form, FormActions, FormField } from "@/components/ui/form"
-import { formatDuration, parseDuration, type DurationTextOptions } from "@/lib/duration-text"
+import { formatDuration, parseDuration, type DurationTextOptions, ParsedDurationKind } from "@/lib/duration-text"
 
 import { axeViolations } from "./axe"
 
@@ -73,7 +73,7 @@ test.each<[string, DurationTextOptions, number | string]>([
   ["1234567890", {}, "invalid"],
 ])("%j with %j reads as %s", (typed, options, expected) => {
   const parsed = parseDuration(typed, options)
-  expect(parsed.kind === "duration" ? parsed.seconds : parsed.kind).toBe(expected)
+  expect(parsed.kind === ParsedDurationKind.duration ? parsed.seconds : parsed.kind).toBe(expected)
 })
 
 test("formats hours only past sixty minutes, or never with ms", () => {

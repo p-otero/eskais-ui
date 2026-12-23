@@ -5,6 +5,8 @@ type ItemNotes = {
   /** What an agent sees and can do, beyond the live snapshot. */
   agent?: string
   related?: string[]
+  /** The modules Usage imports from, for an item with no module named like it. */
+  imports?: string[]
   exampleAdapters?: string[]
   inspiredBy?: { handle: string; href: string }
 }
@@ -529,6 +531,61 @@ const itemNotes: Record<string, ItemNotes> = {
       "Agents call type with a name and undo on the pad, refused with why on an empty or read-only one; clear sits on Clear signature, which waits for a person.",
     related: ["field", "input", "form"],
   },
+  "process-recorder": {
+    usage:
+      "Reach for it in an app where people repeat the same steps by hand: prices, statuses, records one by one. Render it once, in the layout. To teach a task instead of doing it, use PageGuide.",
+    a11y: [
+      "Every step is announced as it is recorded, and a run says when it stops, needs an answer or ends. When a run asks, the keyboard goes to the question; Tab leaves it as usual.",
+      "Steps reorder by keyboard from their handle, and every button names the process, step or row it acts on.",
+      "It draws above open dialogs without trapping focus. On a phone the panel folds into a strip at the bottom, with its main action in it.",
+    ],
+    agent:
+      "Agents call record, finish, discard, run(name, { rows, values }), pause, resume, stop and undo, and read the view, the saved processes and what a run is asking. A missing value, an unknown row or the wrong screen fails with why. Only what a person does is recorded, never an agent's actions.",
+    related: ["page-guide", "page-steps", "page-assistant", "activity-log"],
+  },
+  "page-guide": {
+    usage:
+      "Reach for it to teach a task on the screen it happens on: it waits for the person, accepts any order, and can do a step for them. To do a task for them many times, use ProcessRecorder.",
+    a11y: [
+      "Each step is announced, and the page keeps the focus: nothing is covered or made inert. Alt+H does the step, from any field.",
+      "The card sits beside its control and goes to the other end of the screen on a phone when it would cover it.",
+      "The ring around a control is drawn for the eye; the card names the control, its row and what to do.",
+    ],
+    agent:
+      "Agents call start(guide), leave, doStep(value), skip and restart, and read the step and how far it is. A step marked with data-agent-confirm is the person's: doStep fails with why.",
+    related: ["process-recorder", "page-assistant", "page-steps"],
+  },
+  "page-copilot": {
+    usage:
+      "Reach for it to let people ask for a change in words and see it as steps on the screen before anything changes. It works with any model through propose; to repeat a task without one, use ProcessRecorder.",
+    a11y: [
+      "Each proposed control is described to a screen reader with its proposal, and every step's buttons name the step they act on.",
+      "The plan announces how far the run is, and a destructive step waits for the person's answer, which takes the keyboard.",
+      "Tags and rings are drawn for the eye and follow their control as the page scrolls; forced colours draw them with system colours. On a phone the plan folds into a strip with Apply in it.",
+    ],
+    agent:
+      "Agents call ask, cancel, drop, restore, correct, insist, apply, pause, resume, stop, undo, save and discard, with steps by their number from 1, and read the phase, the steps and the run. A step marked with data-agent-confirm waits for a person, and every refusal says why.",
+    related: ["page-steps", "page-guide", "process-recorder", "page-assistant"],
+  },
+  "page-assistant": {
+    usage:
+      "Reach for it to build an assistant of your own over the page, with the same panel, marks and questions as ProcessRecorder and PageGuide.",
+    a11y: [
+      "The layer is above every dialog and popover, and moves with the one on top, so its buttons stay within reach.",
+      "The keyboard stays in the assistant when the button it was on goes away with its view.",
+      "Rings don't take pointer events and are hidden from assistive technology; forced colours draw them with a system colour.",
+    ],
+    agent: "What is inside the layer is visible to agents, but steps, recordings and runs never act on it.",
+    related: ["process-recorder", "page-guide", "page-steps"],
+  },
+  "page-steps": {
+    usage:
+      "Reach for it to run steps someone else proposes, like a copilot's plan: each is checked, can be refused, and can be undone. It has no interface; PageAssistant has the parts to draw one.",
+    imports: ["page-step", "page-step-run"],
+    agent:
+      "It drives the page through UI SDK's agent, so an app sees the source agent in its change details and can refuse a change, and a step marked with data-agent-confirm waits for a person.",
+    related: ["page-assistant", "process-recorder", "page-guide"],
+  },
   "schedule-gantt": {
     usage:
       "Reach for it to plan work over days or weeks by person, team or machine: a release, a shoot, a rota. For one day by the hour, use DaySchedule.",
@@ -556,15 +613,18 @@ const itemNotes: Record<string, ItemNotes> = {
   },
   "json-viewer": {
     usage:
-      "Reach for it to show an API response, a config or an event payload someone needs to read and copy from. For code to read as text, use CodeBlock instead.",
+      "Reach for it to show an API response, a config or an event payload someone needs to read and copy from, and with readOnly={false} to let them fix it: values in place, keys, new and removed entries, order and types, with undo, or the raw text in the Text tab. onValueChange says the path and the operation of each change, and details.cancel() refuses one. For code to read as text, use CodeBlock instead.",
     a11y: [
       "UI SDK's Tree: arrows move and open, Home and End jump, typing finds a key, and each row reads its key, value and type.",
       "Find in JSON is a search field: Enter and Shift+Enter step through matches, Escape clears, and the count is announced.",
       "Copy path and Copy value are buttons for the selected row; colour is never the only sign of a type, which each row also reads.",
+      "Editing: Enter or a double click opens a named field on the row (a switch for a boolean), F2 renames the key, Enter commits and Escape puts it back, and focus returns to the row. Typing in the field never moves the tree.",
+      "Insert adds, Delete removes, Alt+Up and Alt+Down move an array's item, Ctrl or Cmd+Z undoes; the edit bar is one tab stop with arrow keys and does the same. A duplicate key or a number that doesn't parse is announced and keeps the field open.",
+      "The Text tab marks the line where the JSON breaks and says it in words; the tree waits until the text parses.",
     ],
     agent:
-      "Agents expand and collapse a path, select one, find text and copy a path or value; an unknown path, a value that doesn't open or a search with no match fails with why.",
-    related: ["code-block", "git-tree", "log-viewer"],
+      "Agents expand and collapse a path, select one, find text and copy a path or value. With editing on they set, insert, rename, convert and move by path, undo and redo, and switch to the text; remove asks a person first. Each fails with why: a read-only viewer, an unknown path, a taken key, an index out of range, text that doesn't parse or a change the app cancelled.",
+    related: ["code-block", "git-tree", "markdown-editor"],
   },
   "search-field": {
     a11y: [
@@ -667,6 +727,54 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     related: ["date-picker", "date-time-picker", "day-schedule"],
   },
+  "event-calendar": {
+    usage:
+      "Reach for it when people plan their own time across days and weeks: appointments, shifts, a shop's diary. For one day of bookings by room, use DaySchedule; for work by person across weeks, ScheduleGantt.",
+    a11y: [
+      "The month is a grid with one tab stop: arrows by day, Home and End by week, Page Up and Page Down by month, Enter opens the day. Each cell is named with its date and how many events it has.",
+      "Week and day are a grid of slots: arrows move by slot and day, Enter creates there, and Tab reaches that day's events.",
+      "On an event, Enter opens it, Alt with the arrows moves it, Alt and Shift change its length, Escape puts it back, and a live region says where it went.",
+      "A long press picks up an event on a touch screen and a short drag scrolls; handles have a 44px hit area.",
+      "Moving, resizing or deleting a date of a repeating event asks in a dialog which dates it reaches (this event, this and following, all events) as a radio group, with the date shown where it goes meanwhile; Escape leaves it as it was.",
+    ],
+    agent:
+      "goTo, previous, next, setView, open, create, move, resize, undo and remove (confirmed); move, resize and remove take a scope (single, following or all) for a date of a series. A time the app refuses, a cancelled change, a missing scope or an unknown event fails the step with why.",
+    related: ["day-schedule", "schedule-gantt", "calendar", "recurrence-field"],
+  },
+  "recurrence-field": {
+    usage:
+      "Reach for it wherever something repeats: a meeting, a shift, a reminder, a payment. It stores the RRULE and EXDATE lines Google Calendar, Outlook and iCal read, so a rule written here opens there. For App SDK's simpler daily or weekly series in a resource form, use the recurrence field kind.",
+    a11y: [
+      "A group named after the field. The preset is a select whose options read as the rule's sentence; the builder's weekdays and months are toggle groups whose buttons carry the full name, read aloud as pressed or not.",
+      "The sentence is a polite live region, so a change says the new rule. The next dates are a list, and each date's Skip toggle is named with its date and time.",
+      "Every row of toggles and dates reaches 44px on a touch screen, and the week starts on the locale's first day, right to left too.",
+    ],
+    agent:
+      "setValue (the lines, as text or a list), skip and keep (a day like 2026-12-22) and clear; lines that don't read, a day with no date or a disabled field fail the step with why.",
+    related: ["event-calendar", "recurrence", "date-picker", "resource-calendar"],
+  },
+  "node-canvas": {
+    usage:
+      "Reach for it when people build or read a graph of steps: a workflow, a pipeline, a state machine. Keep the graph as plain { nodes, edges } in state or on your server. To pan and zoom a picture or a plan with no nodes, use ZoomPan.",
+    a11y: [
+      "The nodes are a listbox of options with one tab stop; each is named with its label and describes what it connects to and comes from.",
+      "Arrows walk to the nearest node in their direction, ] and [ follow its edges out and in, Space selects, Alt with the arrows moves, Enter starts a connection that the arrows aim, and Delete removes; each change is announced.",
+      "Ports have a 44px hit area on touch screens; a pinch zooms and a drag on empty canvas pans.",
+    ],
+    agent:
+      "addNode, moveNode, connect, select, selectAll, clearSelection, showNode, setTool, undo, redo, zoomTo, zoomIn, zoomOut, panTo, fit, and removeNodes and disconnect (confirmed); a connection the app refuses, a read-only canvas or an unknown node fails the step with why.",
+    related: ["zoom-pan", "tree", "sortable"],
+  },
+  "zoom-pan": {
+    usage:
+      "Reach for it to look closely at something bigger than its frame: a floor plan, a diagram, a large image. For a graph people edit, use NodeCanvas, which builds on it.",
+    a11y: [
+      "The view is a focusable group: plus, minus and 0 zoom, the arrows pan, Shift+1 fits, and the bar's buttons do the same.",
+      "A fling glides to a stop, and not at all under reduced motion.",
+    ],
+    agent: "zoomTo, zoomIn, zoomOut, panTo, panBy, fit and reset; a zoom past the limits fails the step with why.",
+    related: ["node-canvas", "document-viewer", "image-cropper"],
+  },
   "day-schedule": {
     usage:
       "Reach for it for a day of bookings or appointments by room or person; keep the day in state and read that day's bookings. resource-schedule binds it to an App SDK resource.",
@@ -679,6 +787,16 @@ const itemNotes: Record<string, ItemNotes> = {
       "selectSlot, book, openBooking, previousDay, nextDay and goToDay; a booked, unavailable or unknown slot fails the step with why.",
     related: ["calendar", "resource-schedule", "date-picker"],
   },
+  "resource-calendar": {
+    usage:
+      "Reach for it when an App SDK resource holds things with a start and an end: meetings, shifts, visits. It reads the days shown, saves a drag with the record's version and opens the resource's forms.",
+    a11y: [
+      "Everything EventCalendar does: grids with one tab stop, Alt and the arrows to move, a live region that says where an event went.",
+    ],
+    agent:
+      "EventCalendar's actions; a move the server refuses, an edit someone else saved first or a date of a repeating record fails the step with why.",
+    related: ["event-calendar", "resource-schedule", "resource-form"],
+  },
   "resource-history": {
     usage:
       "Reach for it on a record whose backend keeps a log of changes, of actions (submitted, approved, rejected) or of both. resource-detail shows it as a History tab on its own.",
@@ -688,16 +806,7 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     agent:
       "The entries as items, each with its whole sentence, show(entry) and loadMore; an entry with no changes to show, or no older ones, fails the step with why.",
-    related: ["resource-detail", "resource-audit-log", "resource-approvals", "activity-log"],
-  },
-  "resource-approvals": {
-    usage: "Reach for it where a person decides on calls that wait for one: an agent's refund, a large discount.",
-    a11y: [
-      "A list; each request is an item named by what it would do, and its buttons name the record too.",
-      "A person who can't decide gets disabled buttons that say why.",
-    ],
-    agent: "Approve carries data-agent-confirm, so an agent presses it only with its person's say-so.",
-    related: ["resource-audit-log", "resource-history", "proposal-actions"],
+    related: ["resource-detail", "resource-audit-log", "activity-log"],
   },
   "resource-audit-log": {
     usage:
@@ -706,7 +815,7 @@ const itemNotes: Record<string, ItemNotes> = {
       "A region with its filters in a group and the entries in an ordered list; how each ended is in words, not only in colour.",
     ],
     agent: "An agent sets the filters and the search like a person, and reads the entries they leave.",
-    related: ["resource-history", "resource-approvals", "activity-log"],
+    related: ["resource-history", "activity-log"],
   },
   "date-picker": {
     a11y: [
@@ -1242,6 +1351,13 @@ const itemNotes: Record<string, ItemNotes> = {
     ],
     agent: "Same actions as GitDiff; a controller calls them from your own buttons.",
     related: ["git-diff", "text-diff", "diff"],
+  },
+  recurrence: {
+    usage:
+      "The repeat rules on their own: parseRecurrence and formatRecurrence for the RRULE, EXDATE and RDATE lines calendars exchange, occurrencesOf for the dates in a window (on wall time, so daylight saving keeps 9:00 at 9:00), describeRecurrence for the sentence, and skipOccurrence, splitSeries and shiftSeries to change one date, the following ones or all.",
+    a11y: ["No interface: RecurrenceRuleField writes the rules, EventCalendar shows their dates."],
+    agent: "Not a component; agents act on the field and the calendar that use it.",
+    related: ["recurrence-field", "event-calendar"],
   },
   diff: {
     usage:

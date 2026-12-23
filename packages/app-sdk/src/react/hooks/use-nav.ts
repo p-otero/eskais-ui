@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react"
 
-import type { Allowed } from "../../core/refusal.ts"
+import type { Decision } from "../../core/decision.ts"
+import { isMessageRef, type Text } from "../../i18n/locale.ts"
 import { defineNav, type Nav, type NavItem, type NavSnapshot, type TrailEntry } from "../../navigation/nav.ts"
 import type { RouterAdapter, RouterLocation } from "../../navigation/router.ts"
-import { useDataLayer, useOptionalDataLayer } from "../data-layer.tsx"
+import { useDataLayer, useOptionalDataLayer, useScopeWords } from "../data-layer.tsx"
 
 export type NavState = NavSnapshot & {
   /** The router the nav follows: its own, else the `DataLayer`'s. */
@@ -15,8 +16,16 @@ export type NavState = NavSnapshot & {
   trail: readonly TrailEntry[]
   items: readonly NavItem[]
   /** Goes to the page when `checkNavigate` allows it; otherwise stays and returns the refusal. */
-  navigate(id: string): Allowed
+  navigate(id: string): Decision
 }
+
+const scopeOf = (label: Text | undefined) => (isMessageRef(label) ? label.source?.scope : undefined)
+
+const wordScopes = <Route>(nav: Nav<Route>) =>
+  [
+    ...nav.groups().map((group) => scopeOf(group.label)),
+    ...nav.items().flatMap((item) => [scopeOf(item.label), item.resource?.["~catalog"].scope]),
+  ].filter((scope) => scope !== undefined)
 
 /**
  * Attaches the nav while mounted, with the `DataLayer`'s session, and its router when its options have none: a manifest
@@ -26,6 +35,7 @@ export function useNav<Route>(nav: Nav<Route>): NavState {
   const layer = useOptionalDataLayer()
   const router = nav.options.router ?? layer?.router ?? nav.router
   const session = layer?.session
+  useScopeWords(layer, layer?.locale?.scopes === undefined ? [] : wordScopes(nav))
   const location = useSyncExternalStore(router.subscribe, router.location, router.location)
   const snapshot = useSyncExternalStore(nav.subscribe, nav.getSnapshot, nav.getSnapshot)
   useEffect(() => nav.attach({ router, session }), [nav, router, session])

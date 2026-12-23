@@ -1,10 +1,12 @@
 import { glyphRows, pagesOf, textColumns } from "@/components/ui/led-matrix-font"
 import { prefersReducedMotion } from "@/components/ui/use-media-query"
 
-type LedColor = "amber" | "red" | "green" | "white"
+export const LedColor = { amber: "amber", red: "red", green: "green", white: "white" } as const
+export type LedColor = (typeof LedColor)[keyof typeof LedColor]
 
 /** How a message moves: `scroll` runs it right to left; `hold` shows it still, a page at a time when it's too long. */
-type LedMatrixMode = "scroll" | "hold"
+export const LedMatrixMode = { scroll: "scroll", hold: "hold" } as const
+export type LedMatrixMode = (typeof LedMatrixMode)[keyof typeof LedMatrixMode]
 
 type LedPalette = { core: string; lit: string; glow: string; unlit: string; rim: string }
 
@@ -157,7 +159,7 @@ function createLedMatrixEngine(canvas: HTMLCanvasElement, board: HTMLElement, ha
     }
     return columns
   }
-  const scrolls = () => settings?.mode === "scroll" && !reduced
+  const scrolls = () => settings?.mode === LedMatrixMode.scroll && !reduced
   const pages = () => {
     const text = settings?.messages[message] ?? ""
     return settings ? pagesOf(text, settings.columns, scale()) : [text]
@@ -206,9 +208,7 @@ function createLedMatrixEngine(canvas: HTMLCanvasElement, board: HTMLElement, ha
   }
 
   const running = () =>
-    Boolean(
-      settings && !settings.paused && onScreen && settings.messages.length && document.visibilityState !== "hidden",
-    )
+    Boolean(settings && !settings.paused && onScreen && settings.messages.length && !document.hidden)
 
   function stop() {
     cancelAnimationFrame(frame)
@@ -327,4 +327,4 @@ function createLedMatrixEngine(canvas: HTMLCanvasElement, board: HTMLElement, ha
 }
 
 export { createLedMatrixEngine, ledPalettes }
-export type { LedColor, LedMatrixHandlers, LedMatrixMode, LedMatrixSettings }
+export type { LedMatrixHandlers, LedMatrixSettings }

@@ -1,4 +1,14 @@
-import { ColumnKind, defineResource, FieldKind, memoryRouter, memoryService } from "@eskais/app-sdk"
+import {
+  ColumnKind,
+  data,
+  defineResource,
+  defineValues,
+  FieldKind,
+  ImageLook,
+  memoryRouter,
+  memoryService,
+  TextFormat,
+} from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -6,23 +16,27 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
-import { instantOf, isoDurationOf, localOf } from "@/components/ui/resource-field-controls"
+import { instantOf, localOf } from "@/components/ui/field-datetime-control"
+import { isoDurationOf } from "@/components/ui/field-duration-control"
+import { choice, color, datetime, duration, file, image, text, time } from "@/components/ui/fields"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceForm } from "@/components/ui/resource-form"
+
+const TAGS = "tags"
 
 afterEach(cleanup)
 
 const event = z.object({
   id: z.number(),
-  title: z.string().meta({ title: "Title" }),
-  startsAt: z.iso.datetime().meta({ title: "Starts" }),
-  doorsAt: z.iso.time().meta({ title: "Doors" }),
-  length: z.iso.duration().meta({ title: "Length" }),
-  color: z.string().meta({ title: "Colour" }),
-  poster: z.string().meta({ title: "Poster" }),
-  rider: z.string().meta({ title: "Rider" }),
-  site: z.url().meta({ title: "Site" }),
-  host: z.string().meta({ title: "Host" }),
+  title: z.string(),
+  startsAt: z.iso.datetime(),
+  doorsAt: z.iso.time(),
+  length: z.iso.duration(),
+  color: z.string(),
+  poster: z.string(),
+  rider: z.string(),
+  site: z.url(),
+  host: z.string(),
 })
 type Event = z.infer<typeof event>
 
@@ -40,30 +54,23 @@ const row: Event = {
 }
 
 function events() {
-  return defineResource<Event>()({
-    key: "events",
-    label: { one: "Event", other: "Events" },
-    schema: event,
+  return defineResource("events", {
+    one: "Event",
+    other: "Events",
     service: memoryService(event, { rows: [row] }),
     title: (entry) => entry.title,
-    fields: [
-      { key: "title" },
-      { key: "startsAt" },
-      { key: "doorsAt", as: FieldKind.time },
-      { key: "length" },
-      { key: "color", as: FieldKind.color },
-      { key: "poster", as: FieldKind.image },
-      { key: "rider", as: FieldKind.file },
-    ],
-    columns: [
-      { key: "startsAt" },
-      { key: "length" },
-      { key: "color" },
-      { key: "poster" },
-      { key: "rider" },
-      { key: "site" },
-      { key: "host", as: ColumnKind.avatar },
-    ],
+    fields: {
+      id: data(z.number()),
+      title: text({ label: "Title", required: true, column: false }),
+      startsAt: datetime({ label: "Starts" }),
+      doorsAt: time({ label: "Doors", column: false }),
+      length: duration({ label: "Length" }),
+      color: color({ label: "Colour" }),
+      poster: image({ label: "Poster" }),
+      rider: file({ label: "Rider" }),
+      site: text({ label: "Site", format: TextFormat.url, form: false }),
+      host: image({ label: "Host", look: ImageLook.avatar, form: false }),
+    },
   })
 }
 
@@ -87,7 +94,7 @@ describe("field kinds", () => {
     expect(kinds.site?.[0]).toBe(ColumnKind.link)
     const fields = Object.fromEntries(
       events()
-        .fields("edit")
+        .formFields("edit")
         .map((field) => [field.key, field.kind]),
     )
     expect(fields).toMatchObject({
@@ -133,16 +140,19 @@ describe("field kinds", () => {
   test("a list of choices from an enum is a group of checkboxes named by its label", async () => {
     const ticket = z.object({
       id: z.number(),
-      tags: z.array(z.enum(["vip", "press", "crew"])).meta({ title: "Passes" }),
+      tags: z.array(z.enum(["vip", "press", "crew"])),
     })
-    const tickets = defineResource<z.infer<typeof ticket>>()({
-      key: "tickets",
-      label: { one: "Ticket", other: "Tickets" },
-      schema: ticket,
+    const tickets = defineResource("tickets", {
+      one: "Ticket",
+      other: "Tickets",
       service: memoryService(ticket, { rows: [{ id: 1, tags: ["press"] }] }),
       title: (entry) => String(entry.id),
+      fields: {
+        id: data(z.number()),
+        tags: choice(defineValues({ vip: "Vip", press: "Press", crew: "Crew" }), { label: "Passes", multiple: true }),
+      },
     })
-    expect(tickets.fields("edit").find((field) => field.key === "tags")).toMatchObject({
+    expect(tickets.formFields("edit").find((field) => field.key === TAGS)).toMatchObject({
       kind: FieldKind.checkbox,
       multiple: true,
       options: [

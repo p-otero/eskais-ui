@@ -10,7 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Link } from "@/components/ui/link"
-import { memoryCard } from "@/components/ui/memory-card-primitive"
+import { MemoryCardBusy, memoryCard, MemoryStatus } from "@/components/ui/memory-card-primitive"
 import {
   ForgetDialog,
   type MemoryForgetOptions,
@@ -22,9 +22,6 @@ import { VisibleText } from "@/components/ui/visible-text"
 import { isRecord } from "@/lib/narrow"
 import { rejectionContent, type RejectionFallback } from "@/lib/rejection-content"
 import { cn } from "@/lib/utils"
-
-/** `proposed`: offered for the general memory, to accept or reject; `unreviewed` and `reviewed`: in it. */
-type MemoryStatus = "proposed" | "unreviewed" | "reviewed"
 
 type Memory = {
   id: string
@@ -73,8 +70,6 @@ type MemoryCardProps = {
     (id: string, options: MemoryForgetOptions) => MemoryForgetOutcome | void | Promise<MemoryForgetOutcome | void>,
     MemoryForgetText & { forgotten: string }
   >
-
-type Busy = "edit" | "accept" | "reject" | "markReviewed" | "pause" | "resume" | null
 
 const statusTone = { proposed: "info", unreviewed: "warning", reviewed: "success" } as const
 
@@ -150,7 +145,7 @@ function MemoryCard(props: MemoryCardProps) {
   const text: MemoryCardBaseText = props.text
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(memory.text)
-  const [busy, setBusy] = useState<Busy>(null)
+  const [busy, setBusy] = useState<MemoryCardBusy>(null)
   const [failure, setFailure] = useState<{ error: unknown } | null>(null)
   const returnToEdit = useRef(false)
   const textId = useId()
@@ -165,7 +160,7 @@ function MemoryCard(props: MemoryCardProps) {
   })
   const name = (action: string) => actionLabel(action, memory)
 
-  const run = (action: Exclude<Busy, null>, work: () => unknown, done?: () => void) => {
+  const run = (action: Exclude<MemoryCardBusy, null>, work: () => unknown, done?: () => void) => {
     if (busy !== null) return undefined
     setBusy(action)
     setFailure(null)
@@ -205,7 +200,7 @@ function MemoryCard(props: MemoryCardProps) {
     }
   }
 
-  const proposed = memory.status === "proposed"
+  const proposed = memory.status === MemoryStatus.proposed
   const off = busy !== null
   const controls: ReactElement[] = []
   if (proposed && props.onAccept) {
@@ -218,7 +213,7 @@ function MemoryCard(props: MemoryCardProps) {
         data-agent-confirm={props.text.acceptAgentConfirm}
         disabled={off}
         focusableWhenDisabled
-        loading={busy === "accept"}
+        loading={busy === MemoryCardBusy.accept}
         onClick={() => run("accept", () => onAccept(memory.id))}
       >
         <CheckIcon />
@@ -236,7 +231,7 @@ function MemoryCard(props: MemoryCardProps) {
         aria-label={name(rejectText.reject)}
         disabled={off}
         focusableWhenDisabled
-        loading={busy === "reject"}
+        loading={busy === MemoryCardBusy.reject}
         onClick={() =>
           run(
             "reject",
@@ -275,7 +270,7 @@ function MemoryCard(props: MemoryCardProps) {
       </Button>,
     )
   }
-  if (memory.status === "unreviewed" && props.onMarkReviewed) {
+  if (memory.status === MemoryStatus.unreviewed && props.onMarkReviewed) {
     const { onMarkReviewed } = props
     controls.push(
       <Button
@@ -286,7 +281,7 @@ function MemoryCard(props: MemoryCardProps) {
         data-agent-confirm={props.text.markReviewedAgentConfirm}
         disabled={off}
         focusableWhenDisabled
-        loading={busy === "markReviewed"}
+        loading={busy === MemoryCardBusy.markReviewed}
         onClick={() => run("markReviewed", () => onMarkReviewed(memory.id))}
       >
         <CheckCheckIcon />
@@ -307,7 +302,7 @@ function MemoryCard(props: MemoryCardProps) {
         data-agent-confirm={memory.paused && props.onResume ? props.text.resumeAgentConfirm : undefined}
         disabled={off}
         focusableWhenDisabled
-        loading={busy === "pause" || busy === "resume"}
+        loading={busy === MemoryCardBusy.pause || busy === MemoryCardBusy.resume}
         onClick={() => {
           const { onResume, onPause } = props
           if (memory.paused) return onResume && run("resume", () => onResume(memory.id))
@@ -404,12 +399,12 @@ function MemoryCard(props: MemoryCardProps) {
               <Button
                 size="sm"
                 data-agent-confirm={props.text.editAgentConfirm}
-                loading={busy === "edit"}
+                loading={busy === MemoryCardBusy.edit}
                 onClick={() => save()}
               >
                 {props.text.save}
               </Button>
-              <Button size="sm" variant="ghost" disabled={busy === "edit"} onClick={stopEditing}>
+              <Button size="sm" variant="ghost" disabled={busy === MemoryCardBusy.edit} onClick={stopEditing}>
                 {props.text.cancel}
               </Button>
             </div>
@@ -429,5 +424,5 @@ function MemoryCard(props: MemoryCardProps) {
   )
 }
 
-export { MemoryCard }
-export type { Memory, MemoryCardBaseText, MemoryCardProps, MemoryStatus }
+export { MemoryCard, MemoryCardBusy, MemoryStatus }
+export type { Memory, MemoryCardBaseText, MemoryCardProps }

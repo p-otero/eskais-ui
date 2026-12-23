@@ -1,18 +1,17 @@
+import { ColumnKind, type ResolvedColumn, type Resource } from "@eskais/app-sdk"
 import {
-  ColumnKind,
   defineExport,
   ExportFormat,
-  isOneOf,
-  shownAmount,
-  valueAt,
+  ExportOutcomeKind,
   type Export,
   type ExportCell,
   type ExportColumn,
-  type ResolvedColumn,
-  type Resource,
-} from "@eskais/app-sdk"
+  type ExportQuery,
+  type ExportRunOptions,
+} from "@eskais/app-sdk/files"
+import { isColumnNameHidden, shownAmount, type RelatedReader } from "@eskais/app-sdk/blocks"
 
-import { exportText } from "@/components/ui/resource-cell"
+import { columnValue, exportText } from "@/components/ui/resource-cell"
 import { isRecord } from "@/lib/narrow"
 
 /** "Export CSV" (`true`), a menu of `formats`, a `defineExport` of the resource, or `false`. */
@@ -25,7 +24,7 @@ const isoDay = /^\d{4}-\d{2}-\d{2}$/u
 
 function sheetValue<T>(column: ResolvedColumn<T>, row: T, text: string): unknown {
   if (column.relation) return text
-  const raw = valueAt(row, column.key)
+  const raw = columnValue(column, row)
   switch (column.kind) {
     case ColumnKind.number:
     case ColumnKind.currency:
@@ -67,19 +66,43 @@ function exporterOf<T, Id, F>(
 }
 
 /** Cells as the table words them (money, dates, relations, options), for every column whose export gives none. */
-function tableCells<T>(columns: readonly ResolvedColumn<T>[], locale: string | undefined) {
+function tableCells<T>(columns: readonly ResolvedColumn<T>[], locale: string | undefined, reader: RelatedReader) {
   const byKey = new Map(columns.map((column) => [column.key, column]))
   return (column: ExportColumn<T>, row: T): ExportCell | undefined => {
     const shown = byKey.get(column.key)
     if (!shown || column.custom) return undefined
-    const text = exportText(shown, row, locale)
-    return { text, value: sheetValue(shown, row, text) }
+    const text = exportText(shown, row, locale, reader)
+    return { text, value: isColumnNameHidden(shown, reader.session) ? text : sheetValue(shown, row, text) }
   }
 }
 
-const exportFormatValues = Object.values(ExportFormat)
+const textFormats = [ExportFormat.csv, ExportFormat.json]
 
-const isExportFormat = (value: unknown): value is ExportFormat => isOneOf(exportFormatValues, value)
+/** An agent's export: the file as a link it can fetch, with its text for CSV and JSON, or the job that writes it. */
+async function agentExport<T, Id, F>(
+  exporter: Export<T, Id, F>,
+  query: ExportQuery<F>,
+  options: Omit<ExportRunOptions<T>, "cell">,
+  localeCode: string,
+) {
+  const cell = tableCells(exporter.resource.columns(), localeCode, { session: options.session, locale: options.locale })
+  const outcome = await exporter.run(query, { ...options, cell })
+  if (outcome.kind === ExportOutcomeKind.job) return { job: outcome.id, status: outcome.run?.status }
+  if (outcome.kind === ExportOutcomeKind.link)
+    return {
+      url: new URL(outcome.url, document.baseURI).href,
+      filename: outcome.filename,
+      mediaType: outcome.mediaType,
+    }
+  const text = textFormats.some((format) => outcome.filename.endsWith(`.${format}`))
+  return {
+    url: URL.createObjectURL(outcome.file),
+    filename: outcome.filename,
+    mediaType: outcome.mediaType,
+    rows: outcome.rows,
+    ...(text ? { content: await outcome.file.text() } : {}),
+  }
+}
 
-export { exporterOf, isExport, isExportFormat, tableCells }
+export { agentExport, exporterOf, isExport, tableCells }
 export type { ExporterOption }

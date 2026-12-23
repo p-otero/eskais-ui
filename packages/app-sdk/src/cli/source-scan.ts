@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, statSync } from "node:fs"
-import { join, relative, resolve } from "node:path"
+import { dirname, join, relative, resolve } from "node:path"
 
 import { AppProblemCode, ProblemSeverity, type AppProblem } from "../app/check-app.ts"
 import { skippedFolders } from "./i18n-files.ts"
@@ -66,19 +66,78 @@ function sources(dirs: readonly string[], cwd: string): string[] {
   return files.toSorted()
 }
 
+const holdsWords = /\bdefine(?:Values|Words|Settings|Locale)\s*[<(]|(?<![\w$.])translate\(\s*[\w$.]+\s*,\s*["']/u
+
+/** The sources under `dirs` that declare words outside a resource or an action, or a language, or translate any. */
+export const wordSources = (dirs: readonly string[], cwd: string): string[] =>
+  sources(dirs, cwd).filter((path) => holdsWords.test(readFileSync(path, "utf8")))
+
+const definesRuns = /\bdefine(?:Action|BulkAction|Query)\s*[<(]/u
+const relativeImport = /^\s*import\s+(?:type\s+)?\{([^}]*)\}\s*from\s*["'](\.{1,2}\/[^"']+)["']/gmu
+const moduleEndings = ["", ".ts", ".tsx", ".js", ".jsx", ".mts", ".mjs", "/index.ts", "/index.tsx", "/index.js"]
+const topLevel = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([A-Za-z_$][\w$]*)/u
+
+function moduleAt(from: string, specifier: string, known: ReadonlySet<string>): string | undefined {
+  const base = resolve(dirname(from), specifier.replace(/\.[cm]?jsx?$/u, ""))
+  return moduleEndings.map((ending) => base + ending).find((candidate) => known.has(candidate))
+}
+
+// Spec: a fetch function an App SDK module hands to `defineAction`, `defineBulkAction` or `defineQuery` is what the
+// action runs or the query reads (stages 0 and 1 of adopting), so its call goes through the app's checks and audit.
+function fedToAppSdk(files: readonly string[], texts: ReadonlyMap<string, string>): Map<string, Set<string>> {
+  const known = new Set(files)
+  const fed = new Map<string, Set<string>>()
+  for (const file of files) {
+    const text = texts.get(file) ?? ""
+    if (!appSdkImport.test(text) || !definesRuns.test(text)) continue
+    for (const [, list = "", specifier = ""] of text.matchAll(relativeImport)) {
+      const target = moduleAt(file, specifier, known)
+      if (target === undefined) continue
+      const names = fed.get(target) ?? new Set<string>()
+      for (const part of list.split(",")) {
+        const name = part
+          .trim()
+          .replace(/^type\s+/u, "")
+          .split(/\s+as\s+/u)[0]
+        if (name !== undefined && name !== "") names.add(name)
+      }
+      fed.set(target, names)
+    }
+  }
+  return fed
+}
+
+function declaredAround(lines: readonly string[], line: number): string | undefined {
+  for (let at = line - 1; at >= 0; at -= 1) {
+    const found = topLevel.exec(lines[at] ?? "")
+    if (found) return found[1]
+  }
+  return undefined
+}
+
 /** A problem per hand `fetch` of the app's API in the sources under `dirs`. */
 export function rawFetches(dirs: readonly string[], cwd: string): AppProblem[] {
-  return sources(dirs, cwd).flatMap((path) => {
+  const files = sources(dirs, cwd)
+  const texts = new Map(files.map((path) => [path, readFileSync(path, "utf8")]))
+  const fed = fedToAppSdk(files, texts)
+  return files.flatMap((path) => {
     const file = relative(cwd, path).replaceAll("\\", "/")
     if (routeHandler.test(file)) return []
-    return apiFetchLines(readFileSync(path, "utf8")).map((line) => ({
+    const text = texts.get(path) ?? ""
+    const lines = text.split("\n")
+    const handed = fed.get(path)
+    const flagged = apiFetchLines(text).filter((line) => {
+      const name = declaredAround(lines, line)
+      return handed === undefined || name === undefined || !handed.has(name)
+    })
+    return flagged.map((line) => ({
       severity: ProblemSeverity.error,
       code: AppProblemCode.rawFetch,
       file,
       line,
       message: `fetch("/api…") by hand: it skips the resource's session scope, cache, permissions and refreshes`,
       suggestion:
-        "read these records through a resource (useResourceList, ResourceTable), and post to one of its endpoints with an action's `request`; a call that isn't records keeps fetch with `// oxlint-disable-next-line eskais/data-through-resource -- <why>`",
+        "read these records through a resource (useResourceList, ResourceTable), and post to one of its endpoints with an action's `request`, or hand the function to an action's `run` or a `defineQuery`'s `read`; a call that isn't records keeps fetch with `// oxlint-disable-next-line eskais/data-through-resource -- <why>`",
     }))
   })
 }

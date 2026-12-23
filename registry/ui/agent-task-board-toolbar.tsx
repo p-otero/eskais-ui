@@ -9,10 +9,11 @@ import {
   type FilterControl,
   type FilterOptions,
   type TaskFilters,
+  type BoardView,
 } from "@/lib/agent-task-board-model"
 import { useTimeZone } from "@/lib/locale"
 import { formatInstant } from "@/lib/time"
-import type { AgentTaskBoardController, BoardView } from "@/components/ui/agent-task-board-primitive"
+import type { AgentTaskBoardController } from "@/components/ui/agent-task-board-primitive"
 import type { AgentTaskBoardLabels } from "@/components/ui/agent-task-labels"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
@@ -29,13 +30,14 @@ import {
 import { StageFilter, type Stage } from "@/components/ui/stage-track"
 import { recordOf } from "@/lib/narrow"
 
-type ChoiceKey = "project" | "profile" | "model"
+export const BoardChoiceKey = { project: "project", profile: "profile", model: "model" } as const
+export type BoardChoiceKey = (typeof BoardChoiceKey)[keyof typeof BoardChoiceKey]
 
 const choiceSources = { project: "projects", profile: "profiles", model: "models" } as const
 const anyLabel = { project: "allProjects", profile: "anyProfile", model: "anyModel" } as const
 
 type FilterSelectProps = {
-  name: ChoiceKey
+  name: BoardChoiceKey
   options: FilterOptions
   filters: TaskFilters
   labels: AgentTaskBoardLabels

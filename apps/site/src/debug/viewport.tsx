@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useState, type ComponentProps, type ReactNode } from "react"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
@@ -33,6 +33,7 @@ import { SidePanel } from "@/components/ui/side-panel"
 import { StepDialog, type FormStep } from "@/components/ui/step-dialog"
 
 import { currentReport, formatReport, useViewportReport, type Row } from "../hooks/use-viewport-report"
+import { Size } from "@/lib/size"
 
 const safeAreaPadding =
   "env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)"
@@ -68,7 +69,11 @@ function Fit({ report }: { report: Report }) {
   return <Rows rows={report.sheet.slice(0, 4)} />
 }
 
-function CopyButton({ copy, variant = "default", size }: { copy: Copy; variant?: "default" | "outline"; size?: "sm" }) {
+function CopyButton({
+  copy,
+  variant = "default",
+  size,
+}: { copy: Copy; size?: typeof Size.sm } & Pick<ComponentProps<typeof Button>, "variant">) {
   return (
     <Button variant={variant} size={size} onClick={copy.copy}>
       {copy.copied ? "Copied" : "Copy report"}

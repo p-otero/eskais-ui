@@ -1,4 +1,4 @@
-import { useIdleHold } from "@eskais/app-sdk/react"
+import { useIdleHold } from "@eskais/app-sdk/auth/react"
 import { useState } from "react"
 
 import { Button } from "@/components/ui/button"

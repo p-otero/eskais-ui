@@ -15,7 +15,8 @@ const Parts = createParts(sortable, { root: "div", entry: "div", handle: "button
 type SortableState = { order: string[]; moving: boolean }
 type RootProps = ComponentProps<typeof Parts.Root>
 /** `card`: separate bordered items; `row`: rows edge to edge in one bordered box; `plain`: no surface, for your own. */
-type SortableVariant = "card" | "row" | "plain"
+export const SortableVariant = { card: "card", row: "row", plain: "plain" } as const
+export type SortableVariant = (typeof SortableVariant)[keyof typeof SortableVariant]
 
 type SortableProps = Omit<RootProps, "children"> & {
   /** The items, or a function of the order to render them in (the draft's while an item moves). */
@@ -134,4 +135,4 @@ function SortableHandle({ className, label, labels, children, ...props }: Sortab
 }
 
 export { Sortable, SortableHandle, SortableItem }
-export type { SortableHandleProps, SortableItemProps, SortableProps, SortableState, SortableVariant }
+export type { SortableHandleProps, SortableItemProps, SortableProps, SortableState }

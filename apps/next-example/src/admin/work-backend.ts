@@ -1,4 +1,5 @@
-import { JobState, LiveEventType, type JobStatus, type ResourceService } from "@eskais/app-sdk"
+import { JobState, LiveEventType, type JobStatus } from "@eskais/app-sdk/live"
+import { type WritableService } from "@eskais/app-sdk"
 
 import type { Order } from "./schemas"
 
@@ -40,7 +41,7 @@ function publish(event: unknown) {
   for (const listener of work.liveListeners) listener(data)
 }
 
-export function withLiveEvents(service: ResourceService<Order, number>): ResourceService<Order, number> {
+export function withLiveEvents(service: WritableService<Order, number>): WritableService<Order, number> {
   return {
     ...service,
     async create(input, context) {

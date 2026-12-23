@@ -2,12 +2,14 @@ import { createController, css, definePrimitive, live } from "@ui-sdk/core"
 
 import {
   mainAxis,
-  type Axis,
+  Axis,
   type ScrollAreaModel,
   type ScrollAreaScrollOptions,
-  type ScrollAreaType,
+  ScrollAreaType,
+  ScrollEdge,
 } from "@/components/ui/scroll-area-model"
 import { createScrollView } from "@/components/ui/scroll-area-view"
+import { Orientation } from "@/lib/orientation"
 
 type ScrollAreaController = {
   /** Scrolls to the end: the bottom, or the inline end when only the horizontal axis overflows. */
@@ -33,7 +35,6 @@ type ScrollAreaOptions = {
   controller?: ScrollAreaController
 }
 
-type Orientation = "horizontal" | "vertical"
 type ScrollAreaScrollbarState = {
   orientation: Orientation
   visible: boolean
@@ -47,10 +48,11 @@ function createScrollAreaController() {
   return createController<ScrollAreaController>()
 }
 
-const axisOf = (orientation: unknown): Axis => (orientation === "horizontal" ? "x" : "y")
-const orientationOf = (orientation: unknown): Orientation => (orientation === "horizontal" ? "horizontal" : "vertical")
-const atStart = (state: ScrollAreaModel) => (mainAxis(state) === "x" ? state.atXStart : state.atYStart)
-const atEnd = (state: ScrollAreaModel) => (mainAxis(state) === "x" ? state.atXEnd : state.atYEnd)
+const axisOf = (orientation: unknown): Axis => (orientation === Orientation.horizontal ? "x" : "y")
+const orientationOf = (orientation: unknown): Orientation =>
+  orientation === Orientation.horizontal ? Orientation.horizontal : Orientation.vertical
+const atStart = (state: ScrollAreaModel) => (mainAxis(state) === Axis.x ? state.atXStart : state.atYStart)
+const atEnd = (state: ScrollAreaModel) => (mainAxis(state) === Axis.x ? state.atXEnd : state.atYEnd)
 const hasScrollbars = (state: ScrollAreaModel) => state.scrollbarsX + state.scrollbarsY > 0
 const endButtonShown = (state: ScrollAreaModel) => !atEnd(state) && !(state.stickToEnd && state.sticking)
 const flag = (value: boolean) => (value ? "" : undefined)
@@ -156,13 +158,13 @@ const scrollArea = /* @__PURE__ */ definePrimitive({
     )
     return {
       scrollToEnd: (options?: ScrollAreaScrollOptions) => {
-        view.scrollToEdge("end", options)
+        view.scrollToEdge(ScrollEdge.end, options)
       },
       scrollToStart: (options?: ScrollAreaScrollOptions) => {
-        view.scrollToEdge("start", options)
+        view.scrollToEdge(ScrollEdge.start, options)
       },
-      isAtEnd: () => view.isAt("end") ?? atEnd(store.get()),
-      isAtStart: () => view.isAt("start") ?? atStart(store.get()),
+      isAtEnd: () => view.isAt(ScrollEdge.end) ?? atEnd(store.get()),
+      isAtStart: () => view.isAt(ScrollEdge.start) ?? atStart(store.get()),
       isSticking: () => store.get().stickToEnd && store.get().sticking,
       internal: view,
     }
@@ -207,15 +209,15 @@ const scrollArea = /* @__PURE__ */ definePrimitive({
         const axis = axisOf(props.orientation)
         return {
           orientation: orientationOf(props.orientation),
-          visible: axis === "x" ? state.visibleX : state.visibleY,
-          scrolling: axis === "x" ? state.scrollingX : state.scrollingY,
+          visible: axis === Axis.x ? state.visibleX : state.visibleY,
+          scrolling: axis === Axis.x ? state.scrollingX : state.scrollingY,
           hovering: state.hovering,
           dragging: state.dragging === axis,
         }
       },
       attrs: (state, { props }) => {
         const axis = axisOf(props.orientation)
-        const overflow = axis === "x" ? state.overflowX : state.overflowY
+        const overflow = axis === Axis.x ? state.overflowX : state.overflowY
         return {
           "aria-hidden": "true",
           "data-orientation": orientationOf(props.orientation),
@@ -225,7 +227,7 @@ const scrollArea = /* @__PURE__ */ definePrimitive({
             "touch-action": "none",
             "user-select": "none",
             "-webkit-user-select": "none",
-            ...(axis === "y"
+            ...(axis === Axis.y
               ? {
                   top: 0,
                   bottom: "var(--scroll-area-corner-height,0px)",
@@ -236,16 +238,16 @@ const scrollArea = /* @__PURE__ */ definePrimitive({
                   "inset-inline-start": 0,
                   "inset-inline-end": "var(--scroll-area-corner-width,0px)",
                 }),
-            display: overflow || state.type === "always" ? undefined : "none",
+            display: overflow || state.type === ScrollAreaType.always ? undefined : "none",
           }),
         }
       },
       live: live((state, { props }) => {
         const axis = axisOf(props.orientation)
-        const visible = axis === "x" ? state.visibleX : state.visibleY
+        const visible = axis === Axis.x ? state.visibleX : state.visibleY
         return {
           "data-visible": flag(visible),
-          "data-scrolling": flag(axis === "x" ? state.scrollingX : state.scrollingY),
+          "data-scrolling": flag(axis === Axis.x ? state.scrollingX : state.scrollingY),
           "data-hovering": flag(state.hovering),
           "data-dragging": flag(state.dragging === axis),
           style: visible ? undefined : "pointer-events:none",
@@ -261,11 +263,11 @@ const scrollArea = /* @__PURE__ */ definePrimitive({
       }),
       attrs: (state, { props }) => {
         const axis = axisOf(props.orientation)
-        const overflow = axis === "x" ? state.overflowX : state.overflowY
+        const overflow = axis === Axis.x ? state.overflowX : state.overflowY
         return {
           "data-orientation": orientationOf(props.orientation),
           style: css(
-            axis === "y"
+            axis === Axis.y
               ? {
                   height: "var(--scroll-area-thumb-height)",
                   transform: "translate3d(0,var(--scroll-area-thumb-offset,0px),0)",

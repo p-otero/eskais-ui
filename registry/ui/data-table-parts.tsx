@@ -14,11 +14,13 @@ import type {
 } from "@/components/ui/data-table-primitive"
 import { Pagination } from "@/components/ui/pagination"
 import { TableHead } from "@/components/ui/table"
-import type { DataTableSort, SortDirection, SortValue } from "@/lib/data-table-model"
+import type { DataTableSort, SortValue } from "@/lib/data-table-model"
 import { cn } from "@/lib/utils"
 import type { Virtualize } from "@/components/ui/virtual-rows"
+import type { Align } from "@/lib/align"
+import { SortDirection } from "@/lib/sort-direction"
 
-type DataTableAlign = "start" | "center" | "end"
+export type DataTableAlign = Align
 
 type DataTableColumn<Row> = {
   id: string
@@ -73,8 +75,8 @@ type DataTablePaginationProps = {
 }
 
 function SortIcon({ direction }: { direction?: SortDirection }) {
-  if (direction === "ascending") return <ChevronUpIcon />
-  if (direction === "descending") return <ChevronDownIcon />
+  if (direction === SortDirection.ascending) return <ChevronUpIcon />
+  if (direction === SortDirection.descending) return <ChevronDownIcon />
   return <ChevronsUpDownIcon />
 }
 
@@ -196,6 +198,9 @@ function DataTablePagination({
 }
 
 export { DataTableCheckbox, DataTableHeaderCell, dataTableLabels, DataTablePagination }
+export const DataTableNavigation = { rows: "rows", cells: "cells" } as const
+export type DataTableNavigation = (typeof DataTableNavigation)[keyof typeof DataTableNavigation]
+
 type DataTableProps<Row> = {
   label: string
   rows: readonly Row[]
@@ -246,7 +251,7 @@ type DataTableProps<Row> = {
    * page keys jump. `"cells"`: the cells are, as in a spreadsheet; ←/→ move along a row, ↑/↓ keep the column,
    * Home/End reach a row's ends and Ctrl/⌘ with them the table's corners, Space selects the row.
    */
-  navigation?: "rows" | "cells"
+  navigation?: DataTableNavigation
   /** `"auto"` (default) renders only the rows in view past 200 rows. Bound the table's height to scroll inside it. */
   virtualize?: Virtualize
   /** A row's estimated height in px before it is measured. */
@@ -257,7 +262,6 @@ type DataTableProps<Row> = {
 
 export type {
   DataTableSecondarySort,
-  DataTableAlign,
   DataTableColumn,
   DataTableLabels,
   DataTablePageOptions,

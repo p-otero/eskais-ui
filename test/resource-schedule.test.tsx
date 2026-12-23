@@ -1,4 +1,5 @@
-import { dataLabelsEs, defineLocale, defineResource, memoryService } from "@eskais/app-sdk"
+import { featureLabelsEs } from "@eskais/app-sdk/testing"
+import { defineLocale, defineResource, memoryService } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer, useResourceOptions } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -9,6 +10,7 @@ import { useState, type ReactNode } from "react"
 import { afterEach, expect, test } from "vitest"
 import { z } from "zod"
 
+import { data as dataField, text, relation, datetime } from "@/components/ui/fields"
 import { ResourceSchedule } from "@/components/ui/resource-schedule"
 import { ToastStack } from "@/components/ui/toast"
 
@@ -18,23 +20,18 @@ afterEach(cleanup)
 
 const agent = createAgent()
 
-const place = z.object({ id: z.number(), name: z.string().meta({ title: "Name" }) })
-type Place = z.infer<typeof place>
-
+const place = z.object({ id: z.number(), name: z.string() })
 const booking = z.object({
   id: z.number(),
-  title: z.string().min(1).meta({ title: "Title" }),
-  placeId: z.number().meta({ title: "Room" }),
-  startsAt: z.iso.datetime().meta({ title: "Starts" }),
-  endsAt: z.iso.datetime().meta({ title: "Ends" }),
+  title: z.string().min(1),
+  placeId: z.number(),
+  startsAt: z.iso.datetime(),
+  endsAt: z.iso.datetime(),
 })
-type Booking = z.infer<typeof booking>
-
 function data() {
-  const places = defineResource<Place>()({
-    key: "schedule-places",
-    label: { one: "Room", other: "Rooms" },
-    schema: place,
+  const places = defineResource("schedule-places", {
+    one: "Room",
+    other: "Rooms",
     service: memoryService(place, {
       rows: [
         { id: 1, name: "Room A" },
@@ -42,6 +39,10 @@ function data() {
       ],
     }),
     title: (row) => row.name,
+    fields: {
+      id: dataField(z.number()),
+      name: text({ label: "Name" }),
+    },
   })
   const service = memoryService(booking, {
     rows: [
@@ -62,13 +63,18 @@ function data() {
       },
     ],
   })
-  const bookings = defineResource<Booking>()({
-    key: "schedule-bookings",
-    label: { one: "Booking", other: "Bookings" },
-    schema: booking,
+  const bookings = defineResource("schedule-bookings", {
+    one: "Booking",
+    other: "Bookings",
     service,
     title: (row) => row.title,
-    fields: [{ key: "title" }, { key: "placeId", resource: () => places }, { key: "startsAt" }, { key: "endsAt" }],
+    fields: {
+      id: dataField(z.number()),
+      title: text({ label: "Title", required: true }),
+      placeId: relation(() => places, { label: "Room", required: true, show: "name", load: true }),
+      startsAt: datetime({ label: "Starts", required: true }),
+      endsAt: datetime({ label: "Ends", required: true }),
+    },
   })
   return { places, bookings, service }
 }
@@ -84,13 +90,11 @@ function Layer({ children, spanish = false }: { children: ReactNode; spanish?: b
 }
 
 function Rooms({ resources, onDay }: { resources: ReturnType<typeof data>; onDay?: boolean }) {
-  const [day, setDay] = useState("2026-12-10")
   const rooms = useResourceOptions(resources.places)
   return (
     <ResourceSchedule
       resource={resources.bookings}
-      day={day}
-      onDayChange={onDay === false ? undefined : setDay}
+      {...(onDay === false ? { day: "2026-12-10" } : { defaultDay: "2026-12-10" })}
       start="startsAt"
       end="endsAt"
       column="placeId"
@@ -129,7 +133,7 @@ test("a press on a free slot opens the create form with its times and room, and 
   await user.click(await screen.findByRole("gridcell", { name: "Room B, 11:00 to 11:30, free" }))
   const dialog = await screen.findByRole("dialog")
   fireEvent.input(within(dialog).getByRole("textbox", { name: "Title" }), { target: { value: "Planning" } })
-  await user.click(within(dialog).getByRole("button", { name: "Save" }))
+  await user.click(within(dialog).getByRole("button", { name: "Create booking" }))
   await waitFor(() => expect(resources.service.rows()).toHaveLength(4))
   expect(resources.service.rows().at(-1)).toMatchObject({
     title: "Planning",
@@ -176,7 +180,7 @@ test("words come from the DataLayer's language", async () => {
   )
   expect(await screen.findByRole("gridcell", { name: "Room A, 10:00 a 10:30, libre" })).toBeTruthy()
   expect(screen.getByRole("button", { name: "Día siguiente" })).toBeTruthy()
-  expect(dataLabelsEs.schedule.free({ start: "9:00", end: "9:30", column: undefined })).toBe("9:00 a 9:30, libre")
+  expect(featureLabelsEs.schedule.free({ start: "9:00", end: "9:30", column: undefined })).toBe("9:00 a 9:30, libre")
 })
 
 test("no axe violations", async () => {

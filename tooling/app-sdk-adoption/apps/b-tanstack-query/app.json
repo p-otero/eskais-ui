@@ -1,0 +1,44 @@
+{
+  "id": "b-tanstack-query",
+  "title": "Invoices on TanStack Query",
+  "kind": "migration",
+  "summary": "Queries and mutations on TanStack Query, a bulk payment the server takes in one batch request, an archive whose refusal the server words, and a polled sync status.",
+  "steps": [
+    {
+      "id": "01-data-layer",
+      "title": "The DataLayer owns the QueryClient",
+      "piece": "DataLayer + createDataClient",
+      "doc": "react.md, The app; SKILL.md rule 1 (no QueryClient beside the DataLayer's)",
+      "patterns": ["dataLayer"]
+    },
+    {
+      "id": "02-resource-list",
+      "title": "The list on a resource",
+      "piece": "defineResource + restService + useResourceList",
+      "doc": "data-and-services.md, Hooks",
+      "patterns": ["queryHook"]
+    },
+    {
+      "id": "03-archive-action",
+      "title": "Archive as an action on its endpoint",
+      "piece": "defineAction({ request }) + useAction + defineErrors({ messageSource: server })",
+      "doc": "actions-and-errors.md, Defining actions and Running an action from your own component",
+      "patterns": ["mutationHook", "handWrite", "errorBody"]
+    },
+    {
+      "id": "04-bulk-pay",
+      "title": "The batch payment as a bulk action on one endpoint",
+      "piece": "defineAction({ scope: bulk, request })",
+      "doc": "actions-and-errors.md, A backend with one bulk endpoint",
+      "patterns": ["bulkWrite"]
+    },
+    {
+      "id": "05-polling",
+      "title": "The polled sync status as a polled count",
+      "piece": "useResourceCount({ read, refresh: { interval } })",
+      "doc": "async-and-live.md, Polling and rate limits; api.md 15.2",
+      "patterns": ["polling"],
+      "remove": ["src/api.ts"]
+    }
+  ]
+}

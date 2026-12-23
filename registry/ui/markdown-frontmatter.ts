@@ -12,6 +12,7 @@ type Frontmatter = {
 
 const OPEN = /^---[ \t]*$/
 const CLOSE = /^(?:---|\.\.\.)[ \t]*$/
+const LIST_SEPARATOR = ","
 const BOM = "﻿"
 
 /** The leading YAML block's bounds, or `null`: it needs `---` on the first line and a closing `---` or `...` line. */
@@ -54,7 +55,7 @@ function splitInline(list: string) {
     } else if (char === '"' || char === "'") {
       quote = char
       current += char
-    } else if (char === ",") {
+    } else if (char === LIST_SEPARATOR) {
       items.push(current)
       current = ""
     } else {

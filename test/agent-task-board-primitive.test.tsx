@@ -7,10 +7,11 @@ import { expect, test, vi } from "vitest"
 import { agentTaskBoard } from "@/components/ui/agent-task-board-primitive"
 import { AgentTaskBoardRoot, AgentTaskProposalsRoot } from "@/components/ui/agent-task-board-root"
 import { agentTaskProposals } from "@/components/ui/agent-task-proposals-primitive"
-import type { TaskFilters } from "@/lib/agent-task-board-model"
+import { type TaskFilters, type AgentApproval, type BoardMode } from "@/lib/agent-task-board-model"
 
 import { axeViolations } from "./axe"
 import { sampleTasks } from "./fixtures/agent-tasks"
+import { isOnPage } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
@@ -120,9 +121,7 @@ test("an agent can switch the view, filter, select a task and open a thread", as
   const { container } = render(<Board onOpenThread={onOpenThread} />)
   await tick()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const board = components.find((entry) => entry.component === "agent-task-board")
   expect(board?.label).toBe("Agent tasks")
@@ -155,7 +154,7 @@ test("an agent can switch the view, filter, select a task and open a thread", as
   expect(await axeViolations(container)).toEqual([])
 })
 
-function Proposals(props: { mode?: "live" | "snapshot"; agentApproval?: "confirm" | "allow" | "deny" }) {
+function Proposals(props: { mode?: BoardMode; agentApproval?: AgentApproval }) {
   return (
     <AgentTaskProposalsRoot
       aria-label="Proposal decisions"

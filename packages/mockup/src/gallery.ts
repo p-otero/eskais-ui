@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs"
 import { basename, dirname, join, relative, sep } from "node:path"
 
+import { isScheme, Scheme } from "./build"
 import { displayPath, EnvironmentError } from "./project"
 import { plural } from "./words"
 
@@ -22,10 +23,9 @@ export type GalleryScan = {
   pagesWithoutScreenshot: string[]
 }
 
-const SCHEMES = new Set(["light", "dark", "system"])
-const THEME_ORDER = ["light", "dark", "system"]
+const THEME_ORDER: readonly string[] = Object.values(Scheme)
 export const DEFAULT_STATE = "default"
-export const DEFAULT_THEME = "system"
+export const DEFAULT_THEME = Scheme.system
 
 export function parseVariant(file: string): { state: string; theme: string } {
   const stem = basename(file).replace(/\.(png|html)$/i, "")
@@ -34,7 +34,7 @@ export function parseVariant(file: string): { state: string; theme: string } {
   if (segments.length === 0) return { state: DEFAULT_STATE, theme: DEFAULT_THEME }
   if (segments.length === 1) {
     const only = segments[0] ?? ""
-    return SCHEMES.has(only) ? { state: DEFAULT_STATE, theme: only } : { state: only, theme: DEFAULT_THEME }
+    return isScheme(only) ? { state: DEFAULT_STATE, theme: only } : { state: only, theme: DEFAULT_THEME }
   }
   return { state: segments.slice(0, -1).join("-"), theme: segments.at(-1) ?? DEFAULT_THEME }
 }
@@ -60,7 +60,7 @@ function walk(dir: string, found: { png: string[]; html: string[] }) {
   }
 }
 
-function rank(order: string[], value: string): number {
+function rank(order: readonly string[], value: string): number {
   const index = order.indexOf(value)
   return index === -1 ? order.length : index
 }

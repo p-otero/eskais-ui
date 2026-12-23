@@ -9,8 +9,8 @@ import { Button } from "@/components/ui/button"
 import { CommitGraphCell, graphColumns, laneColor, type CommitNodeKind } from "@/components/ui/commit-graph-cell"
 import { commitHistoryLabels, formatCount, type CommitHistoryLabels } from "@/components/ui/commit-history-labels"
 import { GitBranchChip, GitFileChip } from "@/components/ui/git-chip"
-import type { BranchInfo } from "@/lib/commit-branches"
-import type { Commit, CommitMessageSegment } from "@/lib/commit-graph"
+import { type BranchInfo, BranchState } from "@/lib/commit-branches"
+import { type Commit, type CommitMessageSegment, CommitStatus } from "@/lib/commit-graph"
 import type { LaneRow } from "@/lib/commit-lanes"
 import { commitSubject, segmentsOf } from "@/lib/commit-message"
 import { formatElapsed, formatInstant, formatRelative, toISO, type Instant } from "@/lib/time"
@@ -27,13 +27,15 @@ function BranchPill({ branch, locale, focused }: { branch: BranchInfo; locale?: 
     <span
       data-slot="commit-branch-pill"
       data-state={branch.state}
-      data-branch={branch.state === "base" ? undefined : branch.name}
+      data-branch={branch.state === BranchState.base ? undefined : branch.name}
       data-focused={focused ? "" : undefined}
       className="inline-flex max-w-48 min-w-0 items-center gap-inline rounded-sm bg-foreground/8 px-inline py-px font-mono text-caption leading-none text-muted-foreground data-branch:cursor-pointer data-branch:hover:bg-foreground/15 data-focused:ring-1 data-focused:ring-ring"
     >
       <span className={cn("size-1.5 shrink-0 rounded-full bg-current", laneColor(branch.tag))} />
       <span className="truncate text-foreground">{branch.name}</span>
-      {branch.state !== "base" && <BranchCounts ahead={branch.ahead} behind={branch.behind} locale={locale} />}
+      {branch.state !== BranchState.base && (
+        <BranchCounts ahead={branch.ahead} behind={branch.behind} locale={locale} />
+      )}
     </span>
   )
 }
@@ -141,13 +143,14 @@ type NameContext = Pick<CommitRowContext, "now" | "locale" | "labels">
 function branchName(branch: BranchInfo, context: NameContext) {
   const { labels, locale } = context
   const parts = [labels.branchHead(branch.name)]
-  if (branch.state !== "base") parts.push(labels.ahead(branch.ahead, locale), labels.behind(branch.behind, locale))
+  if (branch.state !== BranchState.base)
+    parts.push(labels.ahead(branch.ahead, locale), labels.behind(branch.behind, locale))
   return parts.join(", ")
 }
 
 function commitNameSuffix(commit: Commit, context: NameContext, heads: readonly BranchInfo[] = NONE, unpushed = false) {
   const when =
-    commit.status === "pending"
+    commit.status === CommitStatus.pending
       ? context.labels.pending
       : formatRelative(commit.date, { now: context.now, locale: context.locale })
   const parts = [
@@ -241,7 +244,7 @@ function useJustFinished(status: Commit["status"]) {
   const [finished, setFinished] = useState(false)
   if (previous !== status) {
     setPrevious(status)
-    setFinished(previous === "pending")
+    setFinished(previous === CommitStatus.pending)
   }
   return finished
 }
@@ -277,7 +280,7 @@ const CommitRow = memo(function CommitRow({
 }: CommitRowProps) {
   const details = useMountedWhileClosing(detailsOpen)
   const finished = useJustFinished(commit.status)
-  const pending = commit.status === "pending"
+  const pending = commit.status === CommitStatus.pending
   const { labels, now, locale, timeZone } = context
   const node: CommitNodeKind = pending ? "pending" : depth > 0 || lanes.tag !== 0 ? "branch" : "commit"
   const columns = graphColumns(lanes)

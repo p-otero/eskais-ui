@@ -1,25 +1,29 @@
 "use client"
 
-import { MenuTrigger } from "@ui-sdk/react/menu"
-import { PopoverTrigger } from "@ui-sdk/react/popover"
-import { useRef, useState } from "react"
+import { Button } from "@ui-sdk/react/button"
+import { useRef, useState, type ComponentProps } from "react"
 import { PlusIcon, XIcon } from "lucide-react"
 
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { FilterBar, FilterBarButton } from "@/components/ui/filter-bar"
-import { appliesAtOnce, FilterField, type FilterFieldLabels } from "@/components/ui/filter-field"
+import type { FilterAddMenuProps, FilterChipEditorProps } from "@/components/ui/filter-chip-editor"
+import { filterFieldLabels, type FilterFieldLabels } from "@/components/ui/filter-field-labels"
+import { appliesAtOnce, maxAddButtons } from "@/components/ui/filter-rules"
 import { useFilterScope } from "@/components/ui/filter-scope"
-import { Popover, PopoverContent } from "@/components/ui/popover"
+import { LazyRetry } from "@/components/ui/lazy-retry"
+import { LazyStatus, LoadStart, lazyModule, preloadOn, statusOf } from "@/components/ui/use-lazy-module"
+import { useLazyTrigger } from "@/components/ui/use-lazy-trigger"
+import { useFilterControls } from "@/components/ui/use-filter-controls"
 import {
   activeFilterKeys,
+  type DateInput,
+  type FilterField as FilterFieldDefinition,
+  FilterFieldKind,
+  type FilterSchema,
+  type FilterValues,
   isActiveValue,
   isDateInput,
   isNumberFilter,
   searchFieldOf,
-  type DateInput,
-  type FilterField as FilterFieldDefinition,
-  type FilterSchema,
-  type FilterValues,
 } from "@/lib/filter-schema"
 import { useLocale } from "@/lib/locale"
 import { assumeType, isRecord } from "@/lib/narrow"
@@ -52,7 +56,19 @@ const filterChipsLabels: FilterChipsLabels = {
   no: "No",
 }
 
-const maxAddButtons = 3
+// Perf: the chips and the buttons that add one are in the first screen; the popover, the menu and the fields' controls
+// load once the page is idle, or when a person points at, focuses or presses one.
+const editorPart = lazyModule(() => import("@/components/ui/filter-chip-editor"), { start: LoadStart.idle })
+const editorParts = [editorPart]
+
+const loadControls = (schema: FilterSchema) => {
+  editorPart.load().then(
+    ({ loadFilterControls }) => {
+      loadFilterControls(schema)
+    },
+    () => {},
+  )
+}
 
 const menuKey = "$menu"
 
@@ -95,7 +111,7 @@ function summarizeFilter(
     case "remoteOption": {
       const values = Array.isArray(value) ? value.map(String) : [String(value)]
       const name = (item: string) =>
-        field.kind === "options"
+        field.kind === FilterFieldKind.options
           ? (field.options.find((option) => option.value === item)?.label ?? item)
           : (valueLabels?.[item] ?? item)
       return values.length > 2 ? labels.selected(values.length, locale) : values.map(name).join(", ")
@@ -127,6 +143,44 @@ function summarizeFilter(
   }
 }
 
+function ChipEditor({ onFailed, ...props }: FilterChipEditorProps & { onFailed: () => void }) {
+  const { loaded, trigger } = useLazyTrigger(editorPart, {
+    onPress: () => {
+      props.onOpenChange(true)
+    },
+    onFailed,
+  })
+  if (loaded !== undefined) return <loaded.FilterChipEditor {...props} />
+  const { onClick, ...intent } = trigger
+  return (
+    <FilterBarButton {...props.trigger} {...intent} render={<StandIn aria-haspopup="dialog" onClick={onClick} />} />
+  )
+}
+
+function AddMenu({
+  onFailed,
+  buttonRef,
+  ...props
+}: Omit<FilterAddMenuProps, "defaultOpen"> & { onFailed: () => void }) {
+  const { loaded, pressed, trigger } = useLazyTrigger(editorPart, { onFailed, opensMenu: true })
+  if (loaded !== undefined) return <loaded.FilterAddMenu {...props} buttonRef={buttonRef} defaultOpen={pressed} />
+  const { onClick, ...intent } = trigger
+  return (
+    <FilterBarButton
+      ref={buttonRef}
+      variant="ghost"
+      {...intent}
+      render={<StandIn aria-haspopup="menu" onClick={onClick} />}
+    >
+      {props.children}
+    </FilterBarButton>
+  )
+}
+
+function StandIn(props: ComponentProps<typeof Button>) {
+  return <Button aria-expanded={false} {...props} />
+}
+
 type FilterChipsProps<S extends FilterSchema> = {
   /** The fields offered, in order. Default: every field but the search field, which `FilterSearch` edits. */
   fields?: readonly (keyof S & string)[]
@@ -152,6 +206,7 @@ function FilterChips<S extends FilterSchema>({
   ...props
 }: FilterChipsProps<S>) {
   const { schema, controller, state } = useFilterScope(props)
+  useFilterControls(loadControls, schema)
   const labels = { ...filterChipsLabels, ...labelOverrides }
   const locale = useLocale(localeProp)
   const searchKey = searchFieldOf(schema)
@@ -160,6 +215,7 @@ function FilterChips<S extends FilterSchema>({
   const [editing, setEditing] = useState<{ key: string; draft: unknown } | null>(null)
   const [chosenLabels, setValueLabels] = useState<Record<string, string>>({})
   const valueLabels = { ...knownLabels, ...chosenLabels }
+  const [failed, setFailed] = useState(false)
   const [orderAddedHere, setOrderAddedHere] = useState<readonly string[]>([])
   const addButtons = useRef(new Map<string, HTMLButtonElement>())
 
@@ -187,9 +243,26 @@ function FilterChips<S extends FilterSchema>({
     if (button) addButtons.current.set(key, button)
     else addButtons.current.delete(key)
   }
+  const couldNotLoad = () => {
+    setFailed(true)
+  }
   const add = (key: string) => {
     setOrderAddedHere([...shown, key])
     startEditing(key, undefined)
+  }
+  const addOnceLoaded = (key: string) => {
+    if (statusOf(editorParts) !== LazyStatus.ready)
+      return editorPart.load().then(
+        () => {
+          add(key)
+        },
+        (error: unknown) => {
+          couldNotLoad()
+          throw error
+        },
+      )
+    add(key)
+    return undefined
   }
   const startEditing = (key: string, draft: unknown) => {
     if (refocus.current !== undefined) cancelAnimationFrame(refocus.current)
@@ -224,40 +297,34 @@ function FilterChips<S extends FilterSchema>({
         const summary = summarizeFilter(field, values[key], labels, valueLabels, locale)
         return (
           <span key={key} data-slot="filter-chip" className="inline-flex items-center">
-            <Popover
+            <ChipEditor
               open={open}
               onOpenChange={(next) => {
                 if (next) startEditing(key, values[key])
                 else close(key)
               }}
-            >
-              <FilterBarButton
-                render={<PopoverTrigger />}
-                data-active={isActiveValue(values[key]) ? "" : undefined}
-                className="max-w-64 rounded-e-none border-e-0 data-active:border-input-strong"
-              >
-                <span className="truncate">{labels.chip(field.label, summary)}</span>
-              </FilterBarButton>
-              <PopoverContent align="start" className="w-80">
-                <FilterField
-                  field={field}
-                  value={value}
-                  labels={labels.field}
-                  locale={locale}
-                  valueLabels={valueLabels}
-                  onValueChange={(next) => {
-                    setEditing({ key, draft: next })
-                    if (appliesAtOnce(field)) apply(key, next)
-                  }}
-                  onSubmit={() => {
-                    close(key)
-                  }}
-                  onValueLabels={(found) => {
-                    setValueLabels((previous) => ({ ...previous, ...found }))
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
+              onFailed={couldNotLoad}
+              trigger={{
+                "data-active": isActiveValue(values[key]) ? "" : undefined,
+                className: "max-w-64 rounded-e-none border-e-0 data-active:border-input-strong",
+                children: <span className="truncate">{labels.chip(field.label, summary)}</span>,
+              }}
+              field={field}
+              value={value}
+              labels={labels.field}
+              locale={locale}
+              valueLabels={valueLabels}
+              onValueChange={(next) => {
+                setEditing({ key, draft: next })
+                if (appliesAtOnce(field)) apply(key, next)
+              }}
+              onSubmit={() => {
+                close(key)
+              }}
+              onValueLabels={(found) => {
+                setValueLabels((previous) => ({ ...previous, ...found }))
+              }}
+            />
             <FilterBarButton
               size="icon"
               aria-label={labels.remove(field.label)}
@@ -280,31 +347,28 @@ function FilterChips<S extends FilterSchema>({
             key={key}
             ref={keepAddButton(key)}
             variant="ghost"
-            aria-haspopup="dialog"
             aria-label={`${labels.addFilter}: ${schema[key]?.label ?? key}`}
-            onClick={() => {
-              add(key)
-            }}
+            {...preloadOn(editorPart)}
+            render={<Button aria-haspopup="dialog" onClick={() => addOnceLoaded(key)} />}
           >
             <PlusIcon />
             {schema[key]?.label}
           </FilterBarButton>
         ))}
       {offered.length > maxAddButtons && available.length > 0 && (
-        <DropdownMenu onAction={add}>
-          <FilterBarButton ref={keepAddButton(menuKey)} render={<MenuTrigger />} variant="ghost">
-            <PlusIcon />
-            {labels.addFilter}
-          </FilterBarButton>
-          <DropdownMenuContent>
-            {available.map((key) => (
-              <DropdownMenuItem key={key} value={key}>
-                {schema[key]?.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <AddMenu
+          buttonRef={keepAddButton(menuKey)}
+          onAdd={add}
+          onFailed={couldNotLoad}
+          items={available.map((key) => ({ value: key, label: schema[key]?.label }))}
+        >
+          <PlusIcon />
+          {labels.addFilter}
+        </AddMenu>
       )}
+      {failed && statusOf(editorParts) !== LazyStatus.ready ? (
+        <LazyRetry modules={editorParts} labels={{ ...filterFieldLabels, ...labels.field }} />
+      ) : null}
     </FilterBar>
   )
 }

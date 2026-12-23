@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import { defineLocale, defineUpload, msg, UploadIssueCode, UploadLabel, UploadTransportKind } from "../../src/index.ts"
+import { defineLocale, msg } from "../../src/index.ts"
+import { defineUpload, UploadIssueCode, UploadTransportKind } from "../../src/entry/files.ts"
+import { UploadLabel } from "../../src/entry/files.ts"
 
 const locale = defineLocale("en", {
   messages: {

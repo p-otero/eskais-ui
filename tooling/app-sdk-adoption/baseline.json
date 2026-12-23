@@ -1,0 +1,1096 @@
+{
+  "version": "0.13.0",
+  "states": {
+    "a-fetch-crud/before": {
+      "title": "Before: no App SDK",
+      "lines": {
+        "own": 297,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 224458,
+        "gzip": 69545
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 430,
+          "after": 430
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud/01-data-layer": {
+      "title": "Mount the DataLayer once",
+      "lines": {
+        "own": 310,
+        "added": 14,
+        "removed": 1
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 301161,
+        "gzip": 95037
+      },
+      "delta": {
+        "raw": 76703,
+        "gzip": 25492,
+        "registryLines": 2752,
+        "testsMoved": 0,
+        "testMs": 0
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 385,
+          "after": 385
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud/02-resource-list": {
+      "title": "The list on a resource, its filters in the view",
+      "lines": {
+        "own": 268,
+        "added": 58,
+        "removed": 100
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 448206,
+        "gzip": 142694
+      },
+      "delta": {
+        "raw": 147045,
+        "gzip": 47657,
+        "registryLines": 0,
+        "testsMoved": 2,
+        "testMs": 107
+      },
+      "tests": {
+        "passed": 6,
+        "total": 8,
+        "failed": [
+          "test/tickets.test.tsx > creates a ticket and shows it in the list",
+          "test/tickets.test.tsx > writes each filter to the address, in the order the person sets them"
+        ]
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 2,
+        "moved": [
+          "pages through the list and keeps the page in the address",
+          "reads the filters from the address and asks the server for them"
+        ],
+        "ms": {
+          "dom": 261,
+          "after": 154
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud/03-create": {
+      "title": "The create through the resource, the server's words through the error policy",
+      "lines": {
+        "own": 252,
+        "added": 27,
+        "removed": 43
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 461519,
+        "gzip": 147244
+      },
+      "delta": {
+        "raw": 13313,
+        "gzip": 4550,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 75
+      },
+      "tests": {
+        "passed": 8,
+        "total": 9,
+        "failed": [
+          "test/tickets.test.tsx > writes each filter to the address, in the order the person sets them"
+        ]
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 3,
+        "moved": [
+          "pages through the list and keeps the page in the address",
+          "reads the filters from the address and asks the server for them",
+          "shows the server's own sentences when a create fails"
+        ],
+        "ms": {
+          "dom": 344,
+          "after": 162
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud/04-optimistic-toggle": {
+      "title": "The toggle as an optimistic update",
+      "lines": {
+        "own": 229,
+        "added": 10,
+        "removed": 33
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 461145,
+        "gzip": 147071
+      },
+      "delta": {
+        "raw": -374,
+        "gzip": -173,
+        "registryLines": 0,
+        "testsMoved": 0,
+        "testMs": 4
+      },
+      "tests": {
+        "passed": 8,
+        "total": 9,
+        "failed": [
+          "test/tickets.test.tsx > writes each filter to the address, in the order the person sets them"
+        ]
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 3,
+        "moved": [
+          "pages through the list and keeps the page in the address",
+          "reads the filters from the address and asks the server for them",
+          "shows the server's own sentences when a create fails"
+        ],
+        "ms": {
+          "dom": 356,
+          "after": 170
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud-staged/before": {
+      "title": "Before: no App SDK",
+      "lines": {
+        "own": 297,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 224458,
+        "gzip": 69545
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 433,
+          "after": 433
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud-staged/01-actions": {
+      "title": "Stage 0: the create and the toggle as actions, run as the app's user",
+      "lines": {
+        "own": 308,
+        "added": 32,
+        "removed": 21
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 260131,
+        "gzip": 82694
+      },
+      "delta": {
+        "raw": 35673,
+        "gzip": 13149,
+        "registryLines": 0,
+        "testsMoved": 2,
+        "testMs": 145
+      },
+      "tests": {
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 2,
+        "moved": [
+          "creates a ticket and shows it in the list",
+          "shows the server's own sentences when a create fails"
+        ],
+        "ms": {
+          "dom": 399,
+          "after": 254
+        }
+      },
+      "types": 0
+    },
+    "a-fetch-crud-staged/02-query": {
+      "title": "Stage 1: TanStack Query reads the list, mutationOptionsOf runs the actions",
+      "lines": {
+        "own": 315,
+        "added": 54,
+        "removed": 47
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 301162,
+        "gzip": 94671
+      },
+      "delta": {
+        "raw": 41031,
+        "gzip": 11977,
+        "registryLines": 0,
+        "testsMoved": 0,
+        "testMs": 6
+      },
+      "tests": {
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      "testing": {
+        "dom": 6,
+        "headless": 2,
+        "moved": [
+          "creates a ticket and shows it in the list",
+          "shows the server's own sentences when a create fails"
+        ],
+        "ms": {
+          "dom": 413,
+          "after": 262
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query/before": {
+      "title": "Before: no App SDK",
+      "lines": {
+        "own": 218,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 258548,
+        "gzip": 79042
+      },
+      "tests": {
+        "passed": 4,
+        "total": 4,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 269,
+          "after": 269
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query/01-data-layer": {
+      "title": "The DataLayer owns the QueryClient",
+      "lines": {
+        "own": 220,
+        "added": 6,
+        "removed": 4
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 300094,
+        "gzip": 94681
+      },
+      "delta": {
+        "raw": 41546,
+        "gzip": 15639,
+        "registryLines": 2752,
+        "testsMoved": 0,
+        "testMs": 0
+      },
+      "tests": {
+        "passed": 4,
+        "total": 4,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 293,
+          "after": 293
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query/02-resource-list": {
+      "title": "The list on a resource",
+      "lines": {
+        "own": 246,
+        "added": 55,
+        "removed": 29
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 430530,
+        "gzip": 136917
+      },
+      "delta": {
+        "raw": 130436,
+        "gzip": 42236,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 106
+      },
+      "tests": {
+        "passed": 5,
+        "total": 5,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 1,
+        "moved": [
+          "lists the invoices and filters them by status"
+        ],
+        "ms": {
+          "dom": 323,
+          "after": 217
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query/03-archive-action": {
+      "title": "Archive as an action on its endpoint",
+      "lines": {
+        "own": 245,
+        "added": 18,
+        "removed": 19
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 459724,
+        "gzip": 146670
+      },
+      "delta": {
+        "raw": 29194,
+        "gzip": 9753,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 19
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 2,
+        "moved": [
+          "archives a paid invoice, and shows the server's sentence when it can't",
+          "lists the invoices and filters them by status"
+        ],
+        "ms": {
+          "dom": 318,
+          "after": 193
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query/04-bulk-pay": {
+      "title": "The batch payment as a bulk action on one endpoint",
+      "lines": {
+        "own": 238,
+        "added": 24,
+        "removed": 31
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 460382,
+        "gzip": 146991
+      },
+      "delta": {
+        "raw": 658,
+        "gzip": 321,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 43
+      },
+      "tests": {
+        "passed": 7,
+        "total": 7,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 3,
+        "moved": [
+          "archives a paid invoice, and shows the server's sentence when it can't",
+          "lists the invoices and filters them by status",
+          "marks the selected invoices paid in one request"
+        ],
+        "ms": {
+          "dom": 316,
+          "after": 148
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query/05-polling": {
+      "title": "The polled sync status as a polled count",
+      "lines": {
+        "own": 241,
+        "added": 15,
+        "removed": 12
+      },
+      "registryLines": 2752,
+      "page": {
+        "raw": 464353,
+        "gzip": 147883
+      },
+      "delta": {
+        "raw": 3971,
+        "gzip": 892,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 26
+      },
+      "tests": {
+        "passed": 8,
+        "total": 8,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 4,
+        "moved": [
+          "archives a paid invoice, and shows the server's sentence when it can't",
+          "lists the invoices and filters them by status",
+          "marks the selected invoices paid in one request",
+          "polls the sync status"
+        ],
+        "ms": {
+          "dom": 305,
+          "after": 111
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query-staged/before": {
+      "title": "Before: no App SDK",
+      "lines": {
+        "own": 218,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 258548,
+        "gzip": 79042
+      },
+      "tests": {
+        "passed": 4,
+        "total": 4,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 312,
+          "after": 312
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query-staged/01-actions": {
+      "title": "Stage 0: the archive and the payment as actions, run as the app's user",
+      "lines": {
+        "own": 247,
+        "added": 38,
+        "removed": 9
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 302755,
+        "gzip": 94927
+      },
+      "delta": {
+        "raw": 44207,
+        "gzip": 15885,
+        "registryLines": 0,
+        "testsMoved": 2,
+        "testMs": 74
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 2,
+        "moved": [
+          "archives a paid invoice, and shows the server's sentence when it can't",
+          "marks the selected invoices paid in one request"
+        ],
+        "ms": {
+          "dom": 255,
+          "after": 181
+        }
+      },
+      "types": 0
+    },
+    "b-tanstack-query-staged/02-query-options": {
+      "title": "Stage 1: the mutations from mutationOptionsOf, the sync status as a defineQuery",
+      "lines": {
+        "own": 251,
+        "added": 20,
+        "removed": 16
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 305067,
+        "gzip": 95650
+      },
+      "delta": {
+        "raw": 2312,
+        "gzip": 723,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 28
+      },
+      "tests": {
+        "passed": 7,
+        "total": 7,
+        "failed": []
+      },
+      "testing": {
+        "dom": 4,
+        "headless": 3,
+        "moved": [
+          "archives a paid invoice, and shows the server's sentence when it can't",
+          "marks the selected invoices paid in one request",
+          "polls the sync status"
+        ],
+        "ms": {
+          "dom": 283,
+          "after": 181
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc/before": {
+      "title": "Before: no App SDK",
+      "lines": {
+        "own": 227,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 223101,
+        "gzip": 69173
+      },
+      "tests": {
+        "passed": 5,
+        "total": 5,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 183,
+          "after": 183
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc/01-appearance": {
+      "title": "The theme toggle on defineAppearance",
+      "lines": {
+        "own": 228,
+        "added": 33,
+        "removed": 32
+      },
+      "registryLines": 24108,
+      "page": {
+        "raw": 451344,
+        "gzip": 149052
+      },
+      "delta": {
+        "raw": 228243,
+        "gzip": 79879,
+        "registryLines": 24108,
+        "testsMoved": 0,
+        "testMs": 0
+      },
+      "tests": {
+        "passed": 5,
+        "total": 5,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 387,
+          "after": 387
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc/02-data-layer": {
+      "title": "Mount the DataLayer once",
+      "lines": {
+        "own": 235,
+        "added": 8,
+        "removed": 1
+      },
+      "registryLines": 25832,
+      "page": {
+        "raw": 519931,
+        "gzip": 172012
+      },
+      "delta": {
+        "raw": 68587,
+        "gzip": 22960,
+        "registryLines": 1724,
+        "testsMoved": 0,
+        "testMs": 0
+      },
+      "tests": {
+        "passed": 5,
+        "total": 5,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 384,
+          "after": 384
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc/03-drafts": {
+      "title": "The unsent updates as drafts",
+      "lines": {
+        "own": 241,
+        "added": 22,
+        "removed": 16
+      },
+      "registryLines": 25832,
+      "page": {
+        "raw": 531082,
+        "gzip": 175851
+      },
+      "delta": {
+        "raw": 11151,
+        "gzip": 3839,
+        "registryLines": 0,
+        "testsMoved": 0,
+        "testMs": 0
+      },
+      "tests": {
+        "passed": 5,
+        "total": 5,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 408,
+          "after": 408
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc/04-rpc-actions": {
+      "title": "The RPC calls as actions",
+      "lines": {
+        "own": 265,
+        "added": 72,
+        "removed": 48
+      },
+      "registryLines": 25832,
+      "page": {
+        "raw": 576176,
+        "gzip": 192516
+      },
+      "delta": {
+        "raw": 45094,
+        "gzip": 16665,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 65
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 1,
+        "moved": [
+          "shows the server's sentence when a call is refused, and the new state when it runs"
+        ],
+        "ms": {
+          "dom": 425,
+          "after": 360
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc-staged/before": {
+      "title": "Before: no App SDK",
+      "lines": {
+        "own": 227,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 223101,
+        "gzip": 69173
+      },
+      "tests": {
+        "passed": 5,
+        "total": 5,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 0,
+        "moved": [],
+        "ms": {
+          "dom": 205,
+          "after": 205
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc-staged/01-actions": {
+      "title": "Stage 0: the RPC calls as actions, run as the app's user",
+      "lines": {
+        "own": 254,
+        "added": 39,
+        "removed": 12
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 258785,
+        "gzip": 82341
+      },
+      "delta": {
+        "raw": 35684,
+        "gzip": 13168,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 28
+      },
+      "tests": {
+        "passed": 6,
+        "total": 6,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 1,
+        "moved": [
+          "shows the server's sentence when a call is refused, and the new state when it runs"
+        ],
+        "ms": {
+          "dom": 275,
+          "after": 247
+        }
+      },
+      "types": 0
+    },
+    "c-aggregate-rpc-staged/02-query": {
+      "title": "Stage 1: the whole state as a defineQuery with its ETag",
+      "lines": {
+        "own": 252,
+        "added": 14,
+        "removed": 16
+      },
+      "registryLines": 0,
+      "page": {
+        "raw": 260105,
+        "gzip": 82794
+      },
+      "delta": {
+        "raw": 1320,
+        "gzip": 453,
+        "registryLines": 0,
+        "testsMoved": 1,
+        "testMs": 80
+      },
+      "tests": {
+        "passed": 7,
+        "total": 7,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 2,
+        "moved": [
+          "reads the whole state once, and a refresh with nothing new keeps it with a 304",
+          "shows the server's sentence when a call is refused, and the new state when it runs"
+        ],
+        "ms": {
+          "dom": 273,
+          "after": 165
+        }
+      },
+      "types": 0
+    },
+    "d-back-office/app": {
+      "title": "A back office built on App SDK",
+      "lines": {
+        "own": 306,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 59260,
+      "page": {
+        "raw": 1509908,
+        "gzip": 512942
+      },
+      "tests": {
+        "passed": 14,
+        "total": 14,
+        "failed": []
+      },
+      "testing": {
+        "dom": 8,
+        "headless": 6,
+        "moved": [
+          "a manager can't approve the same order twice",
+          "a manager rejects an order with a reason",
+          "an agent approves a small order",
+          "an agent can't approve a large order and is told why",
+          "an order over €10,000 needs two managers",
+          "the approvals screen lists only the orders waiting for one"
+        ],
+        "ms": {
+          "dom": 1547,
+          "after": 644
+        }
+      },
+      "types": 0
+    },
+    "e-saas-billing/app": {
+      "title": "A SaaS workspace's plan, quotas and billing on App SDK",
+      "lines": {
+        "own": 405,
+        "added": 0,
+        "removed": 0
+      },
+      "registryLines": 59418,
+      "page": {
+        "raw": 1512486,
+        "gzip": 514143
+      },
+      "tests": {
+        "passed": 7,
+        "total": 7,
+        "failed": []
+      },
+      "testing": {
+        "dom": 5,
+        "headless": 2,
+        "moved": [
+          "a downgrade over the quota shows the server's reason",
+          "a failed payment shows a banner until it's retried"
+        ],
+        "ms": {
+          "dom": 1006,
+          "after": 735
+        }
+      },
+      "types": 0
+    }
+  },
+  "costs": {
+    "bulkWrite": {
+      "lines": -7,
+      "gzip": 321,
+      "raw": 658,
+      "registryLines": 0,
+      "testsMoved": 1,
+      "testMs": 43,
+      "samples": [
+        "b-tanstack-query/04-bulk-pay"
+      ]
+    },
+    "dataLayer": {
+      "lines": 7,
+      "gzip": 21364,
+      "raw": 62279,
+      "registryLines": 2409,
+      "testsMoved": 0,
+      "testMs": 0,
+      "samples": [
+        "a-fetch-crud/01-data-layer",
+        "b-tanstack-query/01-data-layer",
+        "c-aggregate-rpc/02-data-layer"
+      ]
+    },
+    "errorBody": {
+      "lines": 1,
+      "gzip": 4620,
+      "raw": 12978,
+      "registryLines": 0,
+      "testsMoved": 0.4,
+      "testMs": 25,
+      "samples": [
+        "a-fetch-crud/03-create",
+        "b-tanstack-query/03-archive-action",
+        "c-aggregate-rpc/04-rpc-actions"
+      ]
+    },
+    "fetchInEffect": {
+      "lines": -21,
+      "gzip": 23829,
+      "raw": 73523,
+      "registryLines": 0,
+      "testsMoved": 1,
+      "testMs": 54,
+      "samples": [
+        "a-fetch-crud/02-resource-list"
+      ]
+    },
+    "handWrite": {
+      "lines": 1,
+      "gzip": 4620,
+      "raw": 12978,
+      "registryLines": 0,
+      "testsMoved": 0.4,
+      "testMs": 25,
+      "samples": [
+        "a-fetch-crud/03-create",
+        "b-tanstack-query/03-archive-action",
+        "c-aggregate-rpc/04-rpc-actions"
+      ]
+    },
+    "localDraft": {
+      "lines": 6,
+      "gzip": 3839,
+      "raw": 11151,
+      "registryLines": 0,
+      "testsMoved": 0,
+      "testMs": 0,
+      "samples": [
+        "c-aggregate-rpc/03-drafts"
+      ]
+    },
+    "mutationHook": {
+      "lines": 0,
+      "gzip": 3251,
+      "raw": 9731,
+      "registryLines": 0,
+      "testsMoved": 0.3,
+      "testMs": 6,
+      "samples": [
+        "b-tanstack-query/03-archive-action"
+      ]
+    },
+    "optimisticUpdate": {
+      "lines": -23,
+      "gzip": -173,
+      "raw": -374,
+      "registryLines": 0,
+      "testsMoved": 0,
+      "testMs": 4,
+      "samples": [
+        "a-fetch-crud/04-optimistic-toggle"
+      ]
+    },
+    "polling": {
+      "lines": 3,
+      "gzip": 892,
+      "raw": 3971,
+      "registryLines": 0,
+      "testsMoved": 1,
+      "testMs": 26,
+      "samples": [
+        "b-tanstack-query/05-polling"
+      ]
+    },
+    "queryHook": {
+      "lines": 26,
+      "gzip": 42236,
+      "raw": 130436,
+      "registryLines": 0,
+      "testsMoved": 1,
+      "testMs": 106,
+      "samples": [
+        "b-tanstack-query/02-resource-list"
+      ]
+    },
+    "themeToggle": {
+      "lines": 1,
+      "gzip": 79879,
+      "raw": 228243,
+      "registryLines": 24108,
+      "testsMoved": 0,
+      "testMs": 0,
+      "samples": [
+        "c-aggregate-rpc/01-appearance"
+      ]
+    },
+    "urlParams": {
+      "lines": -21,
+      "gzip": 23829,
+      "raw": 73523,
+      "registryLines": 0,
+      "testsMoved": 1,
+      "testMs": 54,
+      "samples": [
+        "a-fetch-crud/02-resource-list"
+      ]
+    }
+  }
+}

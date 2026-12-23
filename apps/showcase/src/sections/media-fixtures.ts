@@ -1,7 +1,17 @@
 import type { LightboxItem } from "@/components/ui/lightbox"
 
-type Scheme = "light" | "dark"
-type Layout = "dashboard" | "form" | "mobile" | "chart"
+export const Scheme = {
+  light: "light",
+  dark: "dark",
+} as const
+export type Scheme = (typeof Scheme)[keyof typeof Scheme]
+export const Layout = {
+  dashboard: "dashboard",
+  form: "form",
+  mobile: "mobile",
+  chart: "chart",
+} as const
+export type Layout = (typeof Layout)[keyof typeof Layout]
 
 const palette = {
   light: { page: "#f6f7f9", panel: "#ffffff", line: "#e3e6eb", text: "#1d2330", muted: "#8a93a3", soft: "#eef1f5" },
@@ -18,7 +28,7 @@ function bars(x: number, y: number, width: number, color: string, muted: string)
 }
 
 function body(layout: Layout, width: number, height: number, c: (typeof palette)["light"], accent: string) {
-  if (layout === "mobile") {
+  if (layout === Layout.mobile) {
     return `<rect x="24" y="24" width="${width - 48}" height="56" rx="14" fill="${c.panel}" stroke="${c.line}"/>
       ${[0, 1, 2, 3, 4]
         .map(
@@ -42,7 +52,7 @@ function body(layout: Layout, width: number, height: number, c: (typeof palette)
     <rect x="24" y="32" width="120" height="16" rx="8" fill="${c.text}"/>`
   const header = `<rect x="252" y="32" width="${width * 0.28}" height="18" rx="9" fill="${c.text}"/>
     <rect x="${width - 168}" y="24" width="136" height="36" rx="10" fill="${accent}"/>`
-  if (layout === "form") {
+  if (layout === Layout.form) {
     return `${side}${header}
       <rect x="252" y="88" width="${width - 284}" height="${height - 120}" rx="16" fill="${c.panel}" stroke="${c.line}"/>
       ${[0, 1, 2, 3]
@@ -66,9 +76,9 @@ function body(layout: Layout, width: number, height: number, c: (typeof palette)
   const chartTop = 216
   return `${side}${header}${cards}
     <rect x="252" y="${chartTop}" width="${width - 284}" height="${height - chartTop - 32}" rx="16" fill="${c.panel}" stroke="${c.line}"/>
-    ${layout === "chart" ? bars(284, chartTop + 48, width - 360, accent, c.soft) : ""}
+    ${layout === Layout.chart ? bars(284, chartTop + 48, width - 360, accent, c.soft) : ""}
     ${
-      layout === "dashboard"
+      layout === Layout.dashboard
         ? [0, 1, 2, 3, 4]
             .map(
               (

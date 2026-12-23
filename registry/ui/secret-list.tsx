@@ -54,7 +54,8 @@ type SecretStatus = { label: string; tone: StatusTone }
 /** Text that can name the secret it's about: a node, or a function of the secret. */
 type SecretText<Value extends ReactNode = ReactNode> = Value | ((secret: StoredSecret) => Value)
 
-type SecretListAction = "replace" | "delete"
+export const SecretListAction = { replace: "replace", delete: "delete" } as const
+export type SecretListAction = (typeof SecretListAction)[keyof typeof SecretListAction]
 
 /** The text of Replace, needed with `onReplace`. */
 type SecretListReplaceText = {
@@ -81,8 +82,8 @@ type SecretListDeleteText = {
  * offers, whose text it then needs: both by default, `never` for a chooser with no actions.
  */
 type SecretListText<Actions extends SecretListAction = SecretListAction> = SecretListBaseText &
-  ("replace" extends Actions ? SecretListReplaceText : unknown) &
-  ("delete" extends Actions ? SecretListDeleteText : unknown)
+  (typeof SecretListAction.replace extends Actions ? SecretListReplaceText : unknown) &
+  (typeof SecretListAction.delete extends Actions ? SecretListDeleteText : unknown)
 
 type SecretListBaseText = {
   configured: ReactNode
@@ -456,7 +457,6 @@ function SecretList(props: SecretListProps) {
 
 export { SecretList, secretListLabels }
 export type {
-  SecretListAction,
   SecretListDeleteText,
   SecretListLabels,
   SecretListProps,

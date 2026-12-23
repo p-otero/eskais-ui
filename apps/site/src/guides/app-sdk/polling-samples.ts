@@ -11,8 +11,10 @@ export function NewTickets({ since, onShow }: { since: string; onShow: () => voi
   )
 }`
 
-export const countdownCode = `import { DurationUnit, Granularity } from "@eskais/app-sdk"
-import { useFormat, useNow } from "@eskais/app-sdk/react"
+export const countdownCode = `import { DurationUnit } from "@eskais/app-sdk"
+import { Granularity } from "@eskais/app-sdk/live"
+import { useFormat } from "@eskais/app-sdk/react"
+import { useNow } from "@eskais/app-sdk/live/react"
 
 export function Sla({ dueAt }: { dueAt: number }) {
   const fmt = useFormat()

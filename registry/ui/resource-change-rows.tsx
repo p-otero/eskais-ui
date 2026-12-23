@@ -1,16 +1,10 @@
 "use client"
 
-import {
-  changeRecords,
-  ChangeSide,
-  isWholeRow,
-  type ChangeRecords,
-  type historyWords,
-  type AnyResource,
-  type HistoryChange,
-} from "@eskais/app-sdk"
+import { changeRecords, ChangeSide, isWholeRow } from "@eskais/app-sdk/blocks"
+import { type ChangeRecords, type historyWords, type HistoryChange } from "@eskais/app-sdk/history"
+import { type AnyResource } from "@eskais/app-sdk"
 
-import { resourceRecordKey } from "@eskais/app-sdk/react"
+import { resourceRecordKey } from "@eskais/app-sdk/blocks/react"
 import type { QueryClient } from "@tanstack/react-query"
 import { ArrowRightIcon } from "lucide-react"
 

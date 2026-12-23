@@ -16,4 +16,8 @@ const Tone = {
   violet: "violet",
 } as const satisfies { [name in Tone]: name }
 
-export { Tone, tones }
+/** An action's tone: the default look, or destructive for one that can't be undone. */
+const ActionTone = { default: "default", destructive: Tone.destructive } as const
+type ActionTone = (typeof ActionTone)[keyof typeof ActionTone]
+
+export { ActionTone, Tone, tones }

@@ -1,4 +1,4 @@
-import { backendSession } from "@eskais/app-sdk"
+import { backendSession } from "@eskais/app-sdk/auth"
 import { z } from "zod"
 
 export const accountSchema = z.looseObject({

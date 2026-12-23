@@ -1,13 +1,65 @@
 import type { Quantity } from "@/lib/quantity"
 import type { Attachment } from "@/components/ui/attachments"
 
-type TaskStatus = "proposed" | "todo" | "working" | "review" | "blocked" | "done" | "cancelled"
+/** How a task's check ended: passed, failed, or wasn't run. */
+export const CheckResult = { pass: "pass", fail: "fail", notRun: "not_run" } as const
+export type CheckResult = (typeof CheckResult)[keyof typeof CheckResult]
+/** How an acceptance criterion stands: passed, failed, or not verified yet. */
+export const AcceptanceResult = { pass: "pass", fail: "fail", unverified: "unverified" } as const
+export type AcceptanceResult = (typeof AcceptanceResult)[keyof typeof AcceptanceResult]
 
-type AttemptStatus = "dispatching" | "active" | "succeeded" | "failed" | "cancelled" | "superseded" | "unknown"
+/** The usual kinds of attempt; an app may name its own. */
+export const AttemptKind = {
+  implementation: "implementation",
+  integration: "integration",
+  research: "research",
+  design: "design",
+  review: "review",
+} as const
+export type AttemptKind = (typeof AttemptKind)[keyof typeof AttemptKind]
 
-type Liveness = "running" | "idle" | "waiting_input" | "suspect_dead" | "finished"
+/** Whether a person reviews a proposed task before agents run it. */
+export const AnalysisMode = { review: "review", autonomous: "autonomous" } as const
+export type AnalysisMode = (typeof AnalysisMode)[keyof typeof AnalysisMode]
 
-type ContextMode = "fresh" | "reuse" | "fork" | "compact"
+export const TaskStatus = {
+  proposed: "proposed",
+  todo: "todo",
+  working: "working",
+  review: "review",
+  blocked: "blocked",
+  done: "done",
+  cancelled: "cancelled",
+} as const
+export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus]
+
+export const AttemptStatus = {
+  dispatching: "dispatching",
+  active: "active",
+  succeeded: "succeeded",
+  failed: "failed",
+  cancelled: "cancelled",
+  superseded: "superseded",
+  unknown: "unknown",
+} as const
+export type AttemptStatus = (typeof AttemptStatus)[keyof typeof AttemptStatus]
+
+export const Liveness = {
+  running: "running",
+  idle: "idle",
+  waitingInput: "waiting_input",
+  suspectDead: "suspect_dead",
+  finished: "finished",
+} as const
+export type Liveness = (typeof Liveness)[keyof typeof Liveness]
+
+export const ContextMode = {
+  fresh: "fresh",
+  reuse: "reuse",
+  fork: "fork",
+  compact: "compact",
+} as const
+export type ContextMode = (typeof ContextMode)[keyof typeof ContextMode]
 
 interface AgentRef {
   /** Provider id, such as "codex" or "claudeAgent". */
@@ -45,7 +97,7 @@ interface ThreadRef {
 
 interface AttemptView {
   id: string
-  kind: "implementation" | "integration" | "research" | "design" | "review" | (string & {})
+  kind: AttemptKind | (string & {})
   status: AttemptStatus
   profile?: string
   /** What was requested. */
@@ -72,16 +124,35 @@ interface AttemptView {
   /** ISO 8601 UTC. */
   lastActivityAt?: string
   usage?: UsageSummary
-  checks?: { name: string; result: "pass" | "fail" | "not_run"; note?: string }[]
+  checks?: { name: string; result: CheckResult; note?: string }[]
   commits?: string[]
   blocker?: { kind: string; summary: string; retryAt?: string }
 }
 
+/** What a task links to. */
+export const TaskLinkKind = {
+  pullRequest: "pull-request",
+  branch: "branch",
+  commit: "commit",
+  issue: "issue",
+  external: "external",
+} as const
+export type TaskLinkKind = (typeof TaskLinkKind)[keyof typeof TaskLinkKind]
+
+/** Where a linked pull request stands. */
+export const TaskLinkState = {
+  draft: "draft",
+  open: "open",
+  merged: "merged",
+  closed: "closed",
+} as const
+export type TaskLinkState = (typeof TaskLinkState)[keyof typeof TaskLinkState]
+
 interface TaskLink {
-  kind: "pull-request" | "branch" | "commit" | "issue" | "external"
+  kind: TaskLinkKind
   href: string
   label: string
-  state?: "draft" | "open" | "merged" | "closed"
+  state?: TaskLinkState
 }
 
 /** Where the task's work is in a pipeline; `stage` is the id of one of the board's `stages`. */
@@ -90,6 +161,13 @@ interface TaskLocation {
   /** What the stage stands for, like the deployment or the pull request. */
   href?: string
 }
+
+/**
+ * The app's own fields on a task, for what the board doesn't model. Empty here: add them to your copy, or augment it
+ * where they're used (`declare module "@/lib/agent-task-types" { interface TaskExtra { awaitingApproval?: boolean } }`).
+ * The board passes them through untouched to every callback that receives the task.
+ */
+interface TaskExtra {}
 
 interface TaskView {
   id: string
@@ -101,9 +179,9 @@ interface TaskView {
   ready?: boolean
   /** Free text, not a closed set of roles. */
   profile?: string
-  analysisMode?: "review" | "autonomous"
+  analysisMode?: AnalysisMode
   dependsOn: { id: string; title?: string; status: TaskStatus }[]
-  acceptance: { text: string; result: "pass" | "fail" | "unverified"; evidence?: string }[]
+  acceptance: { text: string; result: AcceptanceResult; evidence?: string }[]
   /** Chronological. */
   attempts: AttemptView[]
   activeAttemptId?: string
@@ -120,6 +198,8 @@ interface TaskView {
   location?: TaskLocation
   /** ISO 8601 UTC. */
   updatedAt: string
+  /** The app's own fields: see `TaskExtra`. */
+  extra?: TaskExtra
 }
 
 /** The agent that actually ran, or the configured one when that isn't known. */
@@ -139,16 +219,4 @@ function agentDiffers(attempt: AttemptView): boolean {
 }
 
 export { agentDiffers, effectiveAgent }
-export type {
-  AgentRef,
-  AttemptStatus,
-  AttemptView,
-  ContextMode,
-  Liveness,
-  TaskLink,
-  TaskLocation,
-  TaskStatus,
-  TaskView,
-  ThreadRef,
-  UsageSummary,
-}
+export type { AgentRef, AttemptView, TaskExtra, TaskLink, TaskLocation, TaskView, ThreadRef, UsageSummary }

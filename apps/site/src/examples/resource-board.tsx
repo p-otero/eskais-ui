@@ -1,29 +1,31 @@
-import { ColumnKind, defineBoard, defineResource, defineValues, memoryService } from "@eskais/app-sdk"
+import { defineResource, defineValues, memoryService } from "@eskais/app-sdk"
+import { defineBoard } from "@eskais/app-sdk/features"
 import { z } from "zod"
 
+import { choice, money, number, text } from "@/components/ui/fields"
 import { ResourceBoard } from "@/components/ui/resource-board"
 
 import { Backoffice } from "./app-sdk-backoffice"
 
-const Stage = { todo: "todo", doing: "doing", blocked: "blocked", done: "done" } as const
-
-const stages = defineValues(Stage, {
-  labels: { todo: "To do", doing: "Doing", blocked: "Blocked", done: "Done" },
-  tones: { doing: "info", blocked: "warning", done: "success" },
+const stages = defineValues({
+  todo: "To do",
+  doing: { label: "Doing", tone: "info" },
+  blocked: { label: "Blocked", tone: "warning" },
+  done: { label: "Done", tone: "success" },
 })
 
 const task = z.object({
   id: z.number(),
-  title: z.string().min(1).meta({ title: "Title" }),
-  stage: z.enum(Stage).meta({ title: "Stage" }),
-  owner: z.string().meta({ title: "Owner" }),
-  cost: z.number().meta({ title: "Cost" }),
+  title: z.string().min(1),
+  stage: z.enum(stages.values),
+  owner: z.string(),
+  cost: z.number(),
   blockedBy: z.string().optional(),
 })
 
-const tasks = defineResource<z.infer<typeof task>>()({
-  key: "docs-board-tasks",
-  label: { one: "Task", other: "Tasks" },
+const tasks = defineResource<z.infer<typeof task>>()("docs-board-tasks", {
+  one: "Task",
+  other: "Tasks",
   schema: task,
   service: memoryService(task, {
     rows: [
@@ -36,12 +38,14 @@ const tasks = defineResource<z.infer<typeof task>>()({
     ],
   }),
   title: (row) => row.title,
-  columns: [
-    { key: "title" },
-    { key: "stage", values: stages },
-    { key: "owner" },
-    { key: "cost", as: ColumnKind.currency },
-  ],
+  fields: {
+    id: number(),
+    title: text({ label: "Title", required: true }),
+    stage: choice(stages, { label: "Stage", required: true }),
+    owner: text({ label: "Owner" }),
+    cost: money({ label: "Cost", required: true }),
+    blockedBy: text({ label: "Blocked by", column: false }),
+  },
 })
 
 const taskBoard = defineBoard(tasks, {
@@ -54,7 +58,7 @@ const taskBoard = defineBoard(tasks, {
     into: {
       blocked: {
         label: "Mark as blocked",
-        input: z.object({ blockedBy: z.string().min(3).meta({ title: "What is it waiting for?" }) }),
+        input: { blockedBy: text({ label: "What is it waiting for?", required: true, minLength: 3 }) },
       },
     },
   },

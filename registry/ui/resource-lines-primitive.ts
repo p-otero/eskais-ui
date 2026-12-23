@@ -17,12 +17,15 @@ type ResourceLinesHandle = {
 
 const lineOf = (line: unknown) => (typeof line === "number" ? String(line) : typeof line === "string" ? line : "")
 
-function act(
-  action: "remove" | "moveUp" | "moveDown",
-  handle: ResourceLinesHandle | undefined,
-  line: unknown,
-  call: ActionCall,
-) {
+/** What an agent can do to one line. */
+export const ResourceLinesAction = {
+  remove: "remove",
+  moveUp: "moveUp",
+  moveDown: "moveDown",
+} as const
+export type ResourceLinesAction = (typeof ResourceLinesAction)[keyof typeof ResourceLinesAction]
+
+function act(action: ResourceLinesAction, handle: ResourceLinesHandle | undefined, line: unknown, call: ActionCall) {
   if (!handle) return unavailable(action, "isn't available: the lines aren't ready", call)
   const named = lineOf(line).trim()
   if (named === "") return unavailable(action, "isn't available: it needs a line's number", call)

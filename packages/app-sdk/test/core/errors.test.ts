@@ -1,23 +1,27 @@
 import { describe, expect, test } from "vitest"
 
 import es from "../../locales/es.json"
+import { appLocale } from "../../src/i18n/app-locale.ts"
+import { dataLabelsEn } from "../../src/testing/index.ts"
 import {
-  appLocale,
-  dataLabelsEn,
   defineErrors,
   defineLocale,
+  decisionOf,
+  DecisionKind,
   RefusalKind,
-  refusedError,
-  unavailableError,
-  Feedback,
+  toDecision,
+  FeedbackPlace,
   httpServiceError,
-  Operation,
   problemDetailError,
   ErrorReason,
   ServiceErrorKind,
   ServiceFailure,
-  toServiceError,
 } from "../../src/index.ts"
+import { ActionRefusedError } from "../../src/index.ts"
+import { Operation } from "../../src/index.ts"
+import { toServiceError } from "../../src/entry/blocks.ts"
+import { Oversight } from "../../src/index.ts"
+import { combine } from "../../src/core/decision.ts"
 
 describe("toServiceError", () => {
   test("maps statuses to kinds, retryable only for network failures and 5xx", () => {
@@ -57,7 +61,7 @@ describe("toServiceError", () => {
       .run(() => Promise.resolve(1), { operation: Operation.query, signal: left.signal })
       .catch((error: unknown) => error)
     expect(toServiceError(failure).kind).toBe(ServiceErrorKind.aborted)
-    expect(errors.feedback(errors.classify(failure))).toBe(Feedback.silent)
+    expect(errors.place(errors.classify(failure))).toBe(FeedbackPlace.silent)
     const timedOut = AbortSignal.abort(new DOMException("late", "TimeoutError"))
     const late = await errors
       .run(() => Promise.resolve(1), { operation: Operation.query, signal: timedOut })
@@ -92,30 +96,94 @@ describe("toServiceError", () => {
   })
 })
 
-describe("refusals", () => {
-  test("are worded in the app's language, keep their parts in fields and take a layer's own wording", () => {
+const denial = (reason: string, code: RefusalKind = RefusalKind.refused) =>
+  ({ kind: DecisionKind.denied, code, reason }) as const
+
+const confirmation = (reason: string) =>
+  ({
+    kind: DecisionKind.needsApproval,
+    reason,
+    requirements: [{ kind: Oversight.confirm, reason }],
+  }) as const
+
+describe("decisions", () => {
+  test("an ActionRefusedError is worded in the app's language, keeps its decision and takes a layer's wording", () => {
     const stop = appLocale.resolveWith(() => defineLocale("es", { messages: es }))
     try {
-      const refused = unavailableError("orders.markPaid", "Tu rol solo puede consultar.")
+      const refused = new ActionRefusedError(
+        "orders.markPaid",
+        denial("Tu rol solo puede consultar.", RefusalKind.unavailable),
+      )
       expect(refused.message).toBe(
         "orders.markPaid no está disponible: Tu rol solo puede consultar. [unavailable:orders.markPaid]",
       )
-      expect(refused.text).toBe("orders.markPaid no está disponible: Tu rol solo puede consultar.")
-      expect(refused.refusal).toEqual({
+      expect(refused.decision).toEqual(denial("Tu rol solo puede consultar.", RefusalKind.unavailable))
+      expect(JSON.parse(JSON.stringify(refused))).toEqual({
         action: "orders.markPaid",
-        code: RefusalKind.unavailable,
-        reason: "Tu rol solo puede consultar",
+        decision: refused.decision,
+        message: refused.message,
       })
-      expect(JSON.parse(JSON.stringify(refused))).toEqual({ ...refused.refusal, message: refused.message })
-      expect(refusedError("start").message).toBe("Se ha rechazado start. [refused:start]")
-      expect(refusedError("update", "el registro ha cambiado").refusal.reason).toBe("el registro ha cambiado")
+      expect(new ActionRefusedError("start", denial("")).message).toBe("Se ha rechazado start. [refused:start]")
     } finally {
       stop()
     }
-    expect(unavailableError("archive", "read only").message).toBe(
-      "archive isn't available: read only. [unavailable:archive]",
-    )
     const own = { ...dataLabelsEn.refusal, unavailable: (action: string, reason: string) => `${action}: ${reason}` }
-    expect(unavailableError("archive", "read only.", own).text).toBe("archive: read only")
+    expect(new ActionRefusedError("archive", denial("read only.", RefusalKind.unavailable), own).message).toBe(
+      "archive: read only [unavailable:archive]",
+    )
+  })
+
+  test("a declined denial and a confirmation keep the tags Eskais UI reads", () => {
+    expect(new ActionRefusedError("refund", denial("not this one", RefusalKind.declined)).message).toBe(
+      "refund was refused: not this one. [refused:refund]",
+    )
+    const waiting = new ActionRefusedError("refund", confirmation("Refunds of 500 € or more need a manager."))
+    expect(waiting.message).toBe(
+      "refund isn't available: Refunds of 500 € or more need a manager. [unavailable:refund]",
+    )
+  })
+
+  test("toDecision reads what a can answers, and combine lets a denial win and adds confirmations up", () => {
+    expect(toDecision(undefined, "No.")).toEqual({ kind: DecisionKind.allowed })
+    expect(toDecision(true, "No.")).toEqual({ kind: DecisionKind.allowed })
+    expect(toDecision(false, "No.", "orders.refund:can")).toEqual({ ...denial("No."), rule: "orders.refund:can" })
+    expect(toDecision("Closed.", "No.")).toEqual(denial("Closed."))
+    expect(toDecision({ allowed: false, reason: "Paid.", key: "orders.paid" }, "No.")).toEqual({
+      ...denial("Paid."),
+      rule: "orders.paid",
+    })
+    expect(combine({ kind: DecisionKind.allowed }, denial("No."), confirmation("A."))).toEqual(denial("No."))
+    expect(combine(confirmation("A."), confirmation("B."), { kind: DecisionKind.allowed })).toEqual({
+      kind: DecisionKind.needsApproval,
+      reason: "A.",
+      requirements: [
+        { kind: Oversight.confirm, reason: "A." },
+        { kind: Oversight.confirm, reason: "B." },
+      ],
+    })
+    expect(combine({ kind: DecisionKind.allowed }, { kind: DecisionKind.allowed })).toEqual({
+      kind: DecisionKind.allowed,
+    })
+  })
+
+  test("decisionOf reads an error, its JSON, a body and an agent's failed step alike", () => {
+    const refused = new ActionRefusedError("orders.refund", denial("Only paid orders can be refunded."))
+    expect(decisionOf(refused)).toBe(refused.decision)
+    expect(decisionOf(JSON.parse(JSON.stringify(refused)))).toEqual(refused.decision)
+    expect(decisionOf({ decision: denial("Closed.") })).toEqual(denial("Closed."))
+    expect(decisionOf({ message: refused.message })).toEqual({
+      ...denial("orders.refund was refused: Only paid orders can be refunded."),
+      rule: "orders.refund",
+    })
+    expect(
+      decisionOf('Pressed "Refund", and its action failed: refund isn\'t available: busy. [unavailable:refund]'),
+    ).toEqual({ ...denial("refund isn't available: busy.", RefusalKind.unavailable), rule: "refund" })
+    expect(decisionOf('Needs a person: "Delete it?". Ask them, then try again.')).toMatchObject({
+      kind: DecisionKind.needsApproval,
+      requirements: [{ kind: Oversight.confirm, reason: "Delete it?" }],
+    })
+    expect(decisionOf('The person said no to "Delete it?".')).toEqual(denial("Delete it?", RefusalKind.declined))
+    expect(decisionOf("No component is labelled Archive.")).toBeUndefined()
+    expect(decisionOf(new Error("boom"))).toBeUndefined()
   })
 })

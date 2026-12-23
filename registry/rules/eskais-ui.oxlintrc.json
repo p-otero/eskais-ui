@@ -83,7 +83,16 @@
       "rules": { "eskais/no-fixed-wait": "warn" }
     },
     {
-      "files": ["**/lib/diff-async.ts", "**/lib/diff-lines.ts", "**/lib/diff-sequence.ts", "**/lib/sky-photo.ts"],
+      "files": [
+        "**/lib/copilot-answer.ts",
+        "**/lib/copilot-check.ts",
+        "**/lib/diff-async.ts",
+        "**/lib/diff-lines.ts",
+        "**/lib/diff-sequence.ts",
+        "**/lib/page-step-changes.ts",
+        "**/lib/page-step-run.ts",
+        "**/lib/sky-photo.ts"
+      ],
       "rules": {
         "unicorn/consistent-function-scoping": "warn",
         "unicorn/require-post-message-target-origin": "warn",

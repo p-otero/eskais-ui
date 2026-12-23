@@ -11,8 +11,15 @@ import { formatDuration } from "@/lib/duration-text"
 import { toTime, type Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
 
-type ConversationActivityKind = "thinking" | "tool"
-type ConversationActivityState = "running" | "done" | "failed" | "cancelled"
+export const ConversationActivityKind = { thinking: "thinking", tool: "tool" } as const
+export type ConversationActivityKind = (typeof ConversationActivityKind)[keyof typeof ConversationActivityKind]
+export const ConversationActivityState = {
+  running: "running",
+  done: "done",
+  failed: "failed",
+  cancelled: "cancelled",
+} as const
+export type ConversationActivityState = (typeof ConversationActivityState)[keyof typeof ConversationActivityState]
 
 type ConversationActivityLabels = {
   /** Read before the title: "Tool: Search the docs". */
@@ -46,7 +53,7 @@ const stateIcons = {
   done: <CheckIcon className="text-success" />,
   failed: <CircleAlertIcon className="text-destructive" />,
   cancelled: <BanIcon className="text-muted-foreground" />,
-} satisfies Record<Exclude<ConversationActivityState, "running">, ReactNode>
+} satisfies Record<Exclude<ConversationActivityState, typeof ConversationActivityState.running>, ReactNode>
 
 const kindIcons = {
   thinking: <BrainIcon />,
@@ -89,14 +96,14 @@ function ConversationActivity({
   useAnnounceChange(
     state,
     () => `${labels.kind[kind]}: ${titleRef.current?.textContent ?? ""}, ${labels.state[state]}`,
-    { onMount: state === "running" },
+    { onMount: state === ConversationActivityState.running },
   )
 
   const row = (
     <>
       <span aria-hidden="true" className="flex shrink-0 items-center gap-inline">
         {kindIcons[kind]}
-        {state === "running" ? <Spinner size="sm" /> : stateIcons[state]}
+        {state === ConversationActivityState.running ? <Spinner size="sm" /> : stateIcons[state]}
       </span>
       <span className="flex min-w-0 flex-1 items-baseline gap-inline">
         <span className="sr-only">{labels.kind[kind]}: </span>
@@ -106,7 +113,9 @@ function ConversationActivity({
         <span className="sr-only">, {labels.state[state]}</span>
         {detail === undefined ? null : <span className="min-w-0 truncate">{detail}</span>}
       </span>
-      {state === "running" && startedAt !== undefined ? <Elapsed startedAt={startedAt} /> : null}
+      {state === ConversationActivityState.running && startedAt !== undefined ? (
+        <Elapsed startedAt={startedAt} />
+      ) : null}
     </>
   )
 
@@ -146,9 +155,4 @@ function ConversationActivity({
 }
 
 export { ConversationActivity, conversationActivityLabels }
-export type {
-  ConversationActivityKind,
-  ConversationActivityLabels,
-  ConversationActivityProps,
-  ConversationActivityState,
-}
+export type { ConversationActivityLabels, ConversationActivityProps }

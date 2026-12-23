@@ -1,22 +1,15 @@
 import es from "@eskais/app-sdk/locales/es.json"
 import {
-  createSession,
   defineLocale,
   defineResource,
   defineValues,
-  FieldKind,
-  isPagePosition,
   memoryRouter,
   memoryService,
-  refuse,
-  ResourceAction,
-  RevisionKind,
-  type HistoryQuery,
-  type HistorySource,
-  type Revision,
+  TextFormat,
   type RouterAdapter,
-  type Session,
 } from "@eskais/app-sdk"
+import { isPagePosition } from "@eskais/app-sdk/blocks"
+import { RevisionKind, type HistoryQuery, type HistorySource, type Revision } from "@eskais/app-sdk/history"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react"
@@ -28,25 +21,26 @@ import { renderToString } from "react-dom/server"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
+import { data, text, choice } from "@/components/ui/fields"
 import { ResourceDetail } from "@/components/ui/resource-detail"
 import { ResourceHistory } from "@/components/ui/resource-history"
 import { resourceHistory, type ResourceHistoryHandle } from "@/components/ui/resource-history-primitive"
 import { ResourceTable } from "@/components/ui/resource-table"
 import { parseActionRefusal } from "@/lib/action-refusal"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
 afterEach(cleanup)
 
-const OrderStatus = { draft: "draft", paid: "paid" } as const
-const status = defineValues(OrderStatus, { labels: { draft: "Borrador", paid: "Pagado" } })
+const status = defineValues({ draft: "Borrador", paid: "Pagado" })
 
 const order = z.object({
   id: z.number(),
-  number: z.string().meta({ title: "Número" }),
-  status: z.enum(["draft", "paid"]).meta({ title: "Estado" }),
-  secret: z.string().meta({ title: "Clave" }),
+  number: z.string(),
+  status: z.enum(["draft", "paid"]),
+  secret: z.string(),
   version: z.number(),
 })
 type Order = z.infer<typeof order>
@@ -90,28 +84,31 @@ function historySource(): HistorySource<Order, number> & { list: ReturnType<type
   }
 }
 
-function ordersWith(history: HistorySource<Order, number> | undefined) {
-  return defineResource<Order>()({
-    key: "historyOrders",
-    label: { one: "Pedido", other: "Pedidos" },
-    schema: order,
+function ordersWith(history: HistorySource<Order, number> | undefined, refused?: string) {
+  return defineResource("historyOrders", {
+    one: "Pedido",
+    other: "Pedidos",
     service: memoryService(order, { rows: [current] }),
     title: (row) => row.number,
-    columns: [{ key: "number" }, { key: "status", values: status }],
-    fields: [{ key: "number" }, { key: "status", values: status }, { key: "secret", as: FieldKind.password }],
+    fields: {
+      id: data(z.number()),
+      number: text({ label: "Número" }),
+      status: choice(status, { label: "Estado", required: true }),
+      secret: text({ label: "Clave", format: TextFormat.password, column: false }),
+      version: data(z.number()),
+    },
+    can: { history: () => refused === undefined || { allowed: false, reason: refused } },
     audit: history ? { history } : {},
   })
 }
 
 function Layer({
   children,
-  session,
   path = "/historyOrders",
   router = memoryRouter(path),
   client,
 }: {
   children: ReactNode
-  session?: Session
   path?: string
   router?: RouterAdapter
   client?: QueryClient
@@ -120,7 +117,6 @@ function Layer({
     <DataLayer
       client={client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       router={router}
-      session={session}
       locale={spanish}
     >
       {children}
@@ -164,13 +160,9 @@ describe("ResourceHistory", () => {
 
   test("a refused session sees why and reads nothing; an empty history says so", async () => {
     const source = historySource()
-    const session = createSession({
-      user: null,
-      can: (use) => (use === ResourceAction.history ? refuse("solo auditoría") : true),
-    })
     render(
-      <Layer session={session}>
-        <ResourceHistory resource={ordersWith(source)} id={1} />
+      <Layer>
+        <ResourceHistory resource={ordersWith(source, "solo auditoría")} id={1} />
       </Layer>,
     )
     expect(await screen.findByText("solo auditoría")).toBeTruthy()
@@ -262,9 +254,7 @@ describe("ResourceHistory", () => {
       </Layer>,
     )
     await screen.findByRole("button", { name: /Ana Ruiz/u })
-    const components = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const components = agent.snapshot().filter(isOnPage)
     for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const ref = refOf("resource-history", "Historial de P-1")
     const shown = await agent.act({ steps: [{ ref, action: "show", args: ["r3"] }] })
@@ -288,7 +278,7 @@ describe("the resource blocks offer the history", () => {
     const orders = ordersWith(historySource())
     render(
       <Layer>
-        <ResourceTable resource={orders} />
+        <ResourceTable resource={orders} onRowOpen={false} />
       </Layer>,
     )
     fireEvent.click(await screen.findByRole("button", { name: "Acciones de P-1" }))
@@ -298,7 +288,7 @@ describe("the resource blocks offer the history", () => {
     cleanup()
     render(
       <Layer>
-        <ResourceTable resource={orders} history={false} />
+        <ResourceTable resource={orders} onRowOpen={false} history={false} />
       </Layer>,
     )
     fireEvent.click(await screen.findByRole("button", { name: "Acciones de P-1" }))
@@ -306,23 +296,20 @@ describe("the resource blocks offer the history", () => {
     expect(screen.queryByRole("menuitem", { name: "Ver historial" })).toBeNull()
   })
 
-  test("a resource without history, or a session refused it, gets no row action", async () => {
-    const session = createSession({
-      user: null,
-      can: (use) => (use === ResourceAction.history ? refuse("no") : true),
-    })
-    for (const [resource, given] of [
-      [ordersWith(undefined), undefined],
-      [ordersWith(historySource()), session],
+  test("a resource without history gets no row action, and a session refused it gets it off", async () => {
+    for (const [resource, refused] of [
+      [ordersWith(undefined), false],
+      [ordersWith(historySource(), "no"), true],
     ] as const) {
       render(
-        <Layer session={given}>
-          <ResourceTable resource={resource} />
+        <Layer>
+          <ResourceTable resource={resource} onRowOpen={false} />
         </Layer>,
       )
       fireEvent.click(await screen.findByRole("button", { name: "Acciones de P-1" }))
       await screen.findByRole("menu")
-      expect(screen.queryByRole("menuitem", { name: "Ver historial" })).toBeNull()
+      const item = screen.queryByRole("menuitem", { name: "Ver historial" })
+      expect(item?.getAttribute("aria-disabled")).toBe(refused ? "true" : undefined)
       cleanup()
     }
   })
@@ -410,14 +397,10 @@ describe("the resource blocks offer the history", () => {
   })
 
   test("a refused session on the history path gets the record's first tab", async () => {
-    const session = createSession({
-      user: null,
-      can: (use) => (use === ResourceAction.history ? refuse("no") : true),
-    })
     render(
-      <Layer path="/historyOrders/1/history" session={session}>
+      <Layer path="/historyOrders/1/history">
         <ResourceDetail
-          resource={ordersWith(historySource())}
+          resource={ordersWith(historySource(), "no")}
           id={1}
           tabs={[{ id: "notes", label: "Notas", content: () => <p>Sin notas</p> }]}
         />

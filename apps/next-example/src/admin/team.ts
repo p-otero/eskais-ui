@@ -1,4 +1,6 @@
-import type { Option } from "@eskais/app-sdk"
+import { defineResource, Hidden, memoryService, recordSchema, type Option } from "@eskais/app-sdk"
+
+import { number, text } from "@/components/ui/fields"
 
 import type { Account } from "./account"
 import { Role } from "./permissions"
@@ -17,4 +19,14 @@ export const teamOptions: readonly Option[] = assignable.map((member) => ({
   label: member.name,
 }))
 
-export const memberName = (id: number | null) => assignable.find((member) => member.id === id)?.name
+const fields = { id: number(), name: text({ label: "Name" }) }
+
+/** Who an order can be assigned to. */
+export const team = defineResource("team", {
+  one: "Team member",
+  other: "Team",
+  service: memoryService(recordSchema(fields), { rows: assignable.map(({ id, name }) => ({ id, name })) }),
+  title: (row) => row.name,
+  fields,
+  can: { create: Hidden, update: Hidden, remove: Hidden },
+})

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react"
 import type { Object3D } from "three"
 
-import { ModelScan } from "@/components/ui/model-scan"
+import { ModelScan, ModelScanStage } from "@/components/ui/model-scan"
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from "@/components/ui/segmented-control"
 import { Spinner } from "@/components/ui/spinner"
 
@@ -49,7 +49,7 @@ function RecordedScan() {
       height={960}
       {...props}
       // The finished character in the chosen style: the engine hands over one GLB per style.
-      model={props.stage === "ready" ? { glb: characters[style] } : props.model}
+      model={props.stage === ModelScanStage.ready ? { glb: characters[style] } : props.model}
       modelAlt="A 3D character made from the photo"
       viewer={{
         onModelLoad: styleModel,
@@ -69,20 +69,23 @@ function RecordedScan() {
   )
 }
 
+const Source = { recorded: "recorded", photo: "photo" } as const
+type Source = (typeof Source)[keyof typeof Source]
+
 export default function ModelScanDemo() {
-  const [source, setSource] = useState<"recorded" | "photo">("recorded")
+  const [source, setSource] = useState<Source>(Source.recorded)
   return (
     <div className="flex w-full flex-col items-center gap-group">
       <SegmentedControl
         aria-label="Photo"
         value={source}
-        onValueChange={(next) => setSource(next === "photo" ? "photo" : "recorded")}
+        onValueChange={(next) => setSource(next === Source.photo ? Source.photo : Source.recorded)}
       >
         <SegmentedControlIndicator />
         <SegmentedControlItem value="recorded">Recorded demo</SegmentedControlItem>
         <SegmentedControlItem value="photo">Use your photo</SegmentedControlItem>
       </SegmentedControl>
-      {source === "photo" ? (
+      {source === Source.photo ? (
         <Suspense fallback={<Spinner label="Loading" />}>
           <PhotoScan />
         </Suspense>

@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/number-input"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -90,9 +91,7 @@ test("an agent finds the number input and sets it", async () => {
   const onValueChange = vi.fn()
   render(<SeatsField onValueChange={onValueChange} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Seats")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue", "increment", "decrement"]))

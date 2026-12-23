@@ -9,6 +9,7 @@ import { Form, FormActions, FormField } from "@/components/ui/form"
 import { PasswordInput, PasswordInputControl, PasswordInputToggle } from "@/components/ui/password-input"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -83,9 +84,7 @@ test("no axe violations", async () => {
 test("an agent finds the password field by its label and shows it", async () => {
   render(<PasswordField />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.label === "Password")
   expect(entry?.actions).toEqual(expect.arrayContaining(["setValue", "toggleVisible"]))

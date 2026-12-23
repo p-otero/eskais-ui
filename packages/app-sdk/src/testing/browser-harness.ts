@@ -1,3 +1,4 @@
+import type { PendingWork } from "../controller/settle.ts"
 import {
   TEST_HARNESS_KEY,
   TEST_HARNESS_READY_EVENT,
@@ -68,6 +69,10 @@ export type SettleAnimationsOptions = {
 export type BrowserHarnessStatus = {
   epoch: number
   activeControllers: number
+  /** How many `DataLayer`s the harness observes; `0` means `settled()` and `reset()` reach no controller or cache. */
+  layers: number
+  /** What the observed controllers, queries, mutations and transitions still wait for. */
+  pending: readonly PendingWork[]
 }
 
 export type BrowserHarnessOptions = {
@@ -94,7 +99,7 @@ export type BrowserHarness = {
   settleAnimations: (options?: SettleAnimationsOptions) => Promise<void>
   /** Captures the viewport via CDP `Page.captureScreenshot` with `optimizeForSpeed` for PNGs. */
   capture: (options?: FastCaptureOptions) => Promise<Uint8Array>
-  /** Reads the current remount epoch and active controller count from `<AppTestHarness>`. */
+  /** Reads the remount epoch, live controllers, observed `DataLayer`s and pending work from `<AppTestHarness>`. */
   status: () => Promise<BrowserHarnessStatus>
   /** Detaches the CDP session opened by `capture()`, if any. */
   close: () => Promise<void>
@@ -228,15 +233,13 @@ async function runInPage(call: HarnessPageCall): Promise<unknown> {
     )
   }
   if (call.kind === "inspect") {
-    const readEpoch: unknown = Reflect.get(Object(handle), "epoch")
-    const readActive: unknown = Reflect.get(Object(handle), "activeControllers")
-    // oxlint-disable-next-line unicorn/no-instanceof-builtins -- runs serialized in the page realm without outer guards
-    if (!(readEpoch instanceof Function) || !(readActive instanceof Function)) {
-      throw new Error(`window.${call.global} is missing epoch() or activeControllers().`)
-    }
-    const epoch: unknown = Reflect.apply(readEpoch, handle, [])
-    const activeControllers: unknown = Reflect.apply(readActive, handle, [])
-    return { epoch, activeControllers }
+    const readers = ["epoch", "activeControllers", "layers", "pending"].map((name) => {
+      const reader: unknown = Reflect.get(Object(handle), name)
+      // oxlint-disable-next-line unicorn/no-instanceof-builtins -- runs serialized in the page realm without outer guards
+      if (!(reader instanceof Function)) throw new Error(`window.${call.global} is missing ${name}().`)
+      return [name, Reflect.apply(reader, handle, [])] as const
+    })
+    return Object.fromEntries(readers)
   }
   const method: unknown = Reflect.get(Object(handle), call.kind)
   // oxlint-disable-next-line unicorn/no-instanceof-builtins -- runs serialized in the page realm without outer guards
@@ -257,7 +260,13 @@ function decodeBase64(encoded: string): Uint8Array {
 }
 
 function isStatus(value: unknown): value is BrowserHarnessStatus {
-  return isRecord(value) && isNumber(value.epoch) && isNumber(value.activeControllers)
+  return (
+    isRecord(value) &&
+    isNumber(value.epoch) &&
+    isNumber(value.activeControllers) &&
+    isNumber(value.layers) &&
+    Array.isArray(value.pending)
+  )
 }
 
 /**
@@ -356,7 +365,7 @@ export function browserHarness(page: HarnessPage, options: BrowserHarnessOptions
       const result = await page.evaluate(runInPage, { kind: "inspect", global: globalName })
       if (!isStatus(result)) {
         throw new TypeError(
-          `AppTestHarness status returned ${JSON.stringify(result)}, not { epoch, activeControllers }.`,
+          `AppTestHarness status returned ${JSON.stringify(result)}, not { epoch, activeControllers, layers, pending }.`,
         )
       }
       return result

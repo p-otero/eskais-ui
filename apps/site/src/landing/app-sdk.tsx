@@ -16,45 +16,49 @@ import { Deferred } from "./deferred"
 import { LandingSection } from "./landing-section"
 import { PreviewScope } from "./preview-scope"
 
-const resources = `import { belongsTo, defineNav, defineResource, navItem, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+const resources = `import { data, defineNav, defineResource, navItem, restService, TextFormat } from "@eskais/app-sdk"
 
-const customer = z.object({ id: z.number(), name: z.string(), email: z.email() })
-const order = z.object({ id: z.number(), number: z.string(), customerId: z.number(), total: z.number() })
+import { money, number, relation, text } from "@/components/ui/fields"
 
-export const customers = defineResource<z.infer<typeof customer>>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  schema: customer,
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
   service: restService("/api/customers"),
-  title: (c) => c.name,
+  title: (customer) => customer.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Name", required: true }),
+    email: text({ label: "Email", format: TextFormat.email, required: true }),
+  },
 })
 
-export const orders = defineResource<z.infer<typeof order>>()({
-  key: "orders",
-  label: { one: "Order", other: "Orders" },
-  schema: order,
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
   service: restService("/api/orders"),
-  title: (o) => o.number,
-  relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
-  columns: [{ key: "number" }, { key: "customer" }, { key: "customer.email" }, { key: "total" }],
+  title: (order) => order.number,
+  fields: {
+    id: number(),
+    number: text({ label: "Number", required: true }),
+    customer: relation(() => customers, { label: "Customer", show: "name", input: "customerId", required: true }),
+    total: money({ label: "Total", sortable: true, filter: true }),
+  },
 })
 
 export const nav = defineNav({ items: [navItem(customers), navItem(orders)] })`
 
-const actions = `import { ActionScope, defineAction, msg } from "@eskais/app-sdk"
+const actions = `import { defineBulkAction } from "@eskais/app-sdk"
 
 import { orders } from "./resources"
 
-export const markPaid = defineAction<Order>({
+export const markPaid = defineBulkAction(orders, {
   id: "orders.markPaid",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
-  requires: "write", // your permissions' own operation
-  can: (order) => !order || order.status === "pending" || { allowed: false, reason: msg("orders.onlyPending") },
-  run: (target, _input, context) => api.markPaid(idsOf(target), context),
+  label: "Mark as paid",
+  // a permission GET /me sends, then the row's own condition
+  can: ({ has, row }) => has(Permission.write) && (row?.status !== "paid" || { allowed: false, reason: "It's paid already." }),
+  batch: (rows, _input, context) => api.markPaid(rows.map((order) => order.id), context),
   optimistic: (order) => ({ ...order, status: "paid" }), // shows at once, goes back on failure
-  success: msg("orders.markedPaid"),
+  success: "{count, plural, one {Order marked as paid} other {# orders marked as paid}}",
 })`
 
 const page = `// /customers, /customers/new, /orders/7, /orders/7/edit… rendered on the server
@@ -76,7 +80,7 @@ const files = [
 ] as const
 
 const points = [
-  "Resources from a Zod schema over REST, Spring or your own service: tables, forms, records and typed relations.",
+  "Resources from one list of fields, over REST, Spring or your own service: tables, forms, records and typed relations.",
   "Row, bulk and global actions with confirmation, undo and optimistic updates; errors by reason, with retries.",
   "Permissions in your own words and one nav manifest for the sidebar, palette, breadcrumbs and shortcuts.",
   "Every screen operable by agents, refusing with the same reason a person reads.",
@@ -132,6 +136,7 @@ function AppSdk() {
     <LandingSection
       id="app-sdk"
       number={2}
+      chapter="App SDK"
       title="Declare your data. Get the screens."
       description={
         <>
@@ -154,7 +159,7 @@ function AppSdk() {
             wrap
             aria-label="Package manager for App SDK"
             command={(manager) =>
-              `${manager.install} @eskais/app-sdk @tanstack/react-query zod\n${shadcnAddWithRegistry(manager.name, "@eskais/resource-page @eskais/nav-shell @eskais/nav-screen")}`
+              `${shadcnAddWithRegistry(manager.name, "@eskais/resource-page @eskais/nav-shell @eskais/nav-screen")}\n${manager.install} zod`
             }
           />
           <div className="flex flex-wrap gap-items">

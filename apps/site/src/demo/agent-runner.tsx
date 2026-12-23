@@ -9,14 +9,7 @@ import { parseActionRefusal } from "@/lib/action-refusal"
 import { isRecord } from "@/lib/narrow"
 import { cn } from "@/lib/utils"
 
-import {
-  runScenario,
-  scenarios,
-  type RunnerStep,
-  type ScenarioId,
-  type StepStatus,
-  type ToolCall,
-} from "./agent-scenarios"
+import { runScenario, scenarios, type RunnerStep, type ScenarioId, StepStatus, type ToolCall } from "./agent-scenarios"
 
 const statusText: Record<StepStatus, string> = {
   running: "running",
@@ -27,14 +20,14 @@ const statusText: Record<StepStatus, string> = {
 
 function StatusMark({ status }: { status: StepStatus }) {
   const tile = "flex size-5 shrink-0 items-center justify-center rounded-full [&_svg]:size-3"
-  if (status === "running") return <Spinner size="sm" className="m-1 shrink-0" />
-  if (status === "waiting")
+  if (status === StepStatus.running) return <Spinner size="sm" className="m-1 shrink-0" />
+  if (status === StepStatus.waiting)
     return (
       <span className={cn(tile, "bg-warning-soft text-warning-soft-foreground")}>
         <HandIcon />
       </span>
     )
-  if (status === "failed")
+  if (status === StepStatus.failed)
     return (
       <span className={cn(tile, "bg-destructive-soft text-destructive-soft-foreground")}>
         <XIcon strokeWidth={3} />
@@ -82,7 +75,7 @@ function StepItem({ step, number }: { step: RunnerStep; number: number }) {
   return (
     <li
       data-status={step.status}
-      aria-current={step.status === "running" || step.status === "waiting" ? "step" : undefined}
+      aria-current={step.status === StepStatus.running || step.status === StepStatus.waiting ? "step" : undefined}
       className="flex flex-col gap-inline"
     >
       <div className="flex items-center gap-inline text-body-sm">
@@ -93,7 +86,7 @@ function StepItem({ step, number }: { step: RunnerStep; number: number }) {
         <span className="ms-auto font-mono text-caption text-muted-foreground">{statusText[step.status]}</span>
       </div>
       <code className="font-mono text-caption wrap-anywhere text-muted-foreground">{callText(step.call)}</code>
-      {step.status === "waiting" && step.asks !== undefined && (
+      {step.status === StepStatus.waiting && step.asks !== undefined && (
         <p className="rounded-control border border-warning-border bg-warning-soft px-inset-item py-inset-item text-body-sm text-warning-soft-foreground">
           The step waits for you to approve or deny: {step.asks}
         </p>
@@ -118,7 +111,7 @@ function announcementOf(steps: readonly RunnerStep[], finished: boolean) {
   if (!last) return ""
   const position = `Step ${String(steps.length)}, ${last.title}: ${statusText[last.status]}.`
   const error = errorOf(last.response)
-  const detail = last.status === "waiting" ? ` ${last.asks ?? ""}` : error === undefined ? "" : ` ${error}`
+  const detail = last.status === StepStatus.waiting ? ` ${last.asks ?? ""}` : error === undefined ? "" : ` ${error}`
   return `${position}${detail}${finished ? " The agent finished." : ""}`
 }
 

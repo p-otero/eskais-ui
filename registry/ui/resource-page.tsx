@@ -1,55 +1,160 @@
 "use client"
 
 import {
-  ActionScope,
-  actionsOf,
-  appShortcuts,
+  dataLabelsOf,
+  DecisionKind,
   defineView,
-  FormLayout,
-  refusalReason,
-  ResourceAction,
   ResourceDetailMode,
+  FormStage,
+  ResourceAction,
   ResourceFormMode,
-  ResourceScreen,
-  type Import,
   type RefreshPolicy,
-  type Resource,
   type View,
   type ViewOptions,
+  type ListableResource,
 } from "@eskais/app-sdk"
-import { useDataLayer, useResource, useResourceCount, useResourceLayer, useView } from "@eskais/app-sdk/react"
-import { PlusIcon } from "lucide-react"
+import { actionsOf, appShortcuts } from "@eskais/app-sdk/blocks"
+import { ScreenKind } from "@eskais/app-sdk"
+import { type Import } from "@eskais/app-sdk/files"
+import { useLabels, useResourceLayer, useToolbarActions, useView } from "@eskais/app-sdk/react"
+import { type ActionOverrides } from "@eskais/app-sdk/blocks/react"
+import { useQueryClient } from "@tanstack/react-query"
+import { PlusIcon, UploadIcon } from "lucide-react"
 import { useState, useSyncExternalStore, type ReactNode } from "react"
 
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { ResourceImport } from "@/components/ui/resource-import"
 import { useShortcutOwner } from "@/components/ui/use-app-shortcut"
+import { EmptySize } from "@/components/ui/empty"
+import { LazyRetry } from "@/components/ui/lazy-retry"
+import { LazyTool } from "@/components/ui/lazy-tool"
+import { LoadingState } from "@/components/ui/loading-state"
 import { PageHeader } from "@/components/ui/page-header"
-import { PageLayout } from "@/components/ui/page-layout"
-import type { AnyAction } from "@/components/ui/resource-actions"
-import { ResourceDetail } from "@/components/ui/resource-detail"
-import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
-import { useResolveText } from "@/components/ui/resource-kit"
-import { ResourceList } from "@/components/ui/resource-list"
-import { ResourceOwnScreen } from "@/components/ui/resource-screen"
+import { actionOf, appActions, type BulkActionEntry, type RowActionEntry } from "@/components/ui/resource-action-entry"
+import { LazyResourceForm, preloadForm } from "@/components/ui/resource-form-lazy"
+import { importLabel } from "@/components/ui/resource-import-label"
+import { viewPageController } from "@/components/ui/resource-kit"
+import { useResourceCards } from "@/components/ui/use-resource-cards"
+import type { ResourceListProps } from "@/components/ui/resource-list"
+import { showNotice } from "@/components/ui/resource-notice"
+import type { OpenedActionProps } from "@/components/ui/resource-opened-action"
+import { hasRecordPage, ScreenFrame } from "@/components/ui/resource-own-screen"
+import type { ScopeTabListProps } from "@/components/ui/resource-page-scopes"
+import type { ResourceScreenProps } from "@/components/ui/resource-screen"
 import type { ExporterOption } from "@/components/ui/resource-export"
+import { startRows } from "@/components/ui/server-data-queries"
 import { ResourceTable, type SelectionBarVisibility } from "@/components/ui/resource-table"
 import type { ServerDataTableFilterUi, ServerDataTableFooter } from "@/components/ui/server-data-table"
-import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs"
-import { narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
-import { cn } from "@/lib/utils"
+import {
+  LazyStatus,
+  LoadStart,
+  lazyModule,
+  useDeclaredModule,
+  useHydrating,
+  useLazyModule,
+} from "@/components/ui/use-lazy-module"
+import { mediaQueryStore, narrowQuery, useMediaQuery } from "@/components/ui/use-media-query"
+import { Navigation } from "@/lib/page-source"
+
+// Perf: what a list page draws only when the app declares it (an import, scopes), on a phone or after a press loads
+// on use, and a record's screens once the list is idle, so the first screen of a plain list carries none of it.
+const importPart = lazyModule(() => import("@/components/ui/resource-import"), { start: LoadStart.used })
+const screenPart = lazyModule(() => import("@/components/ui/resource-screen"), { start: LoadStart.idle })
+const cardsPart = lazyModule(() => import("@/components/ui/resource-list"), { start: LoadStart.used })
+const scopesPart = lazyModule(() => import("@/components/ui/resource-page-scopes"), { start: LoadStart.used })
+const screenParts = [screenPart]
+const cardsParts = [cardsPart]
+const scopesParts = [scopesPart]
+const openedPart = lazyModule(() => import("@/components/ui/resource-opened-action"), { start: LoadStart.idle })
+
+// Perf: a phone draws the cards in its first paint, so their chunk is asked for as this module runs, beside the page's
+// own, rather than once the page renders.
+if (mediaQueryStore(narrowQuery).matches()) cardsPart.load().catch(() => {})
+
+function PageImport<T, Id, F>({ importer }: { importer: Import<T, Id, F> }) {
+  const { labels, session, resource } = useResourceLayer(importer.resource)
+  const allowed = resource.check(ResourceAction.import, undefined, { session, notAllowed: labels.notAllowed })
+  const refused = allowed.kind === DecisionKind.allowed ? undefined : allowed.reason
+  return (
+    <LazyTool
+      module={importPart}
+      labels={labels}
+      renderButton={(trigger) => (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={refused !== undefined}
+          focusableWhenDisabled={refused !== undefined}
+          tooltip={refused}
+          {...trigger}
+        >
+          <UploadIcon />
+          {importLabel(labels, importer)}
+        </Button>
+      )}
+    >
+      {({ ResourceImport }, pressed) => <ResourceImport importer={importer} defaultOpen={pressed} />}
+    </LazyTool>
+  )
+}
+
+function RecordScreen<T, Id, F>(props: ResourceScreenProps<T, Id, F>) {
+  const labels = useLabels(dataLabelsOf)
+  const { status, part } = useDeclaredModule(screenPart)
+  if (status === LazyStatus.failed) return <LazyRetry modules={screenParts} labels={labels} />
+  if (part === undefined) return <LoadingState label={labels.loading} />
+  return <part.ResourceScreen {...props} />
+}
+
+// Perf: the first cards are asked for beside the module that draws them, not after it.
+function CardsPlace<T, Id, F>({
+  resource: resourceProp,
+  view,
+}: ResourceListProps<T, Id, F> & { view: View<T, F, Id> }) {
+  const { labels, resource } = useResourceLayer(resourceProp)
+  const { source } = useResourceCards(resource, view)
+  const client = useQueryClient()
+  if (!useHydrating())
+    startRows(client, source, viewPageController(view, source).getState().request, Navigation.infinite)
+  return <LoadingState label={labels.loading} variant="skeleton" rows={8} size={EmptySize.inline} />
+}
+
+function ResourceCards<T, Id, F>(props: ResourceListProps<T, Id, F> & { view: View<T, F, Id> }) {
+  const labels = useLabels(dataLabelsOf)
+  const { status, part } = useDeclaredModule(cardsPart)
+  if (status === LazyStatus.failed) return <LazyRetry modules={cardsParts} labels={labels} />
+  if (part === undefined) return <CardsPlace {...props} />
+  return <part.ResourceList {...props} />
+}
+
+function ScopeTabs<T, Id, F>(props: ScopeTabListProps<T, Id, F>) {
+  const labels = useLabels(dataLabelsOf)
+  const { status, part } = useDeclaredModule(scopesPart)
+  if (status === LazyStatus.failed) return <LazyRetry modules={scopesParts} labels={labels} />
+  if (part === undefined) return <span aria-hidden="true" className="h-control-sm p-control-inset box-content" />
+  return <part.ScopeTabList {...props} />
+}
+
+// Perf: nothing is open on the first render, so the menu's module comes in idle time and a press finds it.
+function OpenedAction(props: OpenedActionProps) {
+  const loaded = useLazyModule(openedPart, { inHtml: false })
+  if (props.opened === undefined) return null
+  if (loaded === undefined) {
+    openedPart.load().catch(() => {})
+    return null
+  }
+  return <loaded.OpenedAction {...props} />
+}
 
 /** What the page shows below 47.5rem: a card list (`cards`, the default) or the table, scrolling sideways (`table`). */
 const NarrowLayout = { cards: "cards", table: "table" } as const
 type NarrowLayout = (typeof NarrowLayout)[keyof typeof NarrowLayout]
 
-/** Where a create goes once it's saved: back to the list (the default), or the new record's page or edit form. */
+/** Where a create goes once it's saved: the list, or the new record's page or edit form. */
 const AfterCreate = { list: "list", detail: "detail", edit: "edit" } as const
 type AfterCreate = (typeof AfterCreate)[keyof typeof AfterCreate]
 
 type ResourcePageProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
+  resource: ListableResource<T, Id, F>
   view?: View<T, F, Id> | ViewOptions<F>
   /** Where create and edit happen: a dialog (default), a drawer, a page of their own, or `false` for none. */
   form?: ResourceFormMode | false
@@ -57,24 +162,34 @@ type ResourcePageProps<T, Id, F> = {
   detail?: ResourceDetailMode | false
   /** Each row's actions as buttons in the row, not behind a menu: for a resource with no page per record. */
   inlineActions?: boolean
-  /** For a resource with `audit.history`: a "View history" row action and a History tab on the record page. Default true. */
+  /** For a resource with `audit.history`: a History tab on the record's page, or "View history" in the menu of a row without one. Default true. */
   history?: boolean
   baseFilter?: Partial<F>
   scopes?: ViewOptions<F>["scopes"]
-  rowActions?: readonly AnyAction[]
-  bulkActions?: readonly AnyAction[]
+  /**
+   * Each row's menu, and the actions of the record's page: the app's, and in the menu the resource's own by their verb
+   * (`ResourceAction.update`, `ResourceAction.remove`, `ResourceAction.history`). Edit and Delete are on the record's
+   * page, or in the row's menu when rows don't open one, without listing them.
+   */
+  rowActions?: readonly RowActionEntry[]
+  /** What the selected rows can do: the app's bulk actions, and `ResourceAction.remove` for Delete. */
+  bulkActions?: readonly BulkActionEntry[]
   headerActions?: ReactNode
   /** A `defineImport` of this resource: an "Import CSV" button in the header. */
   importer?: Import<T, Id, F>
-  /** "Export CSV" (`true`, the default), a menu of `formats`, a `defineExport` of the resource, or `false`. */
+  /** "Export CSV" (`true`), a menu of `formats`, or a `defineExport` of the resource. Default none. */
   exporter?: ExporterOption<T, Id, F>
   title?: ReactNode
   description?: ReactNode
   eyebrow?: ReactNode
   /** The list's refresh policy over the resource's: polling, focus, reconnect, stale time and new rows. */
   refresh?: RefreshPolicy
-  /** The table's bar of views, columns and export: `true` (default) the bar, `false` none, or a node of your own. */
+  /** A bar of your own, above the table. */
   toolbar?: ReactNode
+  /** The menu that shows and hides the table's columns. Default false. */
+  columnMenu?: boolean
+  /** The picker of saved views and presets, with "Save view": by default when the view declares `presets`. */
+  savedViews?: boolean
   /** How the table's filters show: chips (default with filters besides the search), `bar` for a row of labelled controls. */
   filterUi?: ServerDataTableFilterUi
   /** A filter UI of your own in place of the built-in one. */
@@ -89,13 +204,13 @@ type ResourcePageProps<T, Id, F> = {
    */
   narrow?: NarrowLayout
   /**
-   * Where a saved create goes: `AfterCreate.list` (default) back to the list, `AfterCreate.detail` the new record's
-   * page, `AfterCreate.edit` its edit form. Needs a router in the `DataLayer` for the last two.
+   * Where a saved create goes: by default the new record's page, or the list when it has none (`detail={false}`, no
+   * router, or a `can` that refuses it). `AfterCreate.list`, `AfterCreate.detail` or `AfterCreate.edit` says it.
    */
   afterCreate?: AfterCreate
   /** Called with the new record once a create is saved, after `afterCreate`. */
   onCreated?: (row: T) => void
-}
+} & ActionOverrides
 
 function ShortcutOwner({ keys, id }: { keys: string | undefined; id: string }) {
   useShortcutOwner(keys, { id, tracker: appShortcuts })
@@ -106,56 +221,10 @@ function isView<T, F, Id>(value: View<T, F, Id> | ViewOptions<F> | undefined): v
   return value !== undefined && "getSnapshot" in value
 }
 
-function ScopeTab<T, Id, F>({
-  resource,
-  view,
-  scope,
-}: {
-  resource: Resource<T, Id, F>
-  view: View<T, F, Id>
-  scope: NonNullable<ViewOptions<F>["scopes"]>[number]
-}) {
-  const { localeCode: locale } = useDataLayer()
-  const text = useResolveText()
-  const count = useResourceCount(resource, { ...view.options.baseFilter, ...scope.filter }, {}).count
-  return (
-    <TabsTab value={scope.id}>
-      {text(scope.label)}
-      {scope.count === true && count !== undefined ? (
-        <Badge variant="secondary">{new Intl.NumberFormat(locale).format(count)}</Badge>
-      ) : null}
-    </TabsTab>
-  )
-}
-
-function PageFrame({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <PageLayout variant="workspace">
-      <div className={cn("flex min-h-0 w-full min-w-0 flex-1 flex-col gap-group", className)}>{children}</div>
-    </PageLayout>
-  )
-}
-
-function EditScreen<T, Id, F>({ resource: resourceProp, id }: { resource: Resource<T, Id, F>; id: Id }) {
-  const { labels, router, resource } = useResourceLayer(resourceProp)
-  const { row } = useResource(resource, id)
-  const toRecord = () => router?.navigate(resource.paths.detail(id))
-  return (
-    <PageFrame className="max-w-2xl gap-section">
-      {row === undefined ? null : <PageHeader title={labels.editRecord(resource.title(row))} />}
-      <LazyResourceForm
-        resource={resource}
-        id={id}
-        layout={FormLayout.grid}
-        onSaved={(saved) => router?.navigate(resource.paths.detail(resource.idOf(saved)))}
-        onCancel={toRecord}
-      />
-    </PageFrame>
-  )
-}
-
 /**
- * A resource's whole screen. With a router in the `DataLayer` it resolves `/customers/new`, `/customers/7` and
+ * A resource's whole screen: a heading, the search, the declared filters, the table and its pages, with New, Edit and
+ * Delete when the service writes and `can` allows them. The rest shows once declared: the app's actions in `rowActions`
+ * and `bulkActions`, `exporter`, `importer`, `columnMenu`, `savedViews`, and the resource's `audit.history`. With a router in the `DataLayer` it resolves `/customers/new`, `/customers/7` and
  * `/customers/7/edit` itself.
  */
 function ResourcePage<T, Id, F>({
@@ -165,30 +234,31 @@ function ResourcePage<T, Id, F>({
   detail = ResourceDetailMode.page,
   baseFilter,
   scopes,
-  rowActions: rowActionsProp,
-  bulkActions: bulkActionsProp,
+  rowActions,
+  bulkActions,
   inlineActions = false,
   history = true,
   headerActions,
   importer,
-  exporter = true,
+  exporter,
   title,
   description,
   eyebrow,
   refresh,
-  toolbar = true,
+  toolbar,
+  columnMenu,
+  savedViews,
   filterUi,
   filterToolbar,
   selectionBar,
   footer,
   narrow: narrowLayout = NarrowLayout.cards,
-  afterCreate = AfterCreate.list,
+  afterCreate: afterCreateProp,
   onCreated,
+  ...overrides
 }: ResourcePageProps<T, Id, F>) {
-  const { labels, session, router, resource } = useResourceLayer(resourceProp)
-  const ownActions = actionsOf(resource)
-  const rowActions = rowActionsProp ?? ownActions.filter((action) => action.scopes.includes(ActionScope.row))
-  const bulkActions = bulkActionsProp ?? ownActions.filter((action) => action.scopes.includes(ActionScope.bulk))
+  const { router, session, resource } = useResourceLayer(resourceProp)
+  const afterCreate = afterCreateProp ?? (detail === false ? AfterCreate.list : undefined)
   const [own] = useState(() =>
     isView(viewProp)
       ? viewProp
@@ -211,71 +281,56 @@ function ResourcePage<T, Id, F>({
   )
   const other = resource.label(2)
   const match = location === undefined ? undefined : resource.match(location)
-  const canCreate =
-    refusalReason(resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })) ===
-    undefined
-  const actions = [
-    ...rowActions,
-    ...bulkActions.filter((action) => !rowActions.some((known) => known.id === action.id)),
-  ]
+  const toolbarActions = useToolbarActions(
+    resource,
+    actionsOf(resource),
+    form === false
+      ? { ...overrides, notify: showNotice }
+      : {
+          ...overrides,
+          notify: showNotice,
+          onCreate: () => {
+            if (router && form === ResourceFormMode.page) router.navigate(resource.paths.create())
+            else setCreating(true)
+          },
+        },
+  )
+  const { create, actions: globalActions } = toolbarActions
   const toList = () => router?.navigate(resource.paths.list())
   const created = (row: T) => {
     setCreating(false)
-    if (afterCreate === AfterCreate.detail && router) router.navigate(resource.paths.detail(resource.idOf(row)))
-    else if (afterCreate === AfterCreate.edit && router) router.navigate(resource.paths.edit(resource.idOf(row)))
-    else if (match?.screen === ResourceScreen.create) toList()
+    const next = afterCreate ?? (hasRecordPage(resource, row, session) ? AfterCreate.detail : AfterCreate.list)
+    if (next === AfterCreate.detail) router?.navigate(resource.paths.detail(resource.idOf(row)))
+    else if (next === AfterCreate.edit) router?.navigate(resource.paths.edit(resource.idOf(row)))
+    else if (match?.screen === ScreenKind.create) toList()
     onCreated?.(row)
   }
-  const recordId = match?.id === undefined ? undefined : resource.parseId(match.id)
 
-  if (match?.screen === ResourceScreen.create)
+  if (match !== undefined && match.screen !== ScreenKind.list)
     return (
-      <ResourceOwnScreen resource={resource} screen={match.screen}>
-        <PageFrame className="max-w-2xl gap-section">
-          <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} />
-          <LazyResourceForm resource={resource} layout={FormLayout.grid} onSaved={created} onCancel={toList} />
-        </PageFrame>
-      </ResourceOwnScreen>
-    )
-  if (match?.screen === ResourceScreen.edit && recordId !== undefined)
-    return (
-      <ResourceOwnScreen resource={resource} screen={match.screen} id={recordId}>
-        <EditScreen key={match.id} resource={resource} id={recordId} />
-      </ResourceOwnScreen>
-    )
-  if (match?.screen === ResourceScreen.detail && recordId !== undefined)
-    return (
-      <ResourceOwnScreen resource={resource} screen={match.screen} id={recordId}>
-        <PageFrame>
-          <ResourceDetail resource={resource} id={recordId} actions={rowActions} history={history} />
-        </PageFrame>
-      </ResourceOwnScreen>
+      <RecordScreen
+        resource={resource}
+        onCreated={created}
+        detail={{
+          ...overrides,
+          history,
+          ...(rowActions === undefined ? {} : { actions: appActions(rowActions).map(actionOf) }),
+        }}
+      />
     )
 
   const pageForms = form === ResourceFormMode.page
+  const createContent = (
+    <>
+      <PlusIcon />
+      {create?.label}
+      <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
+    </>
+  )
   const createButton =
-    form === false || !canCreate ? null : pageForms || !router ? (
-      <Button
-        shortcut={resource.shortcuts.create}
-        onClick={() => {
-          if (router) router.navigate(resource.paths.create())
-          else setCreating(true)
-        }}
-      >
-        <PlusIcon />
-        {resource.createLabel ?? labels.create(resource.label(1))}
-        <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
-      </Button>
-    ) : (
-      <Button
-        shortcut={resource.shortcuts.create}
-        onClick={() => {
-          setCreating(true)
-        }}
-      >
-        <PlusIcon />
-        {resource.createLabel ?? labels.create(resource.label(1))}
-        <ShortcutOwner keys={resource.shortcuts.create} id={`${resource.key}.create`} />
+    create === undefined ? null : (
+      <Button shortcut={resource.shortcuts.create} {...preloadForm(resource, FormStage.create)} {...create.props}>
+        {createContent}
       </Button>
     )
   const editRow =
@@ -289,16 +344,10 @@ function ResourcePage<T, Id, F>({
   const openRow = detail === false ? (editRow ?? false) : undefined
   const overlay = form === ResourceFormMode.drawer ? ResourceFormMode.drawer : ResourceFormMode.dialog
   const tabs =
-    view.scopes.length > 0 ? (
-      <TabsList>
-        {view.scopes.map((scope) => (
-          <ScopeTab key={scope.id} resource={resource} view={view} scope={scope} />
-        ))}
-      </TabsList>
-    ) : undefined
+    view.scopes.length > 0 ? <ScopeTabs resource={resource} view={view} scope={snapshot.state.scope} /> : undefined
 
-  const content = (
-    <PageFrame>
+  return (
+    <ScreenFrame>
       <PageHeader
         title={title ?? other}
         eyebrow={eyebrow}
@@ -306,24 +355,47 @@ function ResourcePage<T, Id, F>({
         actions={
           <div className="flex flex-wrap items-center gap-items">
             {headerActions}
-            {importer ? <ResourceImport importer={importer} /> : null}
+            {globalActions.map((item) => (
+              <Button key={item.id} variant="outline" {...item.props}>
+                {item.label}
+              </Button>
+            ))}
+            {importer && resource.visibleFor(ResourceAction.import, undefined, { session }) ? (
+              <PageImport importer={importer} />
+            ) : null}
             {createButton}
+            <OpenedAction
+              opened={toolbarActions.opened}
+              close={toolbarActions.close}
+              onSuccess={toolbarActions.done}
+              onError={toolbarActions.failed}
+              overrides={overrides}
+            />
           </div>
         }
         tabs={tabs}
       />
       {narrow && narrowLayout === NarrowLayout.cards ? (
-        <ResourceList resource={resource} view={view} {...(openRow === undefined ? {} : { onItemOpen: openRow })} />
+        <ResourceCards
+          resource={resource}
+          view={view}
+          {...(savedViews === undefined ? {} : { savedViews })}
+          {...(openRow === undefined ? {} : { onItemOpen: openRow })}
+        />
       ) : (
         <ResourceTable
           resource={resource}
           view={view}
-          actions={actions}
-          exporter={exporter}
           toolbar={toolbar}
           inlineActions={inlineActions}
           history={history}
           edit={form !== false}
+          {...overrides}
+          {...(rowActions === undefined ? {} : { rowActions })}
+          {...(bulkActions === undefined ? {} : { bulkActions })}
+          {...(exporter === undefined ? {} : { exporter })}
+          {...(columnMenu === undefined ? {} : { columnMenu })}
+          {...(savedViews === undefined ? {} : { savedViews })}
           {...(filterUi === undefined ? {} : { filterUi })}
           {...(filterToolbar === undefined ? {} : { filterToolbar })}
           {...(selectionBar === undefined ? {} : { selectionBar })}
@@ -358,14 +430,7 @@ function ResourcePage<T, Id, F>({
           )}
         </>
       ) : null}
-    </PageFrame>
-  )
-  return tabs ? (
-    <Tabs value={snapshot.state.scope ?? null} onValueChange={(scope) => view.setScope(scope ?? undefined)}>
-      {content}
-    </Tabs>
-  ) : (
-    content
+    </ScreenFrame>
   )
 }
 

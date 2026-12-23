@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test } from "vitest"
 
-import { effectiveAgent, type AgentRef, type AttemptView, type Liveness } from "@/lib/agent-task-types"
+import { effectiveAgent, type AgentRef, type AttemptView, Liveness } from "@/lib/agent-task-types"
 import { AgentBadge, agentBadgeLabelsEs } from "@/components/ui/agent-badge"
 import type { StatusTone } from "@/components/ui/status-pill"
 import { LivenessIndicator, livenessLabels, livenessLabelsEs, livenessTones } from "@/components/ui/liveness-indicator"
@@ -99,7 +99,7 @@ test.each(livenessCases)("liveness %s is %s and shows the time since the last ac
   expect(pill.textContent).toBe(livenessLabels[liveness])
   expect(pill.dataset.tone).toBe(tone)
   expect(livenessTones[liveness]).toBe(tone)
-  expect(pill.hasAttribute("data-pulse")).toBe(liveness === "running")
+  expect(pill.hasAttribute("data-pulse")).toBe(liveness === Liveness.running)
   const activity = root.querySelector("[data-slot=liveness-activity]")
   expect(activity?.textContent ?? undefined).toBe(ago && `last activity ${ago}`)
   expect(activity?.querySelector("time")?.getAttribute("datetime") ?? undefined).toBe(at && new Date(at).toISOString())

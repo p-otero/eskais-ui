@@ -1,4 +1,4 @@
-import { hashKey, keepPreviousData, type QueryKey } from "@tanstack/react-query"
+import { hashKey, keepPreviousData, type QueryKey } from "@tanstack/query-core"
 
 /**
  * A query's `placeholderData`: what it showed stays while the next page, filter or text loads, but only if the query

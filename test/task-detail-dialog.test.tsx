@@ -11,6 +11,7 @@ import type { TaskView } from "@/lib/agent-task-types"
 import { axeViolations } from "./axe"
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
 import { settle } from "./overlay-helpers"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 const task = sampleTasks.find((candidate) => candidate.id === "T-014") ?? sampleTasks[0]!
@@ -97,7 +98,7 @@ test("an agent presses a control in the header slot and closes the dialog", asyn
   const onClose = vi.fn()
   render(<Detail onClose={onClose} renderHeader={() => <Button onClick={onHistory}>Branch history</Button>} />)
   await settle(20)
-  const dialog = agent.snapshot().find((entry) => entry.component === "dialog")
+  const dialog = agent.snapshot().find(isComponent("dialog"))
   expect(dialog?.label).toContain(task.title)
   expect(dialog?.buttons).toContain("Branch history")
   const pressed = await agent.act({ steps: [{ ref: "Branch history", action: "press" }] })

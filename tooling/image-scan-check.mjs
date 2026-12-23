@@ -48,9 +48,10 @@ async function open(page, origin, { width, mode, reducedMotion = "no-preference"
     },
     { dark: mode === "dark", set: attributes },
   )
-  await page.waitForFunction(() =>
-    [...document.querySelectorAll("[data-slot=image-scan-image]")].every((image) => image.complete),
-  )
+  await page.waitForFunction(() => {
+    const images = [...document.querySelectorAll("[data-slot=image-scan-image]")]
+    return images.length > 0 && images.every((image) => image.complete)
+  })
   await settle(page)
 }
 
@@ -66,9 +67,26 @@ async function overflow(page) {
   })
 }
 
+async function regionsAtRest(element) {
+  const root = element.querySelector("[data-slot=image-scan]")
+  const image = element.querySelector("[data-slot=image-scan-image]")
+  const ratioApplied = () =>
+    image.complete &&
+    image.naturalHeight > 0 &&
+    Math.abs(Number(root.style.getPropertyValue("--image-scan-ratio")) - image.naturalWidth / image.naturalHeight) <
+      1e-6
+  while (!ratioApplied()) await new Promise(requestAnimationFrame)
+  const moving = () =>
+    [...element.querySelectorAll("[data-slot=image-scan-region]")].flatMap((region) => region.getAnimations())
+  for (let pending = moving(); pending.length > 0; pending = moving()) {
+    await Promise.allSettled(pending.map((animation) => animation.finished))
+  }
+}
+
 async function regions(page, testid) {
   const section = page.getByTestId(testid)
   await section.scrollIntoViewIfNeeded()
+  await section.evaluate(regionsAtRest)
   const measured = await section.evaluate((element) => {
     const frame = element.querySelector("[data-slot=image-scan-frame]")
     const rect = frame.getBoundingClientRect()
@@ -87,21 +105,29 @@ async function regions(page, testid) {
         return {
           name: region.textContent.trim(),
           box: { x: box.left - left, y: box.top - top, width: box.width, height: box.height },
-          centre: { x: (visible.left + visible.right) / 2, y: (visible.top + visible.bottom) / 2 },
+          inFrame: {
+            x: (visible.left + visible.right) / 2 - rect.left,
+            y: (visible.top + visible.bottom) / 2 - rect.top,
+          },
         }
       }),
     }
   })
-  for (const region of measured.regions) {
-    const png = await page.screenshot({ clip: { x: region.centre.x - 1, y: region.centre.y - 1, width: 2, height: 2 } })
-    region.colour = await page.evaluate(async (base64) => {
+  const png = await section.locator("[data-slot=image-scan-frame]").screenshot()
+  const colours = await page.evaluate(
+    async ({ base64, points }) => {
       const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob())
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
       const context = canvas.getContext("2d")
       context.drawImage(bitmap, 0, 0)
-      return Array.from(context.getImageData(0, 0, 1, 1).data.slice(0, 3))
-    }, png.toString("base64"))
-  }
+      const scale = devicePixelRatio
+      return points.map(({ x, y }) =>
+        Array.from(context.getImageData(Math.floor(x * scale), Math.floor(y * scale), 1, 1).data.slice(0, 3)),
+      )
+    },
+    { base64: png.toString("base64"), points: measured.regions.map((region) => region.inFrame) },
+  )
+  for (const [index, region] of measured.regions.entries()) region.colour = colours[index]
   return measured
 }
 
@@ -248,6 +274,18 @@ await withShowcaseE2E(
             const label = `${String(width)} px reduced motion`
             const running = await runningAnimations(page)
             check(`${label}: no animation runs`, running.length === 0, JSON.stringify(running))
+            const delays = await page.evaluate(() => [
+              ...new Set(
+                [...document.querySelectorAll("[data-slot=image-scan-region]")].map(
+                  (region) => getComputedStyle(region).transitionDelay,
+                ),
+              ),
+            ])
+            check(
+              `${label}: the regions appear together`,
+              delays.every((delay) => /^(0s,? ?)+$/.test(delay)),
+              delays.join(" | "),
+            )
             const sweep = await page
               .getByTestId("indeterminate")
               .evaluate(

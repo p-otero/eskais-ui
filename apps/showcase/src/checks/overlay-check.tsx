@@ -128,7 +128,10 @@ function ThirdPartyModal({ onClose }: { onClose: (reason: string) => void }) {
   )
 }
 
-function HandOff({ by }: { by: "trigger" | "controller" }) {
+const HandOffBy = { trigger: "trigger", controller: "controller" } as const
+type HandOffBy = (typeof HandOffBy)[keyof typeof HandOffBy]
+
+function HandOff({ by }: { by: HandOffBy }) {
   const [first] = useState(() => createDialogController())
   const [second] = useState(() => createDialogController())
   const suffix = by === "controller" ? " by controller" : ""
@@ -150,7 +153,7 @@ function HandOff({ by }: { by: "trigger" | "controller" }) {
           setTimeout(() => setThirdParty(true), 300)
         }}
       >
-        {by === "trigger" ? <DialogTrigger>Open handoff dialog</DialogTrigger> : null}
+        {by === HandOffBy.trigger ? <DialogTrigger>Open handoff dialog</DialogTrigger> : null}
         <DialogBackdrop />
         <DialogContent>
           <DialogHeader>

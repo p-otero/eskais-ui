@@ -9,7 +9,7 @@ export default function AppSdkPermissionsGuide() {
       <DocTitle
         eyebrow="App SDK"
         title="Permissions and navigation"
-        description="Who may do what in your own words, one manifest for every way around the app, and the keys that go with it."
+        description="Who may do what from the permissions the backend sends, one manifest for every way around the app, and the keys that go with it."
       />
       <AppSdkDemoLink />
       <AppSdkPermissions />

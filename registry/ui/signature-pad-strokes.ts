@@ -1,4 +1,5 @@
 import { SIGNATURE_FONT, estimatedSize, paintTyped, typedBaseline } from "@/components/ui/signature-pad-ink"
+import { PointerType } from "@/lib/change-reason"
 
 /** A point of a stroke: `x` and `y` as fractions of the pad's width and height, `pressure` from 0 to 1. */
 type SignaturePoint = { x: number; y: number; pressure: number }
@@ -38,7 +39,7 @@ function strokeWidth(pressure: number, lineWidth: number) {
 }
 
 function pressureOf(event: PointerEvent) {
-  if (event.pointerType !== "pen" || event.pressure <= 0) return MOUSE_PRESSURE
+  if (event.pointerType !== PointerType.pen || event.pressure <= 0) return MOUSE_PRESSURE
   return event.pressure
 }
 

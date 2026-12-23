@@ -1,6 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import { ErrorReason, formPath, restErrors, ServiceErrorKind, springErrors } from "../../src/index.ts"
+import { ErrorReason, restErrors, ServiceErrorKind } from "../../src/index.ts"
+import { springErrors } from "../../src/entry/spring.ts"
+import { formPath } from "../../src/errors/formats.ts"
 import { restErrorResponse, springErrorResponse } from "../../src/next/server/index.ts"
 
 describe("formPath and the server's preset writers", () => {

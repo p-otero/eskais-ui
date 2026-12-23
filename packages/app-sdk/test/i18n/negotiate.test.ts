@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 
-import { negotiateLocale, pickLocale } from "../../src/index.ts"
+import { negotiateLocale, pickLocale } from "../../src/i18n/negotiate.ts"
 
 describe("negotiateLocale", () => {
   test("picks by quality, then order, matching a region to its language", () => {

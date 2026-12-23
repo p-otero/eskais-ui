@@ -14,12 +14,12 @@ const areas = [
   {
     to: "/docs/app-sdk-permissions",
     title: "Permissions and navigation",
-    line: "roles in your own words, the nav manifest, shortcuts",
+    line: "permissions from GET /me, pending runs, the nav manifest, shortcuts",
   },
   {
     to: "/docs/app-sdk-forms",
     title: "Forms and flows",
-    line: "drafts and their guards, multi-step flows, capabilities, consent",
+    line: "drafts and their guards, multi-step flows, conditions on a record, consent",
   },
   {
     to: "/docs/app-sdk-files",
@@ -39,7 +39,12 @@ const areas = [
   {
     to: "/docs/app-sdk-i18n",
     title: "Languages and formatting",
-    line: "catalogs, strict locales, dates, money and sizes",
+    line: "words, checked translations, dates, money and sizes",
+  },
+  {
+    to: "/docs/app-sdk-adopt",
+    title: "Adopting it in an app that works",
+    line: "what app-sdk adopt finds, what each step costs, tests that leave the browser",
   },
 ] as const
 

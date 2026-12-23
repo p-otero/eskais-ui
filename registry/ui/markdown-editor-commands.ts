@@ -5,9 +5,23 @@ import { dispatchLineChanges, headingLevel, setHeading } from "@/components/ui/m
 import { wikilinkText } from "@/components/ui/markdown-syntax"
 import { keysOf } from "@/lib/narrow"
 
-type InlineFormat = "bold" | "italic" | "strikethrough" | "code"
-type LineFormat = "heading" | "quote" | "bulletList" | "orderedList" | "taskList"
-type MarkdownFormat = InlineFormat | LineFormat | "link"
+export const InlineFormat = {
+  bold: "bold",
+  italic: "italic",
+  strikethrough: "strikethrough",
+  code: "code",
+} as const
+export type InlineFormat = (typeof InlineFormat)[keyof typeof InlineFormat]
+export const LineFormat = {
+  heading: "heading",
+  quote: "quote",
+  bulletList: "bulletList",
+  orderedList: "orderedList",
+  taskList: "taskList",
+} as const
+export type LineFormat = (typeof LineFormat)[keyof typeof LineFormat]
+const LINK_FORMAT = "link"
+type MarkdownFormat = InlineFormat | LineFormat | typeof LINK_FORMAT
 
 const INLINE_MARKERS: Record<InlineFormat, string> = { bold: "**", italic: "_", strikethrough: "~~", code: "`" }
 const LINE_PREFIXES: Record<LineFormat, { add: string; match: RegExp }> = {
@@ -18,7 +32,7 @@ const LINE_PREFIXES: Record<LineFormat, { add: string; match: RegExp }> = {
   taskList: { add: "- [ ] ", match: /^[-*+] \[[ xX]\] / },
 }
 
-const FORMATS: MarkdownFormat[] = [...keysOf(INLINE_MARKERS), ...keysOf(LINE_PREFIXES), "link"]
+const FORMATS: MarkdownFormat[] = [...keysOf(INLINE_MARKERS), ...keysOf(LINE_PREFIXES), LINK_FORMAT]
 
 const isInlineFormat = (format: MarkdownFormat): format is InlineFormat => format in INLINE_MARKERS
 
@@ -132,8 +146,8 @@ function toggleLines(view: EditorView, format: LineFormat) {
 function toggleFormat(view: EditorView, format: MarkdownFormat) {
   if (!FORMATS.includes(format)) throw new RangeError(`Unknown format "${format}". Formats: ${FORMATS.join(", ")}.`)
   if (view.state.readOnly) return false
-  if (format === "heading") return setHeading(view, headingLevel(view.state) ? 0 : 2)
-  if (format === "link") {
+  if (format === LineFormat.heading) return setHeading(view, headingLevel(view.state) ? 0 : 2)
+  if (format === LINK_FORMAT) {
     const range = view.state.selection.main
     const text = view.state.sliceDoc(range.from, range.to)
     const insert = `[${text}](url)`
@@ -198,7 +212,12 @@ function wrapSelection(view: EditorView, before: string, after = before) {
 }
 
 /** Blocks the slash menu and the handle insert: a fenced code block, a two-column table and a thematic break. */
-type MarkdownBlockKind = "codeBlock" | "table" | "divider"
+export const MarkdownBlockKind = {
+  codeBlock: "codeBlock",
+  table: "table",
+  divider: "divider",
+} as const
+export type MarkdownBlockKind = (typeof MarkdownBlockKind)[keyof typeof MarkdownBlockKind]
 
 const BLOCKS: Record<MarkdownBlockKind, { text: string; caret: number }> = {
   codeBlock: { text: "```\n\n```", caret: 4 },
@@ -268,4 +287,4 @@ export {
   toggleFormat,
   wrapSelection,
 }
-export type { MarkdownBlockKind, MarkdownFormat }
+export type { MarkdownFormat }

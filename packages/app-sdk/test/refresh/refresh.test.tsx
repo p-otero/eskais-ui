@@ -3,24 +3,14 @@ import { act, renderHook, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
 import { describe, expect, test } from "vitest"
 
-import {
-  createSession,
-  defineResource,
-  holdNewRows,
-  memoryService,
-  NewRows,
-  refreshPolicy,
-  SortDirection,
-  type Page,
-} from "../../src/index.ts"
-import {
-  DataLayer,
-  heldRead,
-  invalidateResource,
-  newRowsOf,
-  refreshOptions,
-  useResourceList,
-} from "../../src/react/index.ts"
+import { data, defineApp, defineResource, memoryService, SortDirection, textField, type Page } from "../../src/index.ts"
+import { holdNewRows } from "../../src/refresh/new-rows.ts"
+import { NewRows } from "../../src/core/constants.ts"
+import { refreshPolicy } from "../../src/entry/blocks.ts"
+import { DataLayer, useResourceList } from "../../src/react/index.ts"
+import { heldRead, newRowsOf } from "../../src/react/new-rows.ts"
+import { invalidateResource } from "../../src/react/index.ts"
+import { refreshOptions } from "../../src/react/polling.ts"
 import { isFunction } from "../../src/core/guards.ts"
 import { backoffice } from "../fixtures.ts"
 import { spanish } from "../fixtures/locales.ts"
@@ -83,7 +73,16 @@ describe("holdNewRows", () => {
 describe("refresh policy", () => {
   test("a resource's policy and a list's own over it", () => {
     const service = memoryService(z.object({ id: z.number(), name: z.string() }), { rows: [] })
-    const plain = defineResource<Row>()({ key: "plain", service })
+    const plain = defineResource<Row>()("plain", {
+      one: "Row",
+      other: "Rows",
+      service,
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
+    })
     expect(plain.refresh).toEqual({
       onFocus: false,
       onReconnect: true,
@@ -91,9 +90,15 @@ describe("refresh policy", () => {
       staleTime: 30_000,
       newRows: NewRows.hold,
     })
-    const live = defineResource<Row>()({
-      key: "live",
+    const live = defineResource<Row>()("live", {
+      one: "Row",
+      other: "Rows",
       service,
+      title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
       staleTime: 5_000,
       refresh: { onFocus: true, interval: 10_000 },
     })
@@ -157,9 +162,9 @@ describe("useResourceList", () => {
   test("a background reload holds new rows behind showNewRows, and changed rows update in place", async () => {
     const { customers, customerService } = backoffice({ count: 3 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: null })
+    const app = defineApp()
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <DataLayer locale={spanish} client={client} session={session}>
+      <DataLayer locale={spanish} client={client} app={app} user={null}>
         {children}
       </DataLayer>
     )

@@ -1,11 +1,5 @@
-import {
-  defineImport,
-  httpServiceError,
-  ImportMode,
-  ImportRowAction,
-  ServiceFailure,
-  type ServerImport,
-} from "@eskais/app-sdk"
+import { defineImport, ImportMode, ImportRowAction, type ServerImport } from "@eskais/app-sdk/files"
+import { httpServiceError, ServiceFailure } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import { customers, products } from "./resources"

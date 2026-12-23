@@ -5,7 +5,15 @@ type Graph = {
   dependents: (entries: Iterable<string>) => Set<string>
 }
 type Changed = { status: string; path: string }
-type PerfSelection = { all: boolean; labels: string[]; layers: string[]; vitals: string[]; bundles: string[] }
+type PerfSelection = {
+  all: boolean
+  labels: string[]
+  layers: string[]
+  firstScreens: string[]
+  vitals: string[]
+  bundles: string[]
+  appSdkEntries: string[]
+}
 type Shard = { suite: "showcase" | "compiler"; shard: string; checks: string; minutes: number }
 type Plan = {
   full: boolean
@@ -16,7 +24,8 @@ type Plan = {
   checks: { showcase: string[]; compiler: string[] }
   shards: Shard[]
   perf: "all" | PerfSelection
-  jobs: Record<"consumer" | "mockup" | "site" | "next" | "perf" | "screenshots", boolean>
+  perfParts: string[]
+  jobs: Record<"consumer" | "mockup" | "site" | "next" | "adoption" | "perf" | "screenshots", boolean>
   why: Record<string, string[]>
 }
 
@@ -28,6 +37,10 @@ export declare function select(options: {
   read?: (file: string) => string
   base?: (file: string) => string
 }): Plan
+export declare function checkCoverage(
+  graph: Graph,
+  read: (file: string) => string,
+): { coverage: Map<string, { demos: string[]; scenarios: string[]; files: Set<string> }> }
 export declare function derivedGlobals(
   graph: Graph,
   registry: ReturnType<typeof registryItems>,

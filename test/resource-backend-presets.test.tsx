@@ -8,9 +8,9 @@ import {
   ifMatchVersion,
   memoryRouter,
   restService,
-  springService,
   type VersionTransport,
 } from "@eskais/app-sdk"
+import { springService } from "@eskais/app-sdk/spring"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
@@ -20,13 +20,14 @@ import { z } from "zod"
 
 import { ResourceForm } from "@/components/ui/resource-form"
 import { ToastStack } from "@/components/ui/toast"
+import { data, text, number } from "@/components/ui/fields"
 
 afterEach(cleanup)
 
 const product = z.object({
   id: z.number(),
-  name: z.string().meta({ title: "Nombre" }),
-  price: z.number().min(0).meta({ title: "Precio" }),
+  name: z.string(),
+  price: z.number().min(0),
   version: z.number(),
 })
 type Product = z.infer<typeof product>
@@ -73,7 +74,7 @@ function backend(style: ErrorFormat, { versioned = true }: { versioned?: boolean
     const method = init?.method ?? "GET"
     const headers = new Headers(init?.headers)
     const etag = { ETag: `"${String(server.row.version)}"` }
-    if (method === "GET") return Promise.resolve(json(server.row, 200, etag))
+    if (method === HttpMethod.get) return Promise.resolve(json(server.row, 200, etag))
     const body = bodyOf(init)
     if (body.name === "")
       return Promise.resolve(
@@ -112,13 +113,17 @@ function backend(style: ErrorFormat, { versioned = true }: { versioned?: boolean
           ...(versioned ? { version } : {}),
           updateMethod: HttpMethod.put,
         })
-  const products = defineResource<Product>()({
-    key: "products",
-    label: { one: "Producto", other: "Productos" },
-    schema: product,
+  const products = defineResource("products", {
+    one: "Producto",
+    other: "Productos",
     service,
     title: (row) => row.name,
-    fields: [{ key: "name" }, { key: "price" }],
+    fields: {
+      id: data(z.number()),
+      name: text({ label: "Nombre" }),
+      price: number({ label: "Precio", required: true, min: 0 }),
+      version: number({ readOnly: true }),
+    },
   })
   const colleagueSaves = () => {
     server.row = { ...server.row, price: 120, version: server.row.version + 1 }
@@ -148,7 +153,7 @@ describe("ResourceForm over real backend shapes", () => {
       const name = await screen.findByRole("textbox", { name: "Nombre" })
       colleagueSaves()
       fireEvent.input(name, { target: { value: "Silla nórdica" } })
-      fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+      fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
       const dialog = await screen.findByRole("dialog", { name: "Silla ha cambiado mientras editabas" })
       expect(within(dialog).getByRole("radiogroup", { name: "Conservar en Nombre" })).toBeTruthy()
       expect(within(dialog).queryAllByRole("radiogroup", { name: "Conservar en Precio" })).toHaveLength(
@@ -168,7 +173,7 @@ describe("ResourceForm over real backend shapes", () => {
     )
     const name = await screen.findByRole("textbox", { name: "Nombre" })
     fireEvent.input(name, { target: { value: "" } })
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
     expect(await screen.findByText("Nombre es obligatorio.")).toBeTruthy()
     expect(screen.queryByText("Name is required.")).toBeNull()
   })
@@ -182,7 +187,7 @@ describe("ResourceForm over real backend shapes", () => {
     )
     const name = await screen.findByRole("textbox", { name: "Nombre" })
     fireEvent.input(name, { target: { value: "Silla nórdica" } })
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }))
+    fireEvent.click(screen.getByRole("button", { name: "Guardar cambios" }))
     expect(await screen.findByText("Vuelve a abrir el registro antes de guardarlo.")).toBeTruthy()
   })
 })

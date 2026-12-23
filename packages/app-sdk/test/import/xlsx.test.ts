@@ -1,14 +1,8 @@
 import { describe, expect, test } from "vitest"
 
-import {
-  defineImport,
-  FileFormat,
-  FileReadError,
-  readImportFile,
-  readXlsx,
-  toXlsx,
-  type SheetColumn,
-} from "../../src/index.ts"
+import { defineImport, FileFormat, readXlsx, toXlsx, type SheetColumn } from "../../src/entry/files.ts"
+import { FileReadError } from "../../src/files/bytes.ts"
+import { readImportFile } from "../../src/import/xlsx.ts"
 import { readZip, writeZip } from "../../src/files/zip.ts"
 import { DateShape, serialDate } from "../../src/import/xlsx-read.ts"
 import { backoffice, CustomerStatus } from "../fixtures.ts"

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
-import { useState } from "react"
+import { useState, type ComponentProps } from "react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import { List, ListItem } from "@/components/ui/list-item"
@@ -23,7 +23,7 @@ function Rows({
   checkable = false,
 }: {
   onOpen?: (id: string) => void
-  virtualize?: boolean | "auto"
+  virtualize?: ComponentProps<typeof List>["virtualize"]
   count?: number
   checkable?: boolean
 }) {

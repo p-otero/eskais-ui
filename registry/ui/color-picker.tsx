@@ -1,5 +1,6 @@
 "use client"
 
+import { AreaGamut } from "@/lib/oklch-gamut"
 import {
   ColorPicker as ColorPickerPrimitive,
   ColorPickerArea as ColorPickerAreaPrimitive,
@@ -34,8 +35,9 @@ import { fieldSurfaceClassName } from "@/components/ui/field"
 import { ControlTooltip, type ControlTooltipOption } from "@/components/ui/tooltip"
 import { useColorAreaCanvas } from "@/components/ui/use-color-area-canvas"
 import { useHeldColor, type Ending } from "@/components/ui/use-held-color"
-import type { AreaGamut } from "@/lib/oklch-gamut"
+
 import { cnState } from "@/lib/utils"
+import { Orientation } from "@/lib/orientation"
 
 type ColorPickerLabels = {
   /** Names the text field that takes any CSS colour. */
@@ -96,7 +98,7 @@ function ColorPicker({ className, children, labels, controller, ...props }: Colo
     </>
   )
   return (
-    <GamutContext value={props.gamut === "p3" ? "p3" : "srgb"}>
+    <GamutContext value={props.gamut === AreaGamut.p3 ? "p3" : "srgb"}>
       <ColorPickerPrimitive
         className={cnState("flex w-full flex-col gap-items", className)}
         controller={picker}
@@ -251,7 +253,7 @@ function ColorPickerSlider({
   const release = useReleaseHandlers({ onPointerUpCapture, onPointerCancelCapture }, (event, rect) => {
     const { channel, orientation } = event.currentTarget.dataset
     if (!channel) return {}
-    return { [channel]: orientation === "vertical" ? up(event, rect) : across(event, rect) }
+    return { [channel]: orientation === Orientation.vertical ? up(event, rect) : across(event, rect) }
   })
   return (
     <ColorPickerSliderPrimitive

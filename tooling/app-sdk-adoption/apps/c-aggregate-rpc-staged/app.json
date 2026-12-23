@@ -1,0 +1,23 @@
+{
+  "id": "c-aggregate-rpc-staged",
+  "base": "c-aggregate-rpc",
+  "title": "Projects over an aggregated, RPC backend, at stages 0 and 1",
+  "kind": "migration",
+  "summary": "The same projects app moved only as far as stages 0 and 1: its RPC calls become actions it runs as `app.as(user)`, then its one payload with the ETag a `defineQuery` that keeps the last data on a 304. No `DataLayer`, no appearance block, no TanStack Query.",
+  "steps": [
+    {
+      "id": "01-actions",
+      "title": "Stage 0: the RPC calls as actions, run as the app's user",
+      "piece": "defineAction({ run }) over the app's call + defineApp + app.as(user).run",
+      "doc": "adopting.md, Stages 0 and 1",
+      "patterns": ["handWrite", "errorBody"]
+    },
+    {
+      "id": "02-query",
+      "title": "Stage 1: the whole state as a defineQuery with its ETag",
+      "piece": "defineQuery({ read }) answering QueryAnswer.unchanged on a 304",
+      "doc": "data-and-services.md, Reads that aren't lists",
+      "patterns": ["etagRead"]
+    }
+  ]
+}

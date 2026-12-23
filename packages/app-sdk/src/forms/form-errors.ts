@@ -29,10 +29,6 @@ export function formErrorTexts(error: AppError, errors: Errors, options: FormErr
   return { fields, root }
 }
 
-/** What a form's submit came to: `done`, `partial` (it stays open with a message) or `failed` (errors on its fields). */
-export const FormOutcome = { done: "done", partial: "partial", failed: "failed" } as const
-export type FormOutcome = (typeof FormOutcome)[keyof typeof FormOutcome]
-
 /** Retried with the form's values and `input` over them: `{ skipConflicts: true }`. */
 export type ActionFormRetry = { label: Text; input: Readonly<Record<string, unknown>> }
 

@@ -9,6 +9,8 @@ import { attachments as attachmentsPrimitive } from "@/components/ui/attachments
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -135,11 +137,9 @@ test("an agent can open an attachment by id", async () => {
   render(<AttachmentStrip aria-label="Attachments" attachments={files} />)
   await settle()
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
-  const strip = components.find((entry) => entry.component === "attachments")
+  const strip = components.find(isComponent("attachments"))
   expect(strip?.label).toBe("Attachments")
   expect(strip?.actions).toContain("openAttachment")
 

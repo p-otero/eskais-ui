@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import {
   killSwitch,
   type KillSwitchDisplay,
-  type KillSwitchState,
+  KillSwitchState,
   type KillSwitchStore,
 } from "@/components/ui/kill-switch-primitive"
 import { Spinner } from "@/components/ui/spinner"
@@ -105,7 +105,9 @@ function KillSwitch({ state, onStop, onResume, onWithdraw, text, className }: Ki
           statusRef={status}
           text={text}
           onResume={onResume}
-          canWithdraw={store.order === "unsent" || (state === "unsent" && onWithdraw !== undefined)}
+          canWithdraw={
+            store.order === KillSwitchState.unsent || (state === KillSwitchState.unsent && onWithdraw !== undefined)
+          }
           stop={(event) => api.stop(event)}
           withdraw={(event) => api.withdraw(event)}
         />
@@ -136,7 +138,11 @@ function KillSwitchBody({
 }) {
   const { display, busy } = store
   useAnnounceChange(display, () => statusRef.current?.textContent ?? undefined, { assertive: urgent.has(display) })
-  const stoppable = display === "running" || display === "unknown" || display === "unsent" || display === "sending"
+  const stoppable =
+    display === KillSwitchState.running ||
+    display === KillSwitchState.unknown ||
+    display === KillSwitchState.unsent ||
+    display === "sending"
   const current = look[display]
   return (
     <>
@@ -152,14 +158,14 @@ function KillSwitchBody({
         {current.icon === null ? null : <span aria-hidden="true">{current.icon}</span>}
         <span>{text.status[display]}</span>
       </p>
-      {stoppable || display === "stopping" ? (
+      {stoppable || display === KillSwitchState.stopping ? (
         <div ref={focusRootWhenLeaving} className="flex flex-wrap items-center gap-items">
           <Button
             variant="destructive"
             size="lg"
             data-agent-hidden=""
             className="min-w-0 flex-1 pointer-coarse:h-(--control-height-touch)"
-            loading={busy || display === "stopping"}
+            loading={busy || display === KillSwitchState.stopping}
             disabled={!stoppable}
             focusableWhenDisabled
             onClick={(event) => {
@@ -167,9 +173,9 @@ function KillSwitchBody({
             }}
           >
             <OctagonXIcon />
-            {display === "unsent" ? text.retry : text.stop}
+            {display === KillSwitchState.unsent ? text.retry : text.stop}
           </Button>
-          {display === "unsent" && canWithdraw && !busy ? (
+          {display === KillSwitchState.unsent && canWithdraw && !busy ? (
             <Button
               variant="outline"
               size="lg"
@@ -184,7 +190,7 @@ function KillSwitchBody({
           ) : null}
         </div>
       ) : null}
-      {display === "stopped" && onResume && text.resume !== undefined ? (
+      {display === KillSwitchState.stopped && onResume && text.resume !== undefined ? (
         <div data-agent-hidden="" className="flex">
           <ConfirmDialog
             trigger={

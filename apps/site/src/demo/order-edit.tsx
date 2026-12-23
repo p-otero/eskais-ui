@@ -1,5 +1,6 @@
-import { DraftPersist, FlushOn, FormLayout, type DraftOptions, type Resource } from "@eskais/app-sdk"
-import { useResource, useResourceLayer } from "@eskais/app-sdk/react"
+import { DraftPersist, FlushOn, type DraftOptions } from "@eskais/app-sdk/features"
+import { FormLayout, type Resource } from "@eskais/app-sdk"
+import { useResource, useResourceLayer, useText } from "@eskais/app-sdk/react"
 import { UserPenIcon } from "lucide-react"
 import { useState } from "react"
 
@@ -11,7 +12,6 @@ import { ResourceForm } from "@/components/ui/resource-form"
 
 import type { Order } from "./schemas"
 import { orderService } from "./services"
-import { useText } from "./use-text"
 
 const draft: Omit<DraftOptions, "key"> = {
   guard: true,

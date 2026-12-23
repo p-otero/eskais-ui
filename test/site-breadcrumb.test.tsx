@@ -3,6 +3,7 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import { SiteDocsLayout } from "../apps/site/src/docs/docs-layout"
+import { isComponent } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -35,7 +36,7 @@ test("every crumb but the current page is a link agents can follow to its route"
     ["Foundations", "/docs/components/#foundations"],
   ])
 
-  const followable = agent.snapshot().filter((entry) => entry.component === "link" && !entry.offPage)
+  const followable = agent.snapshot().filter((entry) => isComponent("link")(entry) && !entry.offPage)
   expect(followable.map((entry) => [entry.label, entry.actions])).toEqual(
     expect.arrayContaining([
       ["Docs", ["follow"]],

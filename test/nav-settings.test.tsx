@@ -1,13 +1,12 @@
+import { defineLocale, defineValues } from "@eskais/app-sdk"
+import { defineNotificationPreferences } from "@eskais/app-sdk/live"
 import {
-  createSession,
-  defineLocale,
-  defineNotificationPreferences,
   defineSettings,
   memoryPreferences,
   SettingsScope,
   type PreferencesStore,
   type Settings,
-} from "@eskais/app-sdk"
+} from "@eskais/app-sdk/settings"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react"
@@ -18,22 +17,18 @@ import type { ReactNode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { choice, number, text } from "@/components/ui/fields"
 import { notificationMatrixAgent } from "@/components/ui/nav-notification-matrix-primitive"
 import { NavSettings } from "@/components/ui/nav-settings"
 import { ToastStack } from "@/components/ui/toast"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
 const Density = { comfortable: "comfortable", compact: "compact" } as const
-
-const schema = z.object({
-  density: z.enum(Density),
-  pageSize: z.number().int().min(10).max(100),
-  email: z.email().or(z.literal("")),
-})
 
 const defaults = { density: Density.comfortable, pageSize: 25, email: "" }
 
@@ -50,9 +45,9 @@ const locale = defineLocale("es", {
   },
 })
 
-function Layer({ children, session }: { children: ReactNode; session?: Parameters<typeof DataLayer>[0]["session"] }) {
+function Layer({ children }: { children: ReactNode }) {
   return (
-    <DataLayer locale={locale} {...(session ? { session } : {})}>
+    <DataLayer locale={locale}>
       {children}
       <ToastStack labels={{ close: "Cerrar" }} />
     </DataLayer>
@@ -60,7 +55,22 @@ function Layer({ children, session }: { children: ReactNode; session?: Parameter
 }
 
 function settingsIn(storage: PreferencesStore = memoryPreferences(), scope: SettingsScope = SettingsScope.user) {
-  return defineSettings({ id: "preferences", schema, defaults, storage, scope, crossTab: false })
+  return defineSettings({
+    id: "preferences",
+    label: "Preferencias",
+    fields: {
+      density: choice(defineValues({ comfortable: "Cómoda", compact: "Compacta" }), {
+        label: "Densidad",
+        required: true,
+      }),
+      pageSize: number({ label: "Filas por página", required: true, integer: true, min: 10, max: 100 }),
+      email: text({ label: "Correo de avisos", schema: z.email().or(z.literal("")) }),
+    },
+    defaults,
+    storage,
+    scope,
+    crossTab: false,
+  })
 }
 
 afterEach(cleanup)
@@ -107,10 +117,26 @@ describe("NavSettings", () => {
   })
 
   test("app-wide settings the session may not change are read-only with why", () => {
-    const session = createSession({ user: {}, can: () => ({ allowed: false, reason: "Solo administración." }) })
+    const settings = defineSettings({
+      id: "preferences",
+      label: "Preferencias",
+      fields: {
+        density: choice(defineValues({ comfortable: "Cómoda", compact: "Compacta" }), {
+          label: "Densidad",
+          required: true,
+        }),
+        pageSize: number({ label: "Filas por página", required: true, integer: true, min: 10, max: 100 }),
+        email: text({ label: "Correo de avisos", schema: z.email().or(z.literal("")) }),
+      },
+      defaults,
+      storage: memoryPreferences(),
+      scope: SettingsScope.app,
+      crossTab: false,
+      can: () => ({ allowed: false, reason: "Solo administración." }),
+    })
     render(
-      <Layer session={session}>
-        <NavSettings settings={settingsIn(memoryPreferences(), SettingsScope.app)} />
+      <Layer>
+        <NavSettings settings={settings} />
       </Layer>,
     )
     expect(screen.getByText("Solo administración.")).toBeTruthy()
@@ -224,9 +250,7 @@ describe("NavSettings with notification preferences", () => {
     const preferences = alertPreferences()
     render(<Alerts settings={preferences} />)
     await screen.findByRole("table")
-    const entries = agent
-      .snapshot()
-      .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+    const entries = agent.snapshot().filter(isOnPage)
     for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
     const labels = entries.map((entry) => entry.label)
     for (const label of ["Pedido vencido — Sonido", "Menciones — Aviso del sistema", "Silenciar Menciones"])

@@ -7,6 +7,7 @@ import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/component
 import { Skeleton } from "@/components/ui/skeleton"
 
 import { linkTo } from "../router"
+import { repositoryUrl } from "../site"
 import {
   AgentSafetyLive,
   DocumentViewerPoster,
@@ -22,6 +23,8 @@ type Piece = {
   title: string
   value: string
   links: readonly { name: string; label: string }[]
+  /** Where a figure in `value` comes from: the benchmark that measures it. */
+  sources?: readonly { href: string; label: string }[]
   poster: ComponentType
   /** The component's own example, which loads only once someone presses Run it here. */
   demo: ComponentType
@@ -72,6 +75,10 @@ const pieces: readonly Piece[] = [
       { name: "git-diff", label: "Git diff" },
       { name: "commit-history", label: "Commit history" },
     ],
+    sources: [
+      { href: `${repositoryUrl}/blob/main/tooling/diff-bench.mjs`, label: "500-file benchmark" },
+      { href: `${repositoryUrl}/blob/main/tooling/git-bench.mjs`, label: "50,000-commit benchmark" },
+    ],
     poster: GitPoster,
     demo: lazy(() => import("../examples/git-diff")),
   },
@@ -107,7 +114,7 @@ function Stage({ piece, live }: { piece: Piece; live: boolean }) {
     <div data-slot="heavy-stage" className="relative mt-auto h-88 rounded-surface narrow:h-72 border bg-muted">
       {live ? (
         <Suspense fallback={<Skeleton className="size-full" />}>
-          <ScrollArea className="absolute! inset-0">
+          <ScrollArea data-scroll-fade="" className="absolute! inset-0">
             <ScrollAreaViewport className="flex px-group py-group">
               <div className="m-auto flex w-full min-w-0 justify-center">
                 <Demo />
@@ -139,6 +146,13 @@ function PieceTile({ piece }: { piece: Piece }) {
             <li key={link.name}>
               <Link {...linkTo(`/docs/components/${link.name}`)} variant="nav">
                 {link.label} docs
+              </Link>
+            </li>
+          ))}
+          {piece.sources?.map((source) => (
+            <li key={source.href}>
+              <Link href={source.href} external variant="nav">
+                {source.label}
               </Link>
             </li>
           ))}

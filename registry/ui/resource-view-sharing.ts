@@ -1,8 +1,9 @@
-import { ViewAudience, type DataLabels, type ViewAudienceEntry } from "@eskais/app-sdk"
+import { ViewAudience } from "@eskais/app-sdk"
+import { type ViewAudienceEntry, type ViewSharingLabels } from "@eskais/app-sdk"
 
 import { isStringArray, stringOf } from "@/lib/narrow"
 
-type SharingWords = DataLabels["viewSharing"]
+type SharingWords = ViewSharingLabels
 
 /** An audience as the share menu names it: its own label, else the catalog's words for its kind. */
 function audienceLabel(entry: ViewAudienceEntry, words: SharingWords): string {

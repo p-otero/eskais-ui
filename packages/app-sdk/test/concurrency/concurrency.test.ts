@@ -1,25 +1,23 @@
 import { describe, expect, test } from "vitest"
 
+import { ConflictChange, TargetKind } from "../../src/index.ts"
+import { defaultChoices } from "../../src/entry/blocks.ts"
+import { EditConflict } from "../../src/index.ts"
 import {
-  ConflictChange,
   ConflictChoice,
   conflictFields,
-  defaultChoices,
   defineErrors,
-  EditConflict,
   ErrorReason,
-  firebaseErrors,
   httpServiceError,
   isEditConflict,
-  isEditConflictError,
   mergeConflict,
   restService,
   ServiceErrorKind,
   serviceError,
-  TargetKind,
-  VersionRead,
-  VersionSend,
 } from "../../src/index.ts"
+import { firebaseErrors } from "../../src/entry/auth.ts"
+import { isEditConflictError } from "../../src/concurrency/concurrency.ts"
+import { VersionRead, VersionSend } from "../../src/core/constants.ts"
 
 type Product = { id: number; name: string; price: number; stock: number }
 

@@ -28,8 +28,10 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { useLocale } from "@/lib/locale"
 import { isRecord, isStringArray } from "@/lib/narrow"
-import { formatCount, type PageSource } from "@/lib/page-source"
+import { formatCount, type PageSource, SourcePosition } from "@/lib/page-source"
 import { cn } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
+import { RequestStatus } from "@/lib/request-status"
 
 type ServerComboboxLabels = {
   trigger: string
@@ -105,6 +107,8 @@ type ServerComboboxBaseProps<T> = {
   /** Opens and closes the list, and focuses the input, from outside. */
   controller?: ComboboxProps["controller"]
   onOpenChange?: ComboboxProps["onOpenChange"]
+  /** Sends the chosen value, or values, with the form it's in. */
+  name?: string
   className?: string
 }
 
@@ -159,7 +163,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     async (query, { signal, page }) => {
       if (page === 0) cursors.current = new Map([[0, null]])
       const position =
-        source.capabilities.position === "cursor"
+        source.capabilities.position === SourcePosition.cursor
           ? { cursor: cursors.current.get(page) ?? null, direction: "forward" as const }
           : { page: page + 1 }
       const result = await source.fetchPage(
@@ -179,13 +183,25 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     labels: Object.fromEntries(values.map((value) => [value, labelOf(value)])),
   })
 
+  // Spec: the text is a search only while it's typed. A choice, or leaving the field, writes the chosen label there,
+  // and the list opened again offers every option, not only the chosen one.
+  const searchFor = (query: string) => {
+    if (query !== "" || options.query !== "") options.setQuery(query)
+  }
+
+  const onOpenChange: ComboboxProps["onOpenChange"] = (open, details) => {
+    props.onOpenChange?.(open, details)
+    if (!open && !details.canceled) searchFor("")
+  }
+
   const root = {
     items: options.items,
     filter: false as const,
     status: options.status,
     disabled,
     controller: props.controller,
-    onOpenChange: props.onOpenChange,
+    onOpenChange,
+    name: props.name,
     itemToLabel: labelOf,
     onQueryChange: (query: string) => {
       options.setQuery(query)
@@ -197,7 +213,7 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
     <ComboboxContent>
       <ComboboxStatus className="sr-only">
         {(state) =>
-          state.status === "error"
+          state.status === RequestStatus.error
             ? labels.error
             : state.loading
               ? labels.loading
@@ -291,9 +307,10 @@ function ServerCombobox<T>({ className, locale: localeProp, ...props }: ServerCo
         props.onValueChange?.(next, changeOf(next === null ? [] : [next]))
       }}
       onQueryChange={(query, { reason }) => {
-        const showsValue = reason === "imperative" && query === (labelledValue === null ? "" : labelOf(labelledValue))
-        if (showsValue && options.query === "") return
-        options.setQuery(query)
+        const isTyped =
+          reason === ChangeReason.inputChange ||
+          (reason === ChangeReason.imperative && query !== (labelledValue === null ? "" : labelOf(labelledValue)))
+        searchFor(isTyped ? query : "")
       }}
     >
       <ComboboxControl className={className}>

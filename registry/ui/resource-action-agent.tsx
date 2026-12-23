@@ -1,125 +1,110 @@
 "use client"
 
+import { ActionRefusedError } from "@eskais/app-sdk"
+import { actionTargetOf, checkAction, failedError } from "@eskais/app-sdk/blocks"
+import { actionLabelsOf } from "@eskais/app-sdk"
+import { AgentPolicy } from "@eskais/app-sdk"
 import {
-  ActionTargetKind,
-  AppActionRefusedError,
-  changeRecords,
-  ChangeSide,
-  failedError,
-  historyWords,
-  isRefusal,
-  refusalReason,
-  shownRecord,
-  unavailableError,
-  type ActionPreview,
+  ActionScope,
+  TargetKind,
+  DecisionKind,
+  type ActionOn,
   type AnyAction,
   type AnyResource,
-  type ActionTarget,
+  type Decision,
 } from "@eskais/app-sdk"
-import { useAction, useAgentSession, useDataLayer, useLocalized } from "@eskais/app-sdk/react"
-import { useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { runAction } from "@eskais/app-sdk/blocks/react"
+import { useAgentSession, useLabels } from "@eskais/app-sdk/react"
+import { useDataLayer, useLocalized } from "@eskais/app-sdk/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useMemo } from "react"
 
-import { cachedRecord } from "@/components/ui/resource-change-rows"
-import { storedInput } from "@/components/ui/resource-action-input"
 import { resourceAction, type ResourceActionHandle } from "@/components/ui/resource-primitive"
 import {
   actionTargetProblem,
   resolveActionTarget,
   type ActionTargetContext,
 } from "@/components/ui/resource-action-target"
-import { isRecord } from "@/lib/narrow"
 
-function shownResult(resource: AnyResource | undefined, result: unknown): unknown {
-  if (!resource) return result
-  if (Array.isArray(result)) return result.map((row: unknown) => shownResult(resource, row))
-  return isRecord(result) ? shownRecord(resource, result) : result
+function decisionReason(decision: Decision): string | undefined {
+  return decision.kind === DecisionKind.allowed ? undefined : decision.reason
 }
 
-function shownPreview(client: QueryClient, resource: AnyResource | undefined, preview: ActionPreview): ActionPreview {
-  if (!resource || !preview.records) return preview
-  const words = historyWords(resource)
-  return {
-    ...preview,
-    records: preview.records.map((record) => {
-      const changes = record.changes ?? []
-      const sides = changeRecords(changes, record.record ?? cachedRecord(client, resource, record.id))
-      return {
-        ...record,
-        ...(record.record === undefined ? {} : { record: shownResult(resource, record.record) }),
-        changes: changes.map((change) => ({
-          ...change,
-          before: words.shown({ ...change, hidden: false }, ChangeSide.before, sides),
-          after: words.shown({ ...change, hidden: false }, ChangeSide.after, sides),
-        })),
-      }
-    }),
-  }
-}
+// Perf: amounts and history's words load with an agent's first run or preview, so an action's button doesn't carry them.
+const loadAgentInput = () => import("@/components/ui/resource-action-input")
 
-const { Root: ActionRoot } = createParts(resourceAction, { root: "span" })
+const actionParts = /* @__PURE__ */ createParts(resourceAction, { root: "span" })
 
 type ActionAgentProps = {
   action: AnyAction
   resource: AnyResource | undefined
-  selection?: () => ActionTarget<unknown>
+  selection?: () => ActionOn<unknown>
 }
 
 /**
  * The action for agents: `run({ target, input })` and `preview` take `{ id }`, `{ ids }`, `"selection"` or nothing, as
- * the `DataLayer`'s agent for the person, its grant and the app's approval rules applied. It checks `can` on every row,
+ * the `DataLayer`'s agent for the person, its grant applied. It checks `can` on every row,
  * and a destructive one needs a person. Amounts in minor units are given and read as people see them.
  */
 function ResourceActionAgent({ action: actionProp, resource, selection }: ActionAgentProps) {
-  const { labels, errors, locale } = useDataLayer()
+  const { errors, locale, audit } = useDataLayer()
+  const labels = useLabels(actionLabelsOf)
   const session = useAgentSession()
   const action = useLocalized(actionProp)
   const client = useQueryClient()
-  const state = useAction(action)
   const handle = useMemo<ResourceActionHandle>(() => {
     const targeting: ActionTargetContext = {
       action,
       resource,
       selection,
       client,
-      layer: { session, errors, labels, locale },
+      layer: { session, errors, locale },
     }
     return {
       refusal: labels.refusal,
+      // Spec: a row action is decided on the row it's run on, in `run`; with no row its check only waits for one.
       gate: (raw) =>
         actionTargetProblem(raw, targeting) ??
-        refusalReason(action.check({ kind: ActionTargetKind.none }, { session, notAllowed: labels.notAllowed })),
+        (action.scope === ActionScope.global
+          ? decisionReason(checkAction(action, { kind: TargetKind.none }, { session, notAllowed: labels.notAllowed }))
+          : undefined),
       async run(raw, input) {
-        const target = await resolveActionTarget(raw, targeting)
-        const allowed = action.check(target, { session, notAllowed: labels.notAllowed })
-        if (isRefusal(allowed)) throw unavailableError(action.id, allowed.reason, labels.refusal)
-        const stored = await storedInput(action, target, input, session)
-        try {
-          const result: unknown = await state.run(stored, { target, session })
-          return shownResult(resource, result)
-        } catch (error) {
-          if (error instanceof AppActionRefusedError) throw error
-          const failure = errors.classify(error)
-          if (failure.cause instanceof AppActionRefusedError) throw failure.cause
-          throw failedError(action.id, `${errors.text(failure, locale, labels.errors)} (${failure.reason})`, error)
-        }
-      },
-      previews: action.previews,
-      async preview(raw, input) {
-        const target = await resolveActionTarget(raw, targeting)
-        const parsed: unknown = await action.parseInput(await storedInput(action, target, input, session))
-        return shownPreview(client, resource, await action.preview(target, parsed, { session }))
+        const on = await resolveActionTarget(raw, targeting)
+        const target = actionTargetOf(on)
+        const allowed = checkAction(action, target, { session, notAllowed: labels.notAllowed })
+        if (allowed.kind !== DecisionKind.allowed) throw new ActionRefusedError(action.id, allowed, labels.refusal)
+        const row = target.kind === TargetKind.row ? target.row : undefined
+        const { agentInput, seenRecord } = await loadAgentInput()
+        const stored = await agentInput(action, input, { row, session, locale })
+        const result = await runAction(
+          client,
+          action,
+          { on, input: stored },
+          {
+            session,
+            errors,
+            audit,
+            labels,
+            locale,
+          },
+        )
+        if (result.ok) return seenRecord(resource, result.value, session, { keepsUnnamed: true })
+        if (result.error.cause instanceof ActionRefusedError) throw result.error.cause
+        throw failedError(action.id, `${result.message} (${result.error.reason})`, result.error)
       },
     }
-  }, [action, resource, selection, client, session, labels, state, errors, locale])
+  }, [action, resource, selection, client, session, labels, errors, locale, audit])
   return (
-    <ActionRoot
+    <actionParts.Root
       handle={handle}
       actionId={action.id}
       aria-label={action.id}
       className="sr-only"
-      {...(action.destructive ? { "data-agent-confirm": action.confirm?.description ?? action.label } : {})}
+      {...(action.agent === AgentPolicy.ask
+        ? { "data-agent-confirm": action.confirm?.description ?? action.label }
+        : {})}
+      {...(action.agent === AgentPolicy.never ? { "data-agent-hidden": "" } : {})}
     />
   )
 }

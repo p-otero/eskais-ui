@@ -1,5 +1,8 @@
-import { defineQueryCodec, defineResource, ErrorFormat, FilterKind, QueryPreset, restService } from "@eskais/app-sdk"
+import { data, defineResource, ErrorFormat, restService } from "@eskais/app-sdk"
+import { defineQueryCodec, QueryPreset } from "@eskais/app-sdk/auth"
 import { z } from "zod"
+
+import { flag, text } from "@/components/ui/fields"
 
 export const project = z.object({
   id: z.number(),
@@ -23,14 +26,16 @@ export function services(origin = "", headers?: RequestHeaders) {
 
 const browserServices = services()
 
-export const projects = defineResource<Project>()({
-  key: "projects",
-  schema: project,
+export const projects = defineResource("projects", {
+  one: "Project",
+  other: "Projects",
   service: browserServices.projects,
   title: (row) => row.name,
-  columns: [{ key: "name", sortable: true, link: true }, { key: "archived" }],
-  fields: [{ key: "name" }, { key: "archived" }],
-  filters: [{ key: "archived", as: FilterKind.checkbox }],
+  fields: {
+    id: data(z.number()),
+    name: text({ label: "Name", required: true, maxLength: 120, sortable: true, column: { link: true } }),
+    archived: flag({ label: "Archived", filter: true }),
+  },
 })
 
 export const resources = [projects] as const

@@ -74,10 +74,16 @@ export type ProjectOptions = {
   tailwind?: string | undefined
 }
 
+/**
+ * A tsconfig's `paths`. Each entry carries the folder its target resolves from and the tsconfig that declares it;
+ * an entry without them resolves from `base`.
+ */
 export type TsconfigPaths = {
   base: string
-  entries: { pattern: string; target: string }[]
+  entries: TsconfigPathEntry[]
 }
+
+export type TsconfigPathEntry = { pattern: string; target: string; base?: string; source?: string }
 
 const JSONC = /("(?:\\[\s\S]|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(\s*[}\]])/g
 
@@ -151,21 +157,91 @@ function readComponents(path: string): ComponentsDocument {
   }
 }
 
-function extendsOf(path: string): string | null {
+function compilerOptionsOf(path: string): Record<string, unknown> {
   const parsed = readJsonc(path)
-  const document = isRecord(parsed) ? parsed : {}
-  const extended = document["extends"]
-  if (typeof extended !== "string" || !extended.startsWith(".")) return null
-  const candidate = resolve(dirname(path), extended)
+  return isRecord(parsed) && isRecord(parsed["compilerOptions"]) ? parsed["compilerOptions"] : {}
+}
+
+function existingFile(path: string): string | null {
+  return existsSync(path) && statSync(path).isFile() ? path : null
+}
+
+function relativeExtends(from: string, extended: string): string | null {
+  const candidate = resolve(dirname(from), extended)
   if (existsSync(candidate)) return candidate
   return existsSync(`${candidate}.json`) ? `${candidate}.json` : null
 }
 
+function packageTsconfig(dir: string): string | null {
+  const manifest = join(dir, "package.json")
+  const parsed = existsSync(manifest) ? readJsonc(manifest) : null
+  const named = isRecord(parsed) && typeof parsed["tsconfig"] === "string" ? parsed["tsconfig"] : null
+  return (named === null ? null : existingFile(join(dir, named))) ?? existingFile(join(dir, "tsconfig.json"))
+}
+
+// Spec: TypeScript resolves a bare `extends` like a module from the tsconfig's folder: the package's exports, then the
+// file itself, with .json added, then the package's own tsconfig (its package.json "tsconfig" field, or tsconfig.json).
+function packageExtends(from: string, extended: string): string | null {
+  const require = createRequire(from)
+  for (const id of [extended, `${extended}.json`, `${extended}/tsconfig.json`]) {
+    try {
+      const file = existingFile(require.resolve(id))
+      if (file !== null && file.endsWith(".json")) return file
+    } catch {
+      // Spec: a candidate the exports map doesn't list is tried as a path below.
+    }
+  }
+  let current = dirname(from)
+  for (;;) {
+    const candidate = join(current, "node_modules", extended)
+    const found =
+      existingFile(candidate) ??
+      existingFile(`${candidate}.json`) ??
+      (existsSync(candidate) && statSync(candidate).isDirectory() ? packageTsconfig(candidate) : null)
+    if (found !== null) return found
+    const parent = dirname(current)
+    if (parent === current) return null
+    current = parent
+  }
+}
+
+function resolveExtends(from: string, extended: string): string | null {
+  if (extended.startsWith(".") || isAbsolute(extended)) return relativeExtends(from, extended)
+  return packageExtends(from, extended)
+}
+
+// Spec: TypeScript merges an `extends` array in order, so the last one's options win: it comes first here.
+function parentsOf(path: string): string[] {
+  const parsed = readJsonc(path)
+  const extended = isRecord(parsed) ? parsed["extends"] : undefined
+  const names = typeof extended === "string" ? [extended] : Array.isArray(extended) ? extended : []
+  return names
+    .filter((name): name is string => typeof name === "string")
+    .map((name) => resolveExtends(path, name))
+    .filter((parent) => parent !== null)
+    .toReversed()
+}
+
+function configChain(tsconfig: string, seen = new Set<string>()): string[] {
+  if (seen.has(tsconfig) || !existsSync(tsconfig)) return []
+  seen.add(tsconfig)
+  return [tsconfig, ...parentsOf(tsconfig).flatMap((parent) => configChain(parent, seen))]
+}
+
+function relativeParentOf(path: string): string | null {
+  const parsed = readJsonc(path)
+  const extended = isRecord(parsed) ? parsed["extends"] : undefined
+  return typeof extended === "string" && extended.startsWith(".") ? relativeExtends(path, extended) : null
+}
+
+/** The tsconfig in the `extends` chain from `tsconfig` that sets `baseUrl`, which TypeScript 7 no longer accepts. */
+export function baseUrlSource(tsconfig: string): string | null {
+  return configChain(tsconfig).find((config) => typeof compilerOptionsOf(config)["baseUrl"] === "string") ?? null
+}
+
 function setsJsx(tsconfig: string): boolean {
-  const parsed = readJsonc(tsconfig)
-  const compiler = isRecord(parsed) && isRecord(parsed["compilerOptions"]) ? parsed["compilerOptions"] : {}
-  if (typeof compiler["jsx"] === "string") return true
-  const parent = extendsOf(tsconfig)
+  if (typeof compilerOptionsOf(tsconfig)["jsx"] === "string") return true
+  const parent = relativeParentOf(tsconfig)
   return parent !== null && setsJsx(parent)
 }
 
@@ -186,23 +262,71 @@ export function checkTsconfig(tsconfig: string): string {
   return tsconfig
 }
 
-export function readTsconfigPaths(tsconfig: string): TsconfigPaths {
-  const parsed = readJsonc(tsconfig)
-  const document = isRecord(parsed) ? parsed : {}
-  const compiler = isRecord(document["compilerOptions"]) ? document["compilerOptions"] : {}
-  const base =
-    typeof compiler["baseUrl"] === "string" ? resolve(dirname(tsconfig), compiler["baseUrl"]) : dirname(tsconfig)
-  const paths = isRecord(compiler["paths"]) ? compiler["paths"] : {}
-  const entries: TsconfigPaths["entries"] = []
-  for (const [pattern, targets] of Object.entries(paths)) {
+// Spec: TypeScript 5.5 replaces ${configDir} in paths and baseUrl with the folder of the tsconfig being compiled, so
+// a shared config in a package can point at each project's own sources.
+function withConfigDir(value: string, leaf: string): string {
+  return value.replaceAll("${configDir}", dirname(leaf))
+}
+
+function pathEntries(tsconfig: string, base: string, leaf: string): TsconfigPathEntry[] {
+  const paths = compilerOptionsOf(tsconfig)["paths"]
+  const entries: TsconfigPathEntry[] = []
+  for (const [pattern, targets] of Object.entries(isRecord(paths) ? paths : {})) {
     if (!Array.isArray(targets)) continue
     for (const target of targets) {
-      if (typeof target === "string") entries.push({ pattern, target })
+      if (typeof target === "string")
+        entries.push({ pattern, target: withConfigDir(target, leaf), base, source: tsconfig })
     }
   }
-  if (entries.length > 0) return { base, entries }
-  const parent = extendsOf(tsconfig)
-  return parent === null ? { base, entries } : readTsconfigPaths(parent)
+  return entries
+}
+
+function baseOf(tsconfig: string, leaf = tsconfig): string {
+  const baseUrl = compilerOptionsOf(tsconfig)["baseUrl"]
+  return typeof baseUrl === "string" ? resolve(dirname(tsconfig), withConfigDir(baseUrl, leaf)) : dirname(tsconfig)
+}
+
+// Spec: what versions up to 0.5.0 read: the first config of a chain of relative `extends` with paths, from its own
+// base. It comes first, so a project resolves as it did; what TypeScript reads beyond it only adds candidates.
+function firstRelativePaths(tsconfig: string, leaf = tsconfig): TsconfigPathEntry[] {
+  const entries = pathEntries(tsconfig, baseOf(tsconfig, leaf), leaf)
+  if (entries.length > 0) return entries
+  const parent = relativeParentOf(tsconfig)
+  return parent === null ? [] : firstRelativePaths(parent, leaf)
+}
+
+function entryKey(entry: TsconfigPathEntry): string {
+  return JSON.stringify([entry.pattern, resolve(entry.base ?? "", entry.target)])
+}
+
+function typescriptPaths(tsconfig: string): TsconfigPathEntry[] {
+  const chain = configChain(tsconfig)
+  const declaring = chain.find((config) => isRecord(compilerOptionsOf(config)["paths"]))
+  if (declaring === undefined) return []
+  const withBaseUrl = chain.find((config) => typeof compilerOptionsOf(config)["baseUrl"] === "string")
+  return pathEntries(
+    declaring,
+    withBaseUrl === undefined ? dirname(declaring) : baseOf(withBaseUrl, tsconfig),
+    tsconfig,
+  )
+}
+
+/**
+ * A tsconfig's paths. TypeScript takes them from the nearest config of the `extends` chain (relative, a package, or
+ * an array) that sets `paths`, resolved from the nearest `baseUrl` or else from that config's folder; every target
+ * of a pattern is a candidate, in order.
+ */
+export function readTsconfigPaths(tsconfig: string): TsconfigPaths {
+  const entries = firstRelativePaths(tsconfig)
+  const known = new Set(entries.map(entryKey))
+  for (const entry of typescriptPaths(tsconfig)) {
+    if (!known.has(entryKey(entry))) entries.push(entry)
+  }
+  return { base: entries[0]?.base ?? baseOf(tsconfig), entries }
+}
+
+function entryBase(paths: TsconfigPaths, entry: TsconfigPathEntry): string {
+  return entry.base ?? paths.base
 }
 
 function directoryOrNull(path: string): string | null {
@@ -235,10 +359,13 @@ function aliasDirectory(specifier: string, paths: TsconfigPaths, imports: Packag
 /** The files or folders a specifier may stand for through the tsconfig's paths, the longest matching pattern first. */
 export function matchPaths(paths: TsconfigPaths, specifier: string): string[] {
   const found: { prefix: number; path: string }[] = []
-  for (const { pattern, target } of paths.entries) {
+  for (const entry of paths.entries) {
+    const { pattern, target } = entry
     const star = pattern.indexOf("*")
     if (star === -1) {
-      if (specifier === pattern) found.push({ prefix: Number.POSITIVE_INFINITY, path: resolve(paths.base, target) })
+      if (specifier === pattern) {
+        found.push({ prefix: Number.POSITIVE_INFINITY, path: resolve(entryBase(paths, entry), target) })
+      }
       continue
     }
     const prefix = pattern.slice(0, star)
@@ -248,7 +375,7 @@ export function matchPaths(paths: TsconfigPaths, specifier: string): string[] {
     found.push({
       prefix: star,
       path: resolve(
-        paths.base,
+        entryBase(paths, entry),
         target.replace("*", () => rest),
       ),
     })
@@ -264,31 +391,81 @@ export function sourceFileAt(path: string): string | undefined {
   )
 }
 
-function pathsDirectory(specifier: string, paths: TsconfigPaths): string | null {
-  for (const { pattern, target } of paths.entries) {
+function pathsCandidates(specifier: string, paths: TsconfigPaths): { entry: TsconfigPathEntry; dir: string }[] {
+  const found: { entry: TsconfigPathEntry; dir: string }[] = []
+  for (const entry of paths.entries) {
+    const { pattern, target } = entry
     if (pattern.endsWith("/*")) {
       const prefix = pattern.slice(0, -1)
       if (!`${specifier}/`.startsWith(prefix)) continue
       const rest = specifier.slice(prefix.length - 1)
-      const dir = resolve(paths.base, `${target.replace(/\/?\*$/, "")}/${rest}`)
-      return existsSync(dir) ? dir : null
-    }
-    if (specifier === pattern) {
-      const dir = resolve(paths.base, target)
-      return existsSync(dir) ? dir : null
-    }
+      found.push({ entry, dir: resolve(entryBase(paths, entry), `${target.replace(/\/?\*$/, "")}/${rest}`) })
+    } else if (specifier === pattern) found.push({ entry, dir: resolve(entryBase(paths, entry), target) })
   }
-  return null
+  return found
+}
+
+function pathsDirectory(specifier: string, paths: TsconfigPaths): string | null {
+  return pathsCandidates(specifier, paths).find(({ dir }) => directoryOrNull(dir) !== null)?.dir ?? null
+}
+
+function quotedList(values: string[]): string {
+  return values.map((value) => `"${value}"`).join(", ")
+}
+
+/** Where the tsconfig's paths send a specifier, naming the tsconfig that declares them; null when no pattern matches it. */
+export function pathsTargets(project: MockupProject, specifier: string, cwd: string): string | null {
+  const candidates = pathsCandidates(specifier, readTsconfigPaths(project.tsconfig))
+  if (candidates.length === 0) return null
+  const patterns = [...new Set(candidates.map(({ entry }) => entry.pattern))]
+  const sources = [...new Set(candidates.map(({ entry }) => displayPath(entry.source ?? project.tsconfig, cwd)))]
+  const tried = candidates.map(({ dir }) => displayPath(dir, cwd))
+  return `"${specifier}" matches ${quotedList(patterns)} in the paths of ${sources.join(", ")}, which send it to ${tried.join(", ")}`
+}
+
+/** Why an import the bundle couldn't resolve doesn't go through the project's aliases; null for any other import. */
+export function unresolvedImport(project: MockupProject, specifier: string, cwd: string): string | null {
+  const targets = pathsTargets(project, specifier, cwd)
+  if (targets !== null) return `${targets}, and no source file is there`
+  const alias = project.aliases.find(
+    (entry) => specifier === entry.specifier || specifier.startsWith(`${entry.specifier}/`),
+  )
+  if (alias === undefined) return null
+  return `"${specifier}" starts with components.json's "${alias.name}" alias, and no entry of compilerOptions.paths in ${displayPath(project.tsconfig, cwd)} or its extends chain matches it`
+}
+
+/** A failed bundle, with a hint for each import it couldn't resolve that goes through the project's aliases. */
+export function bundleFailure(project: MockupProject, details: string): EnvironmentError {
+  const specifiers = [...details.matchAll(/resolve[^"'\n]*["']([^"'\n]+)["']/gi)].map((match) => match[1] ?? "")
+  const hints = [...new Set(specifiers)]
+    .map((specifier) => unresolvedImport(project, specifier, project.root))
+    .filter((hint) => hint !== null)
+  return new EnvironmentError(
+    ["the mockup bundle failed:", details, ...hints.map((hint) => `hint: ${hint}`)].join("\n"),
+  )
+}
+
+/** Why an alias of components.json reaches no folder, naming the tsconfig it goes through; null when it does. */
+export function aliasProblem(project: MockupProject, alias: ProjectAlias, cwd: string): string | null {
+  if (alias.dir !== null) return null
+  const shown = `components.json's "${alias.name}" alias, "${alias.specifier}",`
+  const targets = pathsTargets(project, alias.specifier, cwd)
+  if (targets !== null) return `${shown} reaches no folder: ${targets}, and none of them is a folder`
+  if (alias.specifier.startsWith("#") && project.imports !== null) {
+    return `${shown} reaches no folder through the imports of ${displayPath(join(project.imports.dir, "package.json"), cwd)}`
+  }
+  return `${shown} matches no entry of compilerOptions.paths in ${displayPath(project.tsconfig, cwd)} or its extends chain`
 }
 
 function aliasesFromPaths(paths: TsconfigPaths, imports: PackageImports | null): ProjectAlias[] {
   const aliases: ProjectAlias[] = []
-  for (const { pattern, target } of paths.entries) {
-    if (!pattern.endsWith("/*")) continue
-    const specifier = pattern.slice(0, -2)
-    if (aliases.some((alias) => alias.specifier === specifier)) continue
-    const dir = resolve(paths.base, target.replace(/\/?\*$/, ""))
-    aliases.push({ name: specifier, specifier, dir: directoryOrNull(dir) })
+  for (const entry of paths.entries) {
+    if (!entry.pattern.endsWith("/*")) continue
+    const specifier = entry.pattern.slice(0, -2)
+    const dir = directoryOrNull(resolve(entryBase(paths, entry), entry.target.replace(/\/?\*$/, "")))
+    const known = aliases.find((alias) => alias.specifier === specifier)
+    if (known === undefined) aliases.push({ name: specifier, specifier, dir })
+    else known.dir ??= dir
   }
   for (const { specifier, target } of imports === null ? [] : mapAliases(imports.map, SOURCE_CONDITIONS)) {
     if (aliases.some((alias) => alias.specifier === specifier) || !target.startsWith(".")) continue
@@ -445,6 +622,16 @@ export type LocatedPackage = {
 }
 
 /** A package's folder, and a folder that resolves it and its own dependencies, from the first base or store that has it. */
+/** The major version of a package the project resolves, or `null` when it isn't installed. */
+export function installedMajor(project: MockupProject, name: string): number | null {
+  const located = locatePackage(project.resolution, name)
+  if (located === null) return null
+  const manifest = readJsonc(join(located.dir, "package.json"))
+  const version = isRecord(manifest) && typeof manifest["version"] === "string" ? manifest["version"] : ""
+  const major = Number.parseInt(version, 10)
+  return Number.isNaN(major) ? null : major
+}
+
 export function locatePackage(resolution: Resolution, name: string): LocatedPackage | null {
   for (const base of resolution.bases) {
     const dir = packageDirectory(base, name)
@@ -598,8 +785,18 @@ export function findProject(options: ProjectOptions): MockupProject {
   }
 }
 
+const MOCKUP_NAME = /^\w[\w.-]*$/
+
+/** The folder of a mockup, refusing any name that would leave `.mockups`. */
 export function mockupDirectory(project: MockupProject, name: string): string {
-  return join(project.root, ".mockups", name)
+  const mockups = join(project.root, ".mockups")
+  const dir = resolve(mockups, name)
+  if (!MOCKUP_NAME.test(name) || dirname(dir) !== mockups) {
+    throw new EnvironmentError(
+      `"${name}" is not a mockup name: start with a letter, digit or "_" and use only those, "." and "-"`,
+    )
+  }
+  return dir
 }
 
 export function aliasOf(project: MockupProject, file: string): ProjectAlias | null {
@@ -621,9 +818,10 @@ export function specifierOf(project: MockupProject, file: string): string | null
 
 /** The import of a file through the tsconfig's paths, for one outside components.json's aliases (a workspace package's lib). */
 export function pathSpecifierOf(paths: TsconfigPaths, file: string): string | null {
-  for (const { pattern, target } of paths.entries) {
+  for (const entry of paths.entries) {
+    const { pattern, target } = entry
     if (!pattern.endsWith("/*") || !target.endsWith("/*")) continue
-    const shown = relative(resolve(paths.base, target.slice(0, -2)), file)
+    const shown = relative(resolve(entryBase(paths, entry), target.slice(0, -2)), file)
     if (shown.startsWith("..") || isAbsolute(shown)) continue
     return `${pattern.slice(0, -1)}${toPosix(shown).replace(/\.(tsx|ts|jsx|js)$/, "")}`
   }
@@ -639,10 +837,10 @@ const SKIPPED_DIRECTORIES = new Set(["node_modules", ".mockups", ".git", "dist",
 function pathRoots(project: MockupProject): string[] {
   const paths = readTsconfigPaths(project.tsconfig)
   const roots = new Set<string>()
-  for (const { target } of paths.entries) {
-    const star = target.indexOf("*")
-    const fixed = star === -1 ? target : target.slice(0, star)
-    const root = resolve(paths.base, fixed)
+  for (const entry of paths.entries) {
+    const star = entry.target.indexOf("*")
+    const fixed = star === -1 ? entry.target : entry.target.slice(0, star)
+    const root = resolve(entryBase(paths, entry), fixed)
     if (existsSync(root)) roots.add(root)
   }
   const imports = project.imports

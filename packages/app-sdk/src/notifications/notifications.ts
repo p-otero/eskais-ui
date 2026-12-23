@@ -1,14 +1,17 @@
+import { runGoverned } from "../action/governed.ts"
 import type { AnyAction } from "../action/action.ts"
-import { ActionTargetKind, Operation, ResourceAction, SortDirection } from "../core/constants.ts"
+import { TargetKind, Operation, ResourceAction, SortDirection } from "../core/constants.ts"
 import { callWith, type AttachContext, type RunOptions } from "../core/contracts.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
-import { followAppLocale, packageText, perLocale } from "../i18n/app-locale.ts"
+import { allowedDecision, type Decision, deniedDecision, isAllowed, unavailableError } from "../core/decision.ts"
+import { followAppLocale, ownText, perLocale } from "../i18n/current-locale.ts"
+import { notificationsScreenEn } from "../i18n/catalog-en-parts.ts"
 import { lookup, resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import { defineLive, type Live } from "../live/live.ts"
 import type { Nav } from "../navigation/nav.ts"
 import { count as navCount, type NavCount } from "../navigation/nav-count.ts"
-import { defineResource } from "../resource/resource.ts"
+import { definedWords } from "../field/defined-words.ts"
+import { createResource } from "../resource/resource.ts"
 import type { AnyResource, RefreshPolicy, Resource, ToneName } from "../resource/resource-types.ts"
 import { readOnlyService } from "../services/read-only-service.ts"
 import { tabChannel, type TabChannel } from "../session/tab-channel.ts"
@@ -29,19 +32,21 @@ import {
 import {
   countBoth,
   countFilter,
-  defineActions,
+  notificationActionsOf,
   NotificationAct,
   supportsAct,
   unsupportedReason,
   type NotificationActions,
 } from "./notification-actions.ts"
 
+const english = { notificationsScreen: notificationsScreenEn }
+
 export { NotificationAct, type NotificationActions } from "./notification-actions.ts"
 
 /** What it reads and writes of `defineNotificationPreferences`: any `Settings` with `toasts` and `muted`. */
 export type NotificationMutes = {
   getSnapshot(): { readonly values: { readonly toasts: boolean; readonly muted: readonly string[] } }
-  apply(input: unknown): Promise<Allowed>
+  apply(input: unknown): Promise<Decision>
 }
 
 export type NotificationsOptions<Kind extends string> = {
@@ -85,7 +90,7 @@ export type Notifications<Kind extends string = string> = {
   /** Whether the backend has the act: `markRead` and `markAllRead` always. */
   supports(act: NotificationAct): boolean
   /** Refuses an act the backend lacks, with why. */
-  checkAct(act: NotificationAct): Allowed
+  checkAct(act: NotificationAct): Decision
   /** `undefined` for the definition itself, which speaks the app's language. */
   readonly locale: Locale | undefined
   /** A copy worded in `locale`, cached. */
@@ -107,7 +112,7 @@ export type Notifications<Kind extends string = string> = {
   /** Where it leads: the kind's `link`, else its own. */
   pathOf(notification: Row<Kind>): string | undefined
   /** Refuses one with no link, and one the nav's `checkPath` (or the record's `get`) refuses for the session. */
-  checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Allowed
+  checkOpen(notification: Row<Kind>, context?: NotificationCheckContext): Decision
   /**
    * Marks it read and goes to its path (through the definition's `open` when it has one); rejects a refusal of
    * `checkOpen`. Resolves with the path.
@@ -115,7 +120,7 @@ export type Notifications<Kind extends string = string> = {
   open(notification: Row<Kind>, options?: NotificationOpenOptions): Promise<string>
   isMuted(kind: string): boolean
   /** Refuses without `preferences`, and a kind it doesn't define. */
-  checkMute(kind: string): Allowed
+  checkMute(kind: string): Decision
   /** Adds the kind to `preferences`' muted ones; true when it already is, and rejects a refusal of `checkMute`. */
   mute(kind: string): Promise<true>
   /**
@@ -157,6 +162,17 @@ function shownValues<Kind extends string>(notification: Row<Kind>) {
   return { ...notification.values, ...(name === undefined ? {} : { actor: name }) }
 }
 
+const noFields = {
+  fields: {},
+  computed: {},
+  filterFields: {},
+  hidden: {},
+  locked: {},
+  relationSort: false,
+  groups: [],
+  states: undefined,
+}
+
 const channelName = (id: string) => `app-sdk-notifications:${id}`
 
 /**
@@ -170,15 +186,29 @@ export function defineNotifications<const Kind extends string>(
 ): Notifications<Kind> {
   const { id, backend } = options
   const kinds = Object.keys(options.kinds).filter((kind): kind is Kind => kind in options.kinds)
-  const resource: Resource<Row<Kind>, string, NotificationFilter<Kind>> = defineResource<Row<Kind>>()({
-    key: id,
-    service: readOnlyService(backend.service),
-    id: (row) => row.id,
-    defaultSort: [{ field: "at", direction: SortDirection.desc }],
-    refresh: { interval: 60_000, onFocus: true, ...options.refresh },
-    actions: () => Object.values(actions),
-  })
-  const actions: NotificationActions<Kind> = defineActions(id, resource, backend)
+  const word =
+    (path: string): Text =>
+    (_t, locale) =>
+      lookup(locale, `resources.${id}.${path}`) ?? id
+  // Spec: the inbox draws its own rows, so the resource declares no fields: agents and exports read each one whole.
+  const resource: Resource<Row<Kind>, string, NotificationFilter<Kind>> = createResource(
+    {
+      key: id,
+      label: { one: word("one"), other: word("other") },
+      title: (row: Row<Kind>) => row.id,
+      columns: [],
+      service: readOnlyService(backend.service),
+      defaultSort: [{ field: "at", direction: SortDirection.desc }],
+      refresh: { interval: 60_000, onFocus: true, ...options.refresh },
+      actions: () => Object.values(actions),
+    },
+    { fields: {}, filterFields: {} },
+    {
+      words: (given) => definedWords<Row<Kind>>(noFields, given),
+      source: () => ({ one: id, other: id, fields: {} }),
+    },
+  )
+  const actions: NotificationActions<Kind> = notificationActionsOf(id, resource, backend)
   const live =
     backend.live === undefined
       ? undefined
@@ -237,26 +267,27 @@ export function defineNotifications<const Kind extends string>(
 
   function texts(locale: Locale | undefined) {
     const kindLabel = (kind: Kind) => lookup(locale, `notifications.${id}.kinds.${kind}.label`) ?? kind
-    const checkAct = (act: NotificationAct): Allowed => (supports(act) ? true : refuse(unsupportedReason(locale)))
-    const checkMute = (kind: string): Allowed =>
+    const checkAct = (act: NotificationAct): Decision =>
+      supports(act) ? allowedDecision() : deniedDecision(unsupportedReason(locale))
+    const checkMute = (kind: string): Decision =>
       options.preferences && kinds.some((known) => known === kind)
-        ? true
-        : refuse(packageText("notificationsScreen.cantMute", undefined, locale))
-    const checkOpen = (notification: Row<Kind>, context: NotificationCheckContext = {}): Allowed => {
+        ? allowedDecision()
+        : deniedDecision(ownText(english, "notificationsScreen.cantMute", undefined, locale))
+    const checkOpen = (notification: Row<Kind>, context: NotificationCheckContext = {}): Decision => {
       const path = pathOf(notification)
-      if (path === undefined) return refuse(packageText("notificationsScreen.noLink", undefined, locale))
+      if (path === undefined) return deniedDecision(ownText(english, "notificationsScreen.noLink", undefined, locale))
       const nav = context.nav ?? navOf()
       const asking = { session: context.session, notAllowed: context.notAllowed }
       if (nav) return nav.checkPath(path.split(/[?#]/u)[0], asking)
       const target = targetOf(notification)
-      return target ? target.resource.check(ResourceAction.get, undefined, asking) : true
+      return target ? target.resource.check(ResourceAction.get, undefined, asking) : allowedDecision()
     }
     return {
       locale,
       label:
         resolveText(options.label, locale) ??
         lookup(locale, `notifications.${id}.title`) ??
-        packageText("notificationsScreen.title", undefined, locale),
+        ownText(english, "notificationsScreen.title", undefined, locale),
       kindLabel,
       title: (notification: Row<Kind>) =>
         lookup(locale, `notifications.${id}.kinds.${notification.kind}.title`, shownValues(notification)) ??
@@ -270,19 +301,19 @@ export function defineNotifications<const Kind extends string>(
       checkMute,
       async mute(kind: string): Promise<true> {
         const allowed = checkMute(kind)
-        if (allowed !== true) throw unavailableError("mute", allowed.reason)
+        if (!isAllowed(allowed)) throw unavailableError("mute", allowed.reason)
         const preferences = options.preferences
         if (!preferences || isMuted(kind)) return true
         const saved = await preferences.apply({ muted: [...preferences.getSnapshot().values.muted, kind] })
-        if (saved !== true) throw unavailableError("mute", saved.reason)
+        if (!isAllowed(saved)) throw unavailableError("mute", saved.reason)
         return true
       },
       async open(notification: Row<Kind>, run: NotificationOpenOptions = {}) {
         const allowed = checkOpen(notification, run)
-        if (allowed !== true) throw unavailableError("open", allowed.reason)
+        if (!isAllowed(allowed)) throw unavailableError("open", allowed.reason)
         const path = pathOf(notification) ?? ""
         if (isUnread(notification))
-          await actions.markRead.execute({ kind: ActionTargetKind.row, row: notification }, undefined, run)
+          await runGoverned(actions.markRead, { kind: TargetKind.row, row: notification }, undefined, run)
         const nav = run.nav ?? navOf()
         await goTo(notification, { router: run.router ?? nav?.router, nav, path })
         return path

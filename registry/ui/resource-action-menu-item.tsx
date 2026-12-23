@@ -13,10 +13,7 @@ function ActionPressRoot({ press, ...props }: { press: PressHandle } & PartProps
   return usePart(press, "root", {}, props, "div")
 }
 
-type ResourceActionMenuItemProps = Omit<
-  ComponentProps<typeof DropdownMenuItem>,
-  "children" | "disabled" | "onSelect" | "render"
-> & {
+type ResourceActionMenuItemProps = Omit<ComponentProps<typeof DropdownMenuItem>, "children" | "onSelect" | "render"> & {
   children?: ReactNode
   /** Why it can't run now: the item is off and says why, to people and to an agent that presses it. */
   reason?: string | undefined
@@ -25,10 +22,20 @@ type ResourceActionMenuItemProps = Omit<
    * didn't run (a refusal or a failure); a person sees the toast.
    */
   run?: (() => Promise<unknown>) | undefined
+  /** What choosing it does; a run it returns is tracked like `run`'s. */
+  onSelect?: (() => Promise<unknown> | undefined) | undefined
 }
 
 /** A menu item for an action: off with its reason when it can't run, and an agent's press reports how its run ended. */
-function ResourceActionMenuItem({ reason, run, children, className, ...props }: ResourceActionMenuItemProps) {
+function ResourceActionMenuItem({
+  reason,
+  run,
+  onSelect,
+  disabled,
+  children,
+  className,
+  ...props
+}: ResourceActionMenuItemProps) {
   const press = usePrimitive(resourceActionPress, {})
   const id = useId()
   return (
@@ -37,9 +44,18 @@ function ResourceActionMenuItem({ reason, run, children, className, ...props }: 
       className={
         reason === undefined ? className : cnState("h-auto min-h-control-sm flex-wrap py-inset-item", className)
       }
-      disabled={reason !== undefined}
+      disabled={reason !== undefined || disabled === true}
       {...(reason === undefined ? {} : { "aria-labelledby": `${id}-label`, "aria-describedby": `${id}-reason` })}
-      {...(run ? { onSelect: () => press.api.track(run()) } : {})}
+      {...(run
+        ? { onSelect: () => press.api.track(run()) }
+        : onSelect
+          ? {
+              onSelect: () => {
+                const running = onSelect()
+                return running ? press.api.track(running) : undefined
+              },
+            }
+          : {})}
       render={(part) => <ActionPressRoot press={press} {...part} />}
     >
       {reason === undefined ? (

@@ -2,7 +2,14 @@ import { definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
 
-type KillSwitchState = "running" | "unsent" | "stopping" | "stopped" | "unknown"
+export const KillSwitchState = {
+  running: "running",
+  unsent: "unsent",
+  stopping: "stopping",
+  stopped: "stopped",
+  unknown: "unknown",
+} as const
+export type KillSwitchState = (typeof KillSwitchState)[keyof typeof KillSwitchState]
 
 /** What the component shows: the app's state, or what it knows about a stop order the app hasn't confirmed. */
 type KillSwitchDisplay = KillSwitchState | "sending"
@@ -17,7 +24,7 @@ type KillSwitchOptions = {
 type KillSwitchStore = {
   state: KillSwitchState
   /** The order this component sent: on its way, not arrived, or arrived and waiting for the app's state. */
-  order: "sending" | "unsent" | "sent" | null
+  order: "sending" | typeof KillSwitchState.unsent | "sent" | null
   /** An automatic retry is on its way; the display stays `unsent` meanwhile. */
   retrying: boolean
   online: boolean
@@ -25,9 +32,9 @@ type KillSwitchStore = {
 }
 
 function displayOf(store: KillSwitchStore): KillSwitchDisplay {
-  if (store.state === "stopped" || store.state === "stopping") return store.state
+  if (store.state === KillSwitchState.stopped || store.state === KillSwitchState.stopping) return store.state
   if (store.order === "sent") return "stopping"
-  if (store.order === "unsent" || store.retrying) return "unsent"
+  if (store.order === KillSwitchState.unsent || store.retrying) return "unsent"
   if (store.order === "sending") return store.online ? "sending" : "unsent"
   return store.state
 }
@@ -50,7 +57,8 @@ const killSwitch = definePrimitive({
   api: (context) => {
     let inFlight: Promise<unknown> | null = null
     context.onOptions((options) => {
-      if (options.state === "stopping" || options.state === "stopped") context.store.set({ order: null, error: null })
+      if (options.state === KillSwitchState.stopping || options.state === KillSwitchState.stopped)
+        context.store.set({ order: null, error: null })
     })
 
     const send = (automatic: boolean) => {
@@ -63,7 +71,7 @@ const killSwitch = definePrimitive({
         () => {
           inFlight = null
           const current = context.store.get().state
-          const arrived = current === "stopping" || current === "stopped"
+          const arrived = current === KillSwitchState.stopping || current === KillSwitchState.stopped
           context.store.set({ order: arrived ? null : "sent", retrying: false, error: null })
           return true
         },
@@ -78,14 +86,14 @@ const killSwitch = definePrimitive({
 
     const waiting = () => {
       const store = context.store.get()
-      return store.order === "unsent" || (store.order === null && store.state === "unsent")
+      return store.order === KillSwitchState.unsent || (store.order === null && store.state === KillSwitchState.unsent)
     }
 
     return {
       /** Sends the stop order, or returns the one on its way; already stopped or stopping is already there. */
       stop(event?: Event) {
         const display = displayOf(context.store.get())
-        if (display === "stopped" || display === "stopping") return true
+        if (display === KillSwitchState.stopped || display === KillSwitchState.stopping) return true
         const result = send(false)
         if (event) result.then(undefined, () => undefined)
         return result
@@ -104,7 +112,7 @@ const killSwitch = definePrimitive({
         if (!waiting()) return unavailable("withdraw", "has no unsent order to take back", { event })
         const store = context.store.get()
         context.store.set({ order: null, error: null })
-        if (store.state === "unsent") context.options().onWithdraw?.()
+        if (store.state === KillSwitchState.unsent) context.options().onWithdraw?.()
         return true
       },
     }
@@ -120,4 +128,4 @@ const killSwitch = definePrimitive({
 })
 
 export { displayOf, killSwitch }
-export type { KillSwitchDisplay, KillSwitchOptions, KillSwitchState, KillSwitchStore }
+export type { KillSwitchDisplay, KillSwitchOptions, KillSwitchStore }

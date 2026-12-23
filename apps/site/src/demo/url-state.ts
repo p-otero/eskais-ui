@@ -1,9 +1,9 @@
 import { defineUrlState } from "@eskais/app-sdk"
 import { z } from "zod"
 
-import { OrderStatus } from "./schemas"
+import { orderStatus } from "./schemas"
 
-export const DashboardStatus = { all: "all", ...OrderStatus } as const
+export const DashboardStatus = { all: "all", ...orderStatus.values } as const
 
 export const Period = { day: "day", week: "week", month: "month" } as const
 export type Period = (typeof Period)[keyof typeof Period]

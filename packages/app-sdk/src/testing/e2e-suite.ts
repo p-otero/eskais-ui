@@ -1,35 +1,44 @@
 import { createControllerScope, type Controller, type ControllerScope } from "../controller/controller.ts"
+import { pendingIn, settleScope, type PendingWork, type SettledOptions } from "../controller/settle.ts"
+import {
+  assertNoTestLeaks,
+  observersIn,
+  registerInScope,
+  resetTestClients,
+  type TestQueryClientLike,
+} from "../controller/test-clients.ts"
 import type { TestResetOptions } from "../controller/harness-types.ts"
 import { ActionStatus } from "../core/constants.ts"
-import { isFunction } from "../core/guards.ts"
 import { browserHarness, type BrowserHarness, type BrowserHarnessOptions, type HarnessPage } from "./browser-harness.ts"
 
-/** Minimal QueryClient-shaped interface accepted by `createControllerTestHost` without importing TanStack Query. */
-export type TestQueryClientLike = {
-  clear?: (() => void) | undefined
-  cancelQueries?: (() => Promise<void>) | undefined
-  getQueryCache?: (() => { getAll: () => readonly { getObserversCount: () => number }[] }) | undefined
-}
+export type { TestQueryClientLike }
+
+const defaultSettleMs = 10_000
 
 export type ControllerTestHostOptions<Client extends TestQueryClientLike | undefined = undefined> = {
   /** Optional `QueryClient` cleared on `reset()` and checked for leaked observers on `assertNoLeaks()`. */
   client?: Client
-  /** Extra cleanup run during `reset()` (e.g. reseeding an in-memory service). */
+  /** Extra cleanup run during `reset()`, after the cache is cleared (e.g. reseeding an in-memory service). */
   onReset?: (() => void | Promise<void>) | undefined
 }
 
 export type ControllerTestHost<Client extends TestQueryClientLike | undefined = undefined> = {
   readonly client: Client
   readonly scope: ControllerScope
-  /** Registers a controller in `scope` and returns it for concise test setup. */
+  /** Registers a controller in `scope` and returns it; its own `dispose()` takes it out again. */
   use: <C extends Controller<unknown, Record<string, unknown>>>(controller: C) => C
-  /** Waits until every controller in `scope` is settled. */
-  settled: () => Promise<void>
-  /** Resets every controller in `scope`, clears `client` if present, runs `onReset`, and waits to settle. */
+  /** Waits until every controller in `scope` is settled; `timeoutMs` (default 10 s) names what is still pending. */
+  settled: (options?: SettledOptions) => Promise<void>
+  /** What the controllers still wait for. */
+  pending: () => readonly PendingWork[]
+  /**
+   * Cancels reads, clears `client` if present, runs `onReset`, resets every controller, reads again what was on show
+   * and waits to settle.
+   */
   reset: () => Promise<void>
   /** Disposes every controller in `scope` and clears `client` if present. */
   dispose: () => void
-  /** Throws when any controller remains registered or any `QueryCache` entry still has active observers. */
+  /** Throws when any controller remains registered or any observer still holds a read (counted before `dispose`). */
   assertNoLeaks: () => void
 }
 
@@ -46,45 +55,32 @@ export function createControllerTestHost<Client extends TestQueryClientLike | un
 ): ControllerTestHost<Client | undefined> {
   const scope = createControllerScope()
   const client = options.client
+  const clients = client === undefined ? [] : [client]
   const { onReset } = options
+  let leakedAtDispose = 0
 
-  const use = <C extends Controller<unknown, Record<string, unknown>>>(controller: C): C => {
-    scope.register(controller)
-    return controller
-  }
+  const use = <C extends Controller<unknown, Record<string, unknown>>>(controller: C): C =>
+    registerInScope(scope, controller)
 
-  const settled = (): Promise<void> => scope.settled()
+  const settled = (settleOptions: SettledOptions = {}): Promise<void> =>
+    settleScope(scope, { timeoutMs: settleOptions.timeoutMs ?? defaultSettleMs })
 
   const reset = async (): Promise<void> => {
-    if (client && isFunction(client.cancelQueries)) await client.cancelQueries()
-    scope.reset()
-    if (client && isFunction(client.clear)) client.clear()
-    await onReset?.()
-    await scope.settled()
+    await resetTestClients(clients, scope, onReset)
+    await settled()
   }
 
   const dispose = (): void => {
     scope.dispose()
-    if (client && isFunction(client.clear)) client.clear()
+    leakedAtDispose = observersIn(clients)
+    for (const each of clients) each.clear?.()
   }
 
   const assertNoLeaks = (): void => {
-    const activeControllers = scope.size()
-    if (activeControllers > 0) {
-      throw new Error(`ControllerTestHost leaked ${String(activeControllers)} active controller(s).`)
-    }
-    if (client && isFunction(client.getQueryCache)) {
-      const leakedObservers = client
-        .getQueryCache()
-        .getAll()
-        .reduce((sum, entry) => sum + entry.getObserversCount(), 0)
-      if (leakedObservers > 0) {
-        throw new Error(`ControllerTestHost leaked ${String(leakedObservers)} active QueryObserver(s).`)
-      }
-    }
+    assertNoTestLeaks("ControllerTestHost", scope, Math.max(leakedAtDispose, observersIn(clients)))
   }
 
-  return { client, scope, use, settled, reset, dispose, assertNoLeaks }
+  return { client, scope, use, settled, pending: () => pendingIn(scope), reset, dispose, assertNoLeaks }
 }
 
 /** Console message shape emitted by Playwright `page.on("console", ...)`, typed structurally with zero dependency. */
@@ -188,6 +184,8 @@ type LaneSlot<P extends SuitePage> = {
   busy: boolean
 }
 
+type SlotWaiter<P extends SuitePage> = { resolve: (slot: LaneSlot<P>) => void; reject: (error: Error) => void }
+
 const DEFAULT_PROFILE_KEY = ""
 
 function profileKeyOf(profile: string | undefined): string {
@@ -229,6 +227,13 @@ function consoleErrorTextOf(message: SuiteConsoleMessage): string | undefined {
   return message.type() === ActionStatus.error ? message.text() : undefined
 }
 
+function listOf<V>(lists: Map<string, V[]>, profile: string | undefined): V[] {
+  const key = profileKeyOf(profile)
+  const list = lists.get(key) ?? []
+  lists.set(key, list)
+  return list
+}
+
 /**
  * Tier 2 (real browser) E2E suite runner over `browserHarness`: manages pooled reused browser tabs, runs atomic
  * `harness.reset()` before each flow, captures uncaught `pageerror` / `console.error` events, and runs flows either
@@ -242,40 +247,43 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
   const freezeAnimations = options.freezeAnimations !== false
   const resetDefaults = options.resetDefaults
   const slotsByProfile = new Map<string, LaneSlot<P>[]>()
+  const openingByProfile = new Map<string, number>()
+  const waitersByProfile = new Map<string, SlotWaiter<P>[]>()
   let closed = false
 
-  function poolFor(profile: string | undefined): LaneSlot<P>[] {
-    const key = profileKeyOf(profile)
-    let pool = slotsByProfile.get(key)
-    if (pool === undefined) {
-      pool = []
-      slotsByProfile.set(key, pool)
-    }
-    return pool
+  const poolFor = (profile: string | undefined) => listOf(slotsByProfile, profile)
+  const waitersFor = (profile: string | undefined) => listOf(waitersByProfile, profile)
+
+  async function closeSlot(tab: BrowserSuiteTabHandle<P>, harness: BrowserHarness): Promise<void> {
+    await harness.close().catch(() => undefined)
+    await tab.close().catch(() => undefined)
   }
 
-  async function openLane(lane: number, profile: string | undefined): Promise<LaneSlot<P>> {
+  async function openBusyLane(lane: number, profile: string | undefined): Promise<LaneSlot<P>> {
     const tab = await options.openTab(lane, profile)
     const harness = browserHarness(tab.page, options.harness)
-    if (requireHarness) await harness.ready()
-    if (freezeAnimations) await harness.setAnimationsFrozen(true)
-    if (requireHarness) await harness.settled()
-    const slot: LaneSlot<P> = { lane, profile, tab, harness, busy: false }
+    try {
+      if (requireHarness) await harness.ready()
+      if (freezeAnimations) await harness.setAnimationsFrozen(true)
+      if (requireHarness) await harness.settled()
+    } catch (error: unknown) {
+      await closeSlot(tab, harness)
+      throw error
+    }
+    if (closed) {
+      await closeSlot(tab, harness)
+      throw new Error("BrowserSuite is already closed.")
+    }
+    const slot: LaneSlot<P> = { lane, profile, tab, harness, busy: true }
     poolFor(profile).push(slot)
     return slot
   }
 
-  async function ensureProfileSlots(profile: string | undefined, count: number): Promise<LaneSlot<P>[]> {
-    const pool = poolFor(profile)
-    const missing = Math.max(0, count - pool.length)
-    if (missing > 0) {
-      const startIndex = pool.length
-      await Promise.all(Array.from({ length: missing }, (_, offset) => openLane(startIndex + offset, profile)))
-    }
-    return pool
-  }
-
-  async function acquireSlot(profile: string | undefined): Promise<LaneSlot<P>> {
+  /**
+   * Spec: one exclusive queue per profile. A flow takes an idle tab, opens one while the profile has fewer than `limit`
+   * tabs (open or opening), or waits for the next released tab, so two flows never share a tab.
+   */
+  async function acquireSlot(profile: string | undefined, limit: number): Promise<LaneSlot<P>> {
     if (closed) throw new Error("BrowserSuite is already closed.")
     const pool = poolFor(profile)
     const idle = pool.find((slot) => !slot.busy)
@@ -283,9 +291,28 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
       idle.busy = true
       return idle
     }
-    const created = await openLane(pool.length, profile)
-    created.busy = true
-    return created
+    const key = profileKeyOf(profile)
+    const opening = openingByProfile.get(key) ?? 0
+    if (pool.length + opening < limit) {
+      openingByProfile.set(key, opening + 1)
+      try {
+        return await openBusyLane(pool.length + opening, profile)
+      } finally {
+        openingByProfile.set(key, (openingByProfile.get(key) ?? 1) - 1)
+      }
+    }
+    return new Promise((resolve, reject) => {
+      waitersFor(profile).push({ resolve, reject })
+    })
+  }
+
+  function releaseSlot(slot: LaneSlot<P>): void {
+    const next = waitersFor(slot.profile).shift()
+    if (next === undefined) {
+      slot.busy = false
+      return
+    }
+    next.resolve(slot)
   }
 
   async function executeOnSlot(slot: LaneSlot<P>, flow: BrowserFlow<P>): Promise<BrowserFlowResult> {
@@ -338,11 +365,11 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
   }
 
   async function run(flow: BrowserFlow<P>): Promise<BrowserFlowResult> {
-    const slot = await acquireSlot(flow.profile)
+    const slot = await acquireSlot(flow.profile, maxLanes)
     try {
       return await executeOnSlot(slot, flow)
     } finally {
-      slot.busy = false
+      releaseSlot(slot)
     }
   }
 
@@ -354,7 +381,6 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
     results: (BrowserFlowResult | undefined)[],
   ): Promise<void> {
     const effectiveLanes = Math.min(laneCount, Math.max(1, indices.length))
-    const pool = await ensureProfileSlots(profile, effectiveLanes)
     let cursor = 0
     const drain = async (slot: LaneSlot<P>): Promise<void> => {
       if (cursor >= indices.length) return
@@ -367,12 +393,12 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
       await drain(slot)
     }
     await Promise.all(
-      pool.slice(0, effectiveLanes).map(async (slot) => {
-        slot.busy = true
+      Array.from({ length: effectiveLanes }, async () => {
+        const slot = await acquireSlot(profile, laneCount)
         try {
           await drain(slot)
         } finally {
-          slot.busy = false
+          releaseSlot(slot)
         }
       }),
     )
@@ -443,12 +469,9 @@ export function createBrowserSuite<P extends SuitePage = SuitePage>(options: Bro
       toClose.push(...pool.splice(0, pool.length))
     }
     slotsByProfile.clear()
-    await Promise.all(
-      toClose.map(async (slot) => {
-        await slot.harness.close().catch(() => undefined)
-        await slot.tab.close().catch(() => undefined)
-      }),
-    )
+    const waiting = [...waitersByProfile.values()].flatMap((waiters) => waiters.splice(0, waiters.length))
+    for (const waiter of waiting) waiter.reject(new Error("BrowserSuite is already closed."))
+    await Promise.all(toClose.map((slot) => closeSlot(slot.tab, slot.harness)))
   }
 
   return { run, runAll, close }

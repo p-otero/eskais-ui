@@ -1,4 +1,6 @@
-import { ImportRowAction, isRecord, type CallContext, type ResourceService } from "@eskais/app-sdk"
+import { ImportRowAction } from "@eskais/app-sdk/files"
+import { isRecord } from "@eskais/app-sdk/blocks"
+import { type CallContext, type WritableService } from "@eskais/app-sdk"
 
 import type { Product } from "./schemas"
 
@@ -22,7 +24,7 @@ function textOf(value: unknown) {
 // Spec: the shape of the bench's Spring backend: a dry run answers every row's problems by its number from 1; a
 // commit with any problem saves nothing and answers 400 with `rows[i].field`, `i` from 0.
 export async function importProducts(
-  service: ResourceService<Product, number>,
+  service: WritableService<Product, number>,
   rows: readonly unknown[],
   dryRun: boolean,
   context: CallContext,

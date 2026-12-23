@@ -1,4 +1,4 @@
-import { defineConsent, withConsents } from "@eskais/app-sdk"
+import { defineConsent, withConsents } from "@eskais/app-sdk/features"
 import { z } from "zod"
 
 import { Form, FormActions, FormField } from "@/components/ui/form"

@@ -1,14 +1,22 @@
 import type { ChangeDetails } from "@ui-sdk/core"
 import type { ReactNode } from "react"
 
-import type { ColumnConfig, FilterControl, TaskFilters, TaskMove } from "@/lib/agent-task-board-model"
+import {
+  type ColumnConfig,
+  type FilterControl,
+  type TaskFilters,
+  type TaskMove,
+  type AgentApproval,
+  BoardMode,
+  type BoardView,
+} from "@/lib/agent-task-board-model"
 import type { TaskLink, TaskStatus, TaskView, ThreadRef } from "@/lib/agent-task-types"
 import type { Tone } from "@/lib/tone"
 import type { AgentAvatars } from "@/components/ui/agent-avatar"
-import type { AgentApproval, BoardView } from "@/components/ui/agent-task-board-primitive"
 import type { TaskMoveReason } from "@/components/ui/agent-task-moves-primitive"
 import type { AgentTaskBoardLabelsInput } from "@/components/ui/agent-task-labels"
 import type { Stage } from "@/components/ui/stage-track"
+import { TaskDetailPresentation } from "@/components/ui/task-detail-dialog"
 
 type ProposalCallback = (id: string) => void | Promise<void>
 
@@ -99,18 +107,21 @@ interface AgentTaskBoardBaseProps {
   className?: string
 }
 
-type DetailPresentation = "dialog" | "drawer" | "side"
-type BoardDensity = "comfortable" | "compact" | "auto"
-type ColumnAccent = "tint" | "none"
+export const DetailPresentation = { ...TaskDetailPresentation, side: "side" } as const
+export type DetailPresentation = (typeof DetailPresentation)[keyof typeof DetailPresentation]
+export const BoardDensity = { comfortable: "comfortable", compact: "compact", auto: "auto" } as const
+export type BoardDensity = (typeof BoardDensity)[keyof typeof BoardDensity]
+export const ColumnAccent = { tint: "tint", none: "none" } as const
+export type ColumnAccent = (typeof ColumnAccent)[keyof typeof ColumnAccent]
 
 type AgentTaskBoardProps = AgentTaskBoardBaseProps &
   (
     | {
-        mode: "snapshot"
+        mode: typeof BoardMode.snapshot
         /** The snapshot's "now": every time is relative to it, and the banner shows it. */
         generatedAt: string
       }
-    | { mode: "live"; generatedAt?: string }
+    | { mode: typeof BoardMode.live; generatedAt?: string }
   )
 
-export type { AgentTaskBoardBaseProps, AgentTaskBoardProps, BoardDensity, ColumnAccent, DetailPresentation }
+export type { AgentTaskBoardBaseProps, AgentTaskBoardProps }

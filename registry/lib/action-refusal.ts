@@ -2,7 +2,8 @@
 type ActionCall = { reason?: string; event?: Event | undefined } | undefined
 
 /** Why an action didn't run: the app's callback refused it, or the component's state doesn't offer it now. */
-type ActionRefusalKind = "refused" | "unavailable"
+const ActionRefusalKind = { refused: "refused", unavailable: "unavailable" } as const
+type ActionRefusalKind = (typeof ActionRefusalKind)[keyof typeof ActionRefusalKind]
 
 /**
  * What `parseActionRefusal` reads back from a failed step: the action, why, and the sentence without its tag.
@@ -54,9 +55,27 @@ class ActionRefusedError extends Error {
   }
 }
 
-const isKind = (value: unknown): value is ActionRefusalKind => value === "refused" || value === "unavailable"
+const isKind = (value: unknown): value is ActionRefusalKind =>
+  value === ActionRefusalKind.refused || value === ActionRefusalKind.unavailable
+
+function decisionFields(failure: object): ActionRefusal | null {
+  if (!("decision" in failure) || !("action" in failure) || typeof failure.action !== "string") return null
+  if (!("message" in failure) || typeof failure.message !== "string") return null
+  const decision = failure.decision
+  if (typeof decision !== "object" || decision === null || !("reason" in decision)) return null
+  const match = refusalTag.exec(failure.message)
+  if (!match || typeof decision.reason !== "string") return null
+  return {
+    action: failure.action,
+    kind: match[1] === ActionRefusalKind.refused ? ActionRefusalKind.refused : ActionRefusalKind.unavailable,
+    text: failure.message.slice(0, match.index),
+    reason: decision.reason.trim().replace(sentenceEnd, ""),
+  }
+}
 
 function refusalFields(failure: object): ActionRefusal | null {
+  const decided = decisionFields(failure)
+  if (decided) return decided
   if (!("refusal" in failure) || !("text" in failure) || typeof failure.text !== "string") return null
   const detail = failure.refusal
   if (typeof detail !== "object" || detail === null) return null
@@ -84,7 +103,7 @@ function parseActionRefusal(failure: unknown): ActionRefusal | null {
   if (!match || message === undefined) return null
   return {
     action: match[2] ?? "",
-    kind: match[1] === "refused" ? "refused" : "unavailable",
+    kind: match[1] === ActionRefusalKind.refused ? ActionRefusalKind.refused : ActionRefusalKind.unavailable,
     text: message.slice(0, match.index),
     reason: undefined,
   }
@@ -92,7 +111,11 @@ function parseActionRefusal(failure: unknown): ActionRefusal | null {
 
 const sentenceEnd = /[.!?…]\s*$/u
 
-const isImperative = (call: ActionCall) => !call?.event && (call?.reason ?? "imperative") === "imperative"
+// Spec: UI SDK's reason for a call with no press behind it, as `ChangeReason.imperative` says it. This file imports
+// nothing, so the browser checks load it in Node as it is.
+const Imperative = { reason: "imperative" } as const
+
+const isImperative = (call: ActionCall) => !call?.event && (call?.reason ?? Imperative.reason) === Imperative.reason
 
 /**
  * An action that can't run: returns `false` for a person's press, which the interface didn't offer anyway, and throws
@@ -101,7 +124,7 @@ const isImperative = (call: ActionCall) => !call?.event && (call?.reason ?? "imp
 function unavailable(action: string, why: string): never
 function unavailable(action: string, why: string, call: ActionCall): false
 function unavailable(action: string, why: string, call?: ActionCall): false {
-  if (isImperative(call)) throw new ActionRefusedError(action, "unavailable", `${action} ${why}.`)
+  if (isImperative(call)) throw new ActionRefusedError(action, ActionRefusalKind.unavailable, `${action} ${why}.`)
   return false
 }
 
@@ -120,7 +143,7 @@ function unavailableBecause(action: string, reason: string, wording?: Unavailabl
   if (!isImperative(call)) return false
   const why = reason.trim().replace(sentenceEnd, "")
   const text = wording ? wording.unavailable(action, why) : `${action} isn't available: ${why}.`
-  throw new ActionRefusedError(action, "unavailable", text, why)
+  throw new ActionRefusedError(action, ActionRefusalKind.unavailable, text, why)
 }
 
 /**
@@ -131,9 +154,10 @@ function settled<Result>(result: Result | false, action: string): Result
 function settled<Result>(result: Result | false, action: string, call: ActionCall): Result | false
 function settled<Result>(result: Result | false, action: string, call?: ActionCall): Result | false {
   if (result !== false) return result
-  if (isImperative(call)) throw new ActionRefusedError(action, "refused", `${action} was refused by the app.`)
+  if (isImperative(call))
+    throw new ActionRefusedError(action, ActionRefusalKind.refused, `${action} was refused by the app.`)
   return false
 }
 
-export { ActionRefusedError, parseActionRefusal, settled, unavailable, unavailableBecause }
-export type { ActionCall, ActionRefusal, ActionRefusalDetail, ActionRefusalKind, UnavailableWording }
+export { ActionRefusalKind, ActionRefusedError, parseActionRefusal, settled, unavailable, unavailableBecause }
+export type { ActionCall, ActionRefusal, ActionRefusalDetail, UnavailableWording }

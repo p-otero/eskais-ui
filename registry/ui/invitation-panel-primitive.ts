@@ -183,7 +183,7 @@ const invitationPanel = definePrimitive({
         return startCreating(run, picked.role)
       },
       /** Writes the new link to the clipboard. Resolves to `"copied"`, never to the link. */
-      copy(event?: Event): Promise<"copied" | false> | false {
+      copy(event?: Event) {
         const call = { event }
         const { link } = context.store.get()
         if (!link || heldUrl === undefined) {

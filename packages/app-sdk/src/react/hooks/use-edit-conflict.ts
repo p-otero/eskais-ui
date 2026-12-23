@@ -52,7 +52,7 @@ export function useEditConflict<T, Id, F>(
       session: layer.session,
       errors: layer.errors,
       audit: layer.audit,
-      labels: layer.labels,
+      locale: layer.locale,
       autoStart: false,
     }),
   )
@@ -64,9 +64,9 @@ export function useEditConflict<T, Id, F>(
       session: layer.session,
       errors: layer.errors,
       audit: layer.audit,
-      labels: layer.labels,
+      locale: layer.locale,
     })
-  }, [binding, resource, id, layer.session, layer.errors, layer.audit, layer.labels])
+  }, [binding, resource, id, layer.session, layer.errors, layer.audit, layer.locale])
   const snapshot = useSyncExternalStore(
     binding.controller.subscribe,
     binding.controller.getState,

@@ -3,9 +3,9 @@
 import { Button } from "@/components/ui/button"
 import { ConfirmDialog } from "@/components/ui/confirm-dialog"
 import { Spinner } from "@/components/ui/spinner"
-import type { AgentApproval, BoardMode } from "@/components/ui/agent-task-board-primitive"
 import { agentTaskBoardLabels, type ProposalLabels } from "@/lib/agent-task-board-labels"
 import { cn } from "@/lib/utils"
+import { BoardMode, AgentApproval } from "@/lib/agent-task-board-model"
 
 type ProposalActionsProps = {
   taskId: string
@@ -34,14 +34,14 @@ function ProposalActions({
   renderError = messageOf,
   className,
 }: ProposalActionsProps) {
-  if (mode !== "live" || (!onApprove && !onReject)) return null
+  if (mode !== BoardMode.live || (!onApprove && !onReject)) return null
   const text = { ...agentTaskBoardLabels.proposals, ...labels }
-  const confirm = agentApproval === "confirm"
+  const confirm = agentApproval === AgentApproval.confirm
 
   return (
     <div
       data-slot="proposal-actions"
-      data-agent-hidden={agentApproval === "deny" ? "" : undefined}
+      data-agent-hidden={agentApproval === AgentApproval.deny ? "" : undefined}
       className={cn("flex flex-wrap items-start gap-items", className)}
     >
       {onApprove ? (

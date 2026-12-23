@@ -1,4 +1,6 @@
-import { isRecord, isString } from "../core/guards.ts"
+import { warnInDevelopment } from "../core/development.ts"
+
+export { warnInDevelopment }
 
 export type ShortcutEntry = {
   keys: string
@@ -94,20 +96,6 @@ export function createShortcutRegistry(
     entries: () => [...current],
     conflicts: () => shortcutConflicts([...current]),
   }
-}
-
-function inProduction() {
-  const runtime: unknown = Reflect.get(globalThis, "process")
-  return isRecord(runtime) && isRecord(runtime.env) && isString(runtime.env.NODE_ENV)
-    ? runtime.env.NODE_ENV === "production"
-    : false
-}
-
-/** Silent in production builds. */
-export function warnInDevelopment(message: string) {
-  if (inProduction()) return
-  // oxlint-disable-next-line no-console -- Spec: conflicts and slow reads are reported to the developer in the console
-  console.warn(message)
 }
 
 /** Silent in production builds. */

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react"
 
+import type { SortSpec } from "@/lib/page-source"
+
 /**
  * True once `active` has held for `delay` ms within the same `episode` (a request's key): a load that finishes
  * sooner never says "Loading…", so the live region doesn't chatter.
@@ -43,4 +45,14 @@ function useReachEnd(onReach: () => unknown, enabled: boolean) {
   )
 }
 
-export { useDelayedFlag, useReachEnd }
+/** A sort of the loaded rows alone: it holds while the server's sort stays as it was when the person chose it. */
+function useLoadedSort<Sort>(serverSort: readonly SortSpec[]) {
+  const over = JSON.stringify(serverSort)
+  const [loaded, setLoaded] = useState<{ readonly sort: Sort; readonly over: string } | null>(null)
+  const choose = (sort: Sort | null) => {
+    setLoaded(sort === null ? null : { sort, over })
+  }
+  return [loaded?.over === over ? loaded.sort : null, choose] as const
+}
+
+export { useDelayedFlag, useLoadedSort, useReachEnd }

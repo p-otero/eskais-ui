@@ -7,12 +7,14 @@ import { z } from "zod"
 
 import { main } from "../../src/cli/cli.ts"
 import {
+  data,
   defineAction,
   defineResource,
   memoryService,
+  numberField,
   readOnlyService,
-  ResourceAction,
   restService,
+  textField,
 } from "../../src/index.ts"
 import { openApiDocument, OpenApiParameterIn } from "../../src/openapi/index.ts"
 import { app, block, customers, plans } from "../fixtures/apps/contract/app.ts"
@@ -39,6 +41,17 @@ describe("openApiDocument", () => {
     for (const name of Object.keys(document.components.schemas)) expect(refs).toContain(`#/components/schemas/${name}`)
   })
 
+  test("a body names what a create needs and what a PUT replaces, refuses empty required texts, and takes a relation's id", () => {
+    const schemas = document.components.schemas
+    expect(schemas["customers.create"]).toMatchObject({
+      properties: { name: { minLength: 1 }, planId: { type: "string" } },
+    })
+    expect(schemas["customers.create"]).not.toHaveProperty("properties.planId.readOnly")
+    expect(schemas["customers.update"]).not.toHaveProperty("required")
+    expect(schemas["products.create"]).toHaveProperty("required", ["name", "price"])
+    expect(schemas["products.update"]).toHaveProperty("required", ["name", "price"])
+  })
+
   test("each operation has its own id, its path params declared once, and an answer for errors", () => {
     const described = operationsOf(document)
     const ids = described.map(({ operation }) => operation.operationId)
@@ -59,10 +72,8 @@ describe("openApiDocument", () => {
 
   test("an action's request is at its own endpoint, not under the server's actions", () => {
     const at = (path: string) => document.paths[path]
-    expect(at("/api/customers/{id}/activate")?.post).toMatchObject({
-      operationId: "customers_activate",
-      "x-permission": { use: "customers.activate", resource: "customers" },
-    })
+    expect(at("/api/customers/{id}/activate")?.post).toMatchObject({ operationId: "customers_activate" })
+    expect(at("/api/customers/{id}/activate")?.post?.responses).toHaveProperty("202")
     expect(at("/api/customers/{id}/activate")?.post?.requestBody).toBeUndefined()
     expect(at("/api/customers/{id}/plans/{planId}")?.put?.responses["200"]).toEqual(
       operationNamed(document, "customers_update").operation.responses["200"],
@@ -72,25 +83,30 @@ describe("openApiDocument", () => {
     const body = at("/api/customers/{id}/status")?.post?.requestBody
     expect(JSON.stringify(body)).toContain("customers_reopen.body")
     expect(JSON.stringify(body)).toContain("customers_suspend.body")
-    expect(at("/api/customers/{id}/status")?.post?.["x-permission"]).toEqual({
-      use: ["customers.reopen", "customers.suspend"],
-      resource: "customers",
-    })
   })
 
   test("a resource with no REST service gets the default paths, a scoped one under its parent", () => {
     const task = z.object({ id: z.number(), projectId: z.number(), title: z.string() })
-    const projects = defineResource<{ id: number; name: string }>()({
-      key: "projects",
-      schema: z.object({ id: z.number(), name: z.string() }),
+    const projects = defineResource("projects", {
+      one: "Project",
+      other: "Projects",
       service: memoryService(z.object({ id: z.number(), name: z.string() }), { rows: [] }),
       title: (row) => row.name,
+      fields: {
+        id: data(z.number()),
+        name: textField(),
+      },
     })
-    const tasks = defineResource<z.infer<typeof task>>()({
-      key: "tasks",
-      schema: task,
+    const tasks = defineResource("tasks", {
+      one: "Task",
+      other: "Tasks",
       service: memoryService(task, { rows: [] }),
       title: (row) => row.title,
+      fields: {
+        id: data(z.number()),
+        projectId: numberField({ required: true }),
+        title: textField(),
+      },
       scope: { parent: () => projects, key: "projectId" },
     })
     expect(Object.keys(openApiDocument({ resources: [projects, tasks] }).paths)).toEqual([
@@ -105,13 +121,17 @@ describe("openApiDocument", () => {
 
   test("a read-only service has no writes, and another origin is the path's server", () => {
     const row = z.object({ id: z.string(), name: z.string() })
-    const rates = defineResource<z.infer<typeof row>>()({
-      key: "rates",
-      schema: row,
+    const rates = defineResource("rates", {
+      one: "Rate",
+      other: "Rates",
       service: readOnlyService(
         restService<z.infer<typeof row>>("https://rates.example.com/v1/rates", { errorFormat: "rest" }),
       ),
       title: (one) => one.name,
+      fields: {
+        id: data(z.string()),
+        name: textField(),
+      },
     })
     const described = openApiDocument({ resources: [rates] })
     expect(operationsOf(described).map(({ method, path }) => `${method} ${path}`)).toEqual([
@@ -134,53 +154,37 @@ describe("openApiDocument", () => {
     ])
   })
 
-  test("says what each call asks permission for, in the words the app asks the session with", () => {
-    const asked: Record<string, unknown> = {}
-    for (const { operation } of operationsOf(document)) asked[operation.operationId] = operation["x-permission"]
-    expect(asked).toMatchObject({
-      customers_list: { use: ResourceAction.list, resource: "customers" },
-      customers_delete: { use: ResourceAction.remove, resource: "customers" },
-      customers_history: { use: ResourceAction.history, resource: "customers" },
-      customers_block: { use: "customers.block", resource: "customers" },
-    })
-    const resourceKeys = app.resources.map((resource) => resource.key)
-    const unstated = operationsOf(document)
-      .map(({ operation }) => operation)
-      .filter((operation) => operation.tags?.some((tag) => resourceKeys.includes(tag)) === true)
-      .filter((operation) => operation["x-permission"] === undefined && !operation.operationId.includes("message"))
-    expect(unstated.map((operation) => operation.operationId)).toEqual([])
+  test("GET /me answers the permissions, and a row of a resource with actions may say what the person may run", () => {
+    expect(operationNamed(document, "me")).toMatchObject({ method: "get", path: "/api/me" })
+    expect(document.components.schemas.Me).toMatchObject({ properties: { permissions: { type: "array" } } })
+    const customerRow = JSON.stringify(document.components.schemas.customers)
+    expect(customerRow).toContain('"can"')
+    expect(customerRow).toContain("#/components/schemas/Capability")
+    expect(JSON.stringify(document.components.schemas.plans)).not.toContain('"can"')
+    expect(JSON.stringify(document)).not.toContain("x-permission")
+    expect(operationNamed(document, "customers_update").operation.responses).toHaveProperty("202")
+    expect(operationNamed(document, "customers_list").operation.responses).not.toHaveProperty("202")
   })
 
-  test("states who is checked and when: permissions, rows behind a figure, tenants, approvals and the log", () => {
+  test("states who is checked and when: permissions, pending calls, rows behind a figure, tenants and the log", () => {
     const { description } = document.info
     for (const rule of [
       "The backend decides from the signed-in session",
       "every aggregate",
       "A failure is a `Problem` with its own status",
       "one of another tenant is a 404",
-      "whoever asked still has the permission",
-      "an agent's grant still covers it",
-      "the records still have the version they had",
-      "isn't the one who asked unless",
+      "`GET /me` answers the person's `permissions`",
+      "answers 202 with a `Pending`",
       "An entry from the app is a claim",
     ])
       expect(description).toContain(rule)
     const own = openApiDocument({ resources: [plans] }, { info: { description: "The shop." } })
     expect(own.info.description).toMatch(/^The shop\.\n\n\*\*Every request is checked again/u)
     expect(own.info.description).not.toContain("**Tenants.**")
-    expect(own.info.description).not.toContain("**Approvals.**")
   })
 
   test("every call a tenant scopes says which tenant it's for", () => {
-    for (const id of [
-      "approvals_list",
-      "approvals_decide",
-      "audit_append",
-      "audit_list",
-      "views_list",
-      "views_save",
-      "views_delete",
-    ])
+    for (const id of ["me", "audit_append", "audit_list", "views_list", "views_save", "views_delete"])
       expect(tenantOf(id), id).toEqual([expect.objectContaining({ in: "header", required: true })])
     expect(tenantOf("notifications_list")).toEqual([expect.objectContaining({ in: "header", required: false })])
     expect(tenantOf("tenants_list")).toEqual([])
@@ -191,11 +195,10 @@ describe("openApiDocument", () => {
     const paths = Object.keys(openApiDocument(bare).paths)
     expect(paths).toContain("/api/actions/customers.block")
     expect(paths).toContain("/api/tenants")
-    expect(paths.some((path) => path.startsWith("/api/approvals"))).toBe(false)
-    const named = openApiDocument(bare, { endpoints: { approvals: "/v1/approvals/", actions: false, tenants: false } })
-    expect(Object.keys(named.paths)).toEqual(["/api/plans", "/api/plans/{id}", "/v1/approvals", "/v1/approvals/{id}"])
-    expect(operationNamed(named, "plans_create").operation.responses).toHaveProperty("202")
-    expect(operationNamed(openApiDocument(bare), "plans_create").operation.responses).not.toHaveProperty("202")
+    expect(paths).not.toContain("/api/me")
+    expect(Object.keys(openApiDocument({ ...bare, permissions: app.permissions }).paths)).toContain("/api/me")
+    const named = openApiDocument(bare, { endpoints: { me: "/v1/me/", actions: false, tenants: false } })
+    expect(Object.keys(named.paths)).toEqual(["/api/plans", "/api/plans/{id}", "/v1/me"])
   })
 
   test("resources every tenant shares, and one whose service sends none, ask for no tenant", () => {
@@ -238,13 +241,13 @@ describe("app-sdk openapi", () => {
     const dir = mkdtempSync(join(tmpdir(), "app-sdk-openapi-"))
     made.push(dir)
     const out = join(dir, "api", "openapi.json")
-    const { code, output } = await run("clean", "--out", out, "--with", "views,approvals=/v1/approvals")
+    const { code, output } = await run("clean", "--out", out, "--with", "views,me=/v1/me")
     expect(code).toBe(0)
     expect(output).toContain("from app.ts")
     expect(output).toContain("left out: audit, notifications, tenants, session")
     const written: unknown = JSON.parse(readFileSync(out, "utf8"))
     expect(written).toMatchObject({ openapi: "3.1.0", info: { title: "app", version: "1.0.0" } })
-    expect(written).toHaveProperty(["paths", "/v1/approvals"])
+    expect(written).toHaveProperty(["paths", "/v1/me"])
     expect(written).toHaveProperty(["paths", "/api/views"])
   })
 

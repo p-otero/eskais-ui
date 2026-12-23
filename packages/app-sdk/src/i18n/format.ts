@@ -1,5 +1,5 @@
-import { isNumber, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
-import { DateLength, isDateFormat, isNumberFormat } from "./fmt.ts"
+import { isNumber, isString } from "../core/guards.ts"
+import { cached, dateFormat, numberFormat, plain, type Where } from "./format-value.ts"
 
 export type MessageValues = Readonly<Record<string, unknown>>
 
@@ -189,50 +189,9 @@ function parse(source: string): readonly Part[] {
   return parts
 }
 
-const intl = new Map<string, Intl.NumberFormat | Intl.DateTimeFormat | Intl.PluralRules>()
-
-function cached<Format extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.PluralRules>(
-  key: string,
-  make: () => Format,
-  is: (value: unknown) => value is Format,
-): Format {
-  const known = intl.get(key)
-  if (is(known)) return known
-  const made = make()
-  intl.set(key, made)
-  return made
-}
-
 const isPluralRules = (value: unknown): value is Intl.PluralRules => value instanceof Intl.PluralRules
 
-const NumberStyle = { integer: "integer", percent: "percent" } as const
-const dateLengths = valuesOf(DateLength)
 const PluralType = { cardinal: "cardinal", ordinal: "ordinal" } as const
-
-function numberFormat(code: string, style: string) {
-  const options: Intl.NumberFormatOptions =
-    style === NumberStyle.integer
-      ? { maximumFractionDigits: 0 }
-      : style === NumberStyle.percent
-        ? { style: NumberStyle.percent }
-        : {}
-  return cached(`n|${code}|${style}`, () => new Intl.NumberFormat(code, options), isNumberFormat)
-}
-
-function dateFormat(
-  code: string,
-  kind: typeof PartKind.date | typeof PartKind.time,
-  style: string,
-  timeZone: string | undefined,
-) {
-  const chosen: DateLength = isOneOf(dateLengths, style) ? style : DateLength.medium
-  const options: Intl.DateTimeFormatOptions = kind === PartKind.date ? { dateStyle: chosen } : { timeStyle: chosen }
-  return cached(
-    `${kind}|${code}|${chosen}|${timeZone ?? ""}`,
-    () => new Intl.DateTimeFormat(code, timeZone === undefined ? options : { ...options, timeZone }),
-    isDateFormat,
-  )
-}
 
 function plurals(code: string, ordinal: boolean) {
   const type = ordinal ? PluralType.ordinal : PluralType.cardinal
@@ -246,18 +205,6 @@ function toDate(value: unknown): Date | undefined {
     return Number.isNaN(date.getTime()) ? undefined : date
   }
   return undefined
-}
-
-type Where = { code: string; timeZone: string | undefined }
-
-function plain(value: unknown, where: Where): string {
-  const { code } = where
-  if (isNumber(value)) return numberFormat(code, "").format(value)
-  if (value instanceof Date) return dateFormat(code, PartKind.date, DateLength.medium, where.timeZone).format(value)
-  if (value === undefined || value === null) return ""
-  if (isString(value)) return value
-  if (isRecord(value) || Array.isArray(value)) return JSON.stringify(value)
-  return String(value)
 }
 
 function render(parts: readonly Part[], values: MessageValues, where: Where, pound: number | undefined): string {

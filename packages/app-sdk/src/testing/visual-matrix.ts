@@ -8,6 +8,17 @@ import {
 } from "./browser-harness.ts"
 import { comparePng, PngDiffKind, type PngDiffOptions, type PngDiffResult } from "./png-diff.ts"
 
+/**
+ * What a visual run does with each capture: `compare` it with its baseline (a missing baseline fails), `update` the
+ * baseline with it, or only `capture` it (for `onCapture`, with no baseline involved).
+ */
+export const VisualMode = { compare: "compare", update: "update", capture: "capture" } as const
+export type VisualMode = (typeof VisualMode)[keyof typeof VisualMode]
+
+/** What happened to one capture, by mode. */
+export const VisualOutcome = { compared: "compared", updated: "updated", captured: "captured" } as const
+export type VisualOutcome = (typeof VisualOutcome)[keyof typeof VisualOutcome]
+
 export type VisualScreen = {
   /** Stable identifier used in snapshot names (e.g. `"customers"`). */
   id: string
@@ -47,6 +58,9 @@ export type VisualCaptureResult = {
   variant: string
   bytes: number
   durationMs: number
+  /** Compared with its baseline, written as the baseline, or only captured. */
+  outcome: VisualOutcome
+  /** The comparison (`missing-baseline` when there was none), or the `updated` marker; none when only captured. */
   diff: PngDiffResult | undefined
 }
 
@@ -60,10 +74,10 @@ export type VisualMatrixOptions = {
   openTab: (lane: number) => Promise<VisualTabHandle>
   /** Number of parallel browser tabs (default `Math.min(4, screens.length)`). */
   lanes?: number | undefined
-  /** Optional baseline store for comparing or updating reference PNGs. */
+  /** Baseline store for comparing or updating reference PNGs; `compare` and `update` need one. */
   baselines?: VisualBaselineStore | undefined
-  /** Overwrites baselines with the freshly captured screenshots. */
-  updateBaselines?: boolean | undefined
+  /** Default `compare`: every capture must match a baseline, and a missing one fails. */
+  mode?: VisualMode | undefined
   /** Pixel diff tolerances (`maxChannelDelta` default `2`, `maxDiffRatio` default `0.001`). */
   diff?: PngDiffOptions | undefined
   /** Capture options forwarded to `browserHarness.capture()`. */
@@ -81,7 +95,12 @@ export type VisualMatrixReport = {
   total: number
   passed: number
   failed: number
+  /** Captures compared with a baseline. */
+  compared: number
+  /** Baselines written. */
   updated: number
+  /** Captures taken without a baseline (`mode: "capture"`). */
+  captured: number
   durationMs: number
   perStateMs: number
   results: VisualCaptureResult[]
@@ -97,7 +116,7 @@ const neutralAppearance: BrowserAppearance = {
 }
 
 /**
- * Builds the Cartesian product of appearance axes into named `VisualVariant` entries for `runVisualMatrix`.
+ * Builds the Cartesian product of appearance axes into named `VisualVariant` entries for `visualMatrix`.
  */
 export function appearanceVariants(axes: AppearanceAxes): VisualVariant[] {
   const darks = axes.dark ?? [undefined]
@@ -134,39 +153,43 @@ export function appearanceVariants(axes: AppearanceAxes): VisualVariant[] {
   return variants
 }
 
+const missingBaseline: PngDiffResult = {
+  match: false,
+  kind: PngDiffKind.missingBaseline,
+  diffPixels: 0,
+  totalPixels: 0,
+  diffRatio: 1,
+  width: 0,
+  height: 0,
+}
+
 async function evaluateBaseline(
   name: string,
   actual: Uint8Array,
   baselines: VisualBaselineStore | undefined,
-  updateBaselines: boolean,
+  mode: VisualMode,
   diffOptions: PngDiffOptions | undefined,
-): Promise<PngDiffResult | undefined> {
-  if (baselines === undefined) return undefined
-  if (updateBaselines) {
+): Promise<{ outcome: VisualOutcome; diff: PngDiffResult | undefined }> {
+  if (mode === VisualMode.capture) return { outcome: VisualOutcome.captured, diff: undefined }
+  if (baselines === undefined) return { outcome: VisualOutcome.compared, diff: missingBaseline }
+  if (mode === VisualMode.update) {
     await baselines.write(name, actual)
     return {
-      match: true,
-      kind: PngDiffKind.updated,
-      diffPixels: 0,
-      totalPixels: 0,
-      diffRatio: 0,
-      width: 0,
-      height: 0,
+      outcome: VisualOutcome.updated,
+      diff: {
+        match: true,
+        kind: PngDiffKind.updated,
+        diffPixels: 0,
+        totalPixels: 0,
+        diffRatio: 0,
+        width: 0,
+        height: 0,
+      },
     }
   }
   const expected = await baselines.read(name)
-  if (expected === undefined) {
-    return {
-      match: false,
-      kind: PngDiffKind.missingBaseline,
-      diffPixels: 0,
-      totalPixels: 0,
-      diffRatio: 1,
-      width: 0,
-      height: 0,
-    }
-  }
-  return comparePng(actual, expected, diffOptions)
+  const diff = expected === undefined ? missingBaseline : await comparePng(actual, expected, diffOptions)
+  return { outcome: VisualOutcome.compared, diff }
 }
 
 /**
@@ -176,13 +199,18 @@ async function evaluateBaseline(
 export async function runVisualMatrix(options: VisualMatrixOptions): Promise<VisualMatrixReport> {
   const startedAt = performance.now()
   const { screens, variants } = options
+  const mode = options.mode ?? VisualMode.compare
+  if (mode === VisualMode.update && options.baselines === undefined)
+    throw new TypeError('visualMatrix: mode "update" needs a `baselines` store to write to.')
   if (screens.length === 0 || variants.length === 0) {
     return {
       ok: true,
       total: 0,
       passed: 0,
       failed: 0,
+      compared: 0,
       updated: 0,
+      captured: 0,
       durationMs: 0,
       perStateMs: 0,
       results: [],
@@ -224,19 +252,14 @@ export async function runVisualMatrix(options: VisualMatrixOptions): Promise<Vis
           await harness.setAppearance(variant.appearance)
           const bytes = await harness.capture(options.capture)
           const name = `${screen.id}--${variant.id}`
-          const diff = await evaluateBaseline(
-            name,
-            bytes,
-            options.baselines,
-            options.updateBaselines === true,
-            options.diff,
-          )
+          const { outcome, diff } = await evaluateBaseline(name, bytes, options.baselines, mode, options.diff)
           const entry: VisualCaptureResult = {
             name,
             screen: screen.id,
             variant: variant.id,
             bytes: bytes.byteLength,
             durationMs: performance.now() - stateStart,
+            outcome,
             diff,
           }
           resultsByIndex[screenIndex * variants.length + variantIndex] = entry
@@ -260,14 +283,16 @@ export async function runVisualMatrix(options: VisualMatrixOptions): Promise<Vis
 
   const results = resultsByIndex.filter((entry): entry is VisualCaptureResult => entry !== undefined)
   const failures = results.filter((entry) => entry.diff !== undefined && !entry.diff.match)
-  const updated = results.filter((entry) => entry.diff?.kind === PngDiffKind.updated).length
+  const count = (outcome: VisualOutcome) => results.filter((entry) => entry.outcome === outcome).length
   const durationMs = performance.now() - startedAt
   return {
     ok: failures.length === 0,
     total: results.length,
     passed: results.length - failures.length,
     failed: failures.length,
-    updated,
+    compared: count(VisualOutcome.compared),
+    updated: count(VisualOutcome.updated),
+    captured: count(VisualOutcome.captured),
     durationMs,
     perStateMs: results.length === 0 ? 0 : durationMs / results.length,
     results,

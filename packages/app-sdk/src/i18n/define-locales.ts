@@ -1,26 +1,34 @@
 import { ValueType } from "../core/constants.ts"
 import { isFunction, isRecord, isString } from "../core/guards.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
+import { allowedDecision, type Decision, deniedDecision } from "../core/decision.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
-import { localeOfCode, notifyLocale, packageText, requestedLocale, setLocaleSource } from "./app-locale.ts"
+import { languageEn } from "./catalog-en-parts.ts"
+import { codeLocale, notifyLocale, ownText, requestedLocale, setLocaleSource } from "./current-locale.ts"
 import type { Locale } from "./locale.ts"
+import { latestOf, shownWords } from "./locale-scopes.ts"
 import { negotiateLocale, pickLocale } from "./negotiate.ts"
+
+const english = { language: languageEn }
 
 /** Where a choice outlives the page: a cookie the server reads too, or a preferences store. */
 export type LocalePersist =
   | { cookie: string; /** In seconds. Default a year. */ maxAge?: number; path?: string }
   | { store: PreferencesStore; /** Default `locale`. */ key?: string }
 
-export type LocalesOptions = {
-  /** The languages the app ships: a `Locale`, or a code worded by the package's English. */
-  locales: readonly (Locale | string)[]
-  /** Its code: when nothing else fits. */
-  default: string
-  /** Read `Accept-Language` (`fromRequest`) and the browser's languages before falling back to `default`. Default `true`. */
+/** How a person's language is chosen and kept, beside the languages the app ships. */
+export type LocaleChoice = {
+  /** Read `Accept-Language` (`fromRequest`) and the browser's languages before falling back to the default. Default `true`. */
   detect?: boolean
   persist?: LocalePersist
   /** After `set` switches: save it to the profile, or refresh server components. */
   onChange?: (locale: Locale) => void
+}
+
+export type LocalesOptions = LocaleChoice & {
+  /** The languages the app ships: a `Locale`, or a code worded by the package's English. */
+  locales: readonly (Locale | string)[]
+  /** Its code: when nothing else fits. */
+  default: string
 }
 
 type HeaderReader = { get(name: string): string | null }
@@ -40,8 +48,11 @@ export type LocaleRequest =
 export type AppLocales = {
   /** The request's language on a server; in the browser, the one chosen, saved or detected, else `default`. */
   current(): Locale
-  /** Switches the app's language without a reload, saves it and calls `onChange`; refused with why otherwise. */
-  set(code: string): Allowed
+  /**
+   * Switches the app's language without a reload, saves it and calls `onChange`; refused with why otherwise. A language
+   * whose words load by scope (`defineLocale`'s `words`) shows once it has those of what's on the page.
+   */
+  set(code: string): Decision
   available(): readonly Locale[]
   /** The locale for `code`, or the closest of the app's (`es-MX` gets `es`); `undefined` when none fits. */
   get(code: string): Locale | undefined
@@ -98,25 +109,26 @@ function readersOf(request: LocaleRequest): {
 }
 
 /**
- * The app's languages, defined once: which it ships, which it falls back to, how it detects and keeps a choice. The
- * `LocaleProvider` and the `DataLayer` take it as `locales`, `nextLocale` reads the request with it, and every method
- * that words text speaks the current one without being given a locale.
+ * An app's languages, built by `defineApp({ locales, localeChoice })`: which it ships, which it falls back to, how it
+ * detects and keeps a choice. The `DataLayer` reads them from its `app`, the `LocaleProvider` and `nextLocale` take
+ * `app.locales`, and every method that words text speaks the current one without being given a locale.
  */
 export function defineLocales(options: LocalesOptions): AppLocales {
-  const list = options.locales.map((entry) => (isString(entry) ? localeOfCode(entry) : entry))
+  const list = options.locales.map((entry) => (isString(entry) ? codeLocale(entry) : entry))
   const codes = list.map((locale) => locale.code)
   const detect = options.detect ?? true
   const persist = options.persist
   const listeners = new Set<() => void>()
   let chosen: Locale | undefined
   let detected: Locale | undefined
+  let switching: Locale | undefined
 
   const find = (code: string | null | undefined): Locale | undefined => {
     if (code === undefined || code === null || code === "") return undefined
     const found = negotiateLocale(code, codes)
     return found === undefined ? undefined : list.find((locale) => locale.code === found)
   }
-  const fallback = find(options.default) ?? list[0] ?? localeOfCode(options.default)
+  const fallback = find(options.default) ?? list[0] ?? codeLocale(options.default)
 
   const saved = (): string | undefined => {
     if (!persist || !inBrowser()) return undefined
@@ -162,29 +174,49 @@ export function defineLocales(options: LocalesOptions): AppLocales {
     return detected
   }
 
-  const current = (): Locale => {
+  const current = (): Locale => latestOf(known())
+
+  function known(): Locale {
     const requested = inBrowser() ? undefined : requestedLocale()
     if (requested) return find(requested.code) ?? fallback
     return chosen ?? (inBrowser() ? inThisBrowser() : fallback)
   }
 
+  function show(next: Locale) {
+    switching = undefined
+    chosen = next
+    save(next.code)
+    document.documentElement.lang = next.code
+    notify()
+    options.onChange?.(latestOf(next))
+  }
+
   const locales: AppLocales = {
     current,
     set(code) {
-      if (!inBrowser()) return refuse(packageText("language.onServer", {}, current()))
+      if (!inBrowser()) return deniedDecision(ownText(english, "language.onServer", {}, current()))
       const next = list.find((locale) => locale.code === code)
-      if (!next) return refuse(packageText("language.unsupported", { code }, current()))
-      if (next === current()) return true
-      chosen = next
-      save(next.code)
-      document.documentElement.lang = next.code
-      notify()
-      options.onChange?.(next)
-      return true
+      if (!next) return deniedDecision(ownText(english, "language.unsupported", { code }, current()))
+      switching = undefined
+      if (next === known()) return allowedDecision()
+      const words = shownWords(next)
+      if (words === undefined) show(next)
+      else {
+        switching = next
+        void words.then(() => {
+          if (switching === next) show(next)
+        })
+      }
+      return allowedDecision()
     },
-    available: () => list,
-    get: find,
-    default: fallback,
+    available: () => (list.some((locale) => locale.scopes !== undefined) ? list.map(latestOf) : list),
+    get(code) {
+      const found = find(code)
+      return found && latestOf(found)
+    },
+    get default() {
+      return latestOf(fallback)
+    },
     codes,
     subscribe(listener) {
       listeners.add(listener)
@@ -205,7 +237,7 @@ export function defineLocales(options: LocalesOptions): AppLocales {
         chosen: cookie,
         acceptLanguage: detect ? headers?.get("accept-language") : undefined,
       })
-      return find(code) ?? fallback
+      return latestOf(find(code) ?? fallback)
     },
     adopt(code) {
       if (!inBrowser()) return

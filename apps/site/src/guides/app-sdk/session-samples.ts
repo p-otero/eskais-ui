@@ -1,5 +1,5 @@
 export const idleTimeout = `import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
-import { useIdleHold } from "@eskais/app-sdk/react"
+import { useIdleHold } from "@eskais/app-sdk/auth/react"
 
 // Once, under the DataLayer: activity in any tab counts in all of them, and one tab running out
 // signs every tab out. onIdle runs after the onSessionEnd listeners (drafts flushing) settle.
@@ -31,19 +31,21 @@ onSessionEnd((ending) => {
 await endSession(SessionEndReason.logout)
 await authClient.signOut()`
 
-export const settingsCode = `import { cookiePreferences, defineSettings, settingsItem } from "@eskais/app-sdk"
-import { z } from "zod"
+export const settingsCode = `import { defineValues, TextFormat } from "@eskais/app-sdk"
+import { cookiePreferences, defineSettings, settingsItem } from "@eskais/app-sdk/settings"
+import { choice, number, text } from "@/components/ui/fields"
 
-export const Density = { comfortable: "comfortable", compact: "compact" } as const
+export const density = defineValues({ comfortable: "Comfortable", compact: "Compact" })
 
 export const preferences = defineSettings({
-  id: "preferences", // catalog: settings.preferences.title, .fields, .descriptions, .values
-  schema: z.object({
-    density: z.enum(Density),
-    pageSize: z.number().int().min(10).max(100),
-    notificationEmail: z.email().or(z.literal("")),
-  }),
-  defaults: { density: Density.comfortable, pageSize: 25, notificationEmail: "" },
+  id: "preferences",
+  label: "Preferences",
+  fields: {
+    density: choice(density, { label: "Density" }),
+    pageSize: number({ label: "Rows per page", integer: true, min: 10, max: 100 }),
+    notificationEmail: text({ label: "Email for notices", format: TextFormat.email }),
+  },
+  defaults: { density: density.values.comfortable, pageSize: 25, notificationEmail: "" },
   storage: cookiePreferences(), // or localPreferences(), servicePreferences(service), the DataLayer's own
 })
 
@@ -53,7 +55,7 @@ settingsItem(preferences, { to: "/settings" })
 
 // Anywhere below the DataLayer
 const { values, set } = useSettings(preferences)
-await set({ density: Density.compact }) // shows at once, rolls back with the error if the store fails`
+await set({ density: density.values.compact }) // shows at once, rolls back with the error if the store fails`
 
 export const settingsNext = `// app/(admin)/layout.tsx: a server component reads the cookie, so the first render is right
 import { readSettings } from "@eskais/app-sdk/next/server"
@@ -70,7 +72,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   )
 }`
 
-export const shortcutsCode = `import { defineNav, defineShortcuts, msg, navItem } from "@eskais/app-sdk"
+export const shortcutsCode = `import { defineNav, defineShortcuts, navItem } from "@eskais/app-sdk"
 
 export const nav = defineNav({
   items: [navItem(orders, { shortcut: "g o" })], // each page's shortcut joins the manifest
@@ -78,8 +80,8 @@ export const nav = defineNav({
     {
       id: "orders.new",
       keys: "n", // "mod+k" is ⌘K on a Mac and Ctrl+K elsewhere; "g o" is a sequence
-      label: msg("shortcuts.newOrder"),
-      group: msg("shortcuts.orders"),
+      label: "New order",
+      group: "Orders",
       can: () => (exporting ? { allowed: false, reason: "An export is running." } : true),
       run: ({ router }) => router?.navigate(orders.paths.create()),
     },
@@ -99,7 +101,7 @@ export const Period = { week: "week", month: "month", quarter: "quarter" } as co
 // Every field optional or with a default: a param the schema rejects falls back to it
 export const dashboardFilter = z.object({
   period: z.enum(Period).default(Period.month),
-  status: z.array(z.enum(OrderStatus)).default([]),
+  status: z.array(z.enum(orderStatus.values)).default([]),
 })
 
 function Filters() {
@@ -119,7 +121,7 @@ import { useFormat } from "@eskais/app-sdk/react"
 const locale = defineLocale("es", { base: es, timeZone: "Europe/Madrid" }) // or fromNextIntl(t, { locale, timeZone })
 
 function OrderSummary({ order }: { order: Order }) {
-  const fmt = useFormat({ currency: "EUR" }) // the DataLayer's language and zone
+  const fmt = useFormat() // the DataLayer's language and zone
   return (
     <p>
       {fmt.currency(order.total)} · {fmt.relative(order.placedAt)} · {fmt.fileSize(order.attachmentBytes)}

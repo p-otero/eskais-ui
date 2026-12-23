@@ -1,8 +1,10 @@
 import { createVirtualizer, type GridCell, type GridFocus, type PrimitiveContext, type VirtualItem } from "@ui-sdk/core"
 
+import { ChangeReason } from "@/lib/change-reason"
 import { createDiffSyntax } from "@/components/ui/diff-syntax"
 import { defaultMetrics, readMetrics, rowHeight, sameMetrics } from "@/components/ui/diff-view-metrics"
 import {
+  DiffRowKind,
   createDocumentBuilder,
   findableOf,
   type DiffDocument,
@@ -19,7 +21,7 @@ import {
 } from "@/components/ui/diff-view-selection"
 import { connectDiffScroll, type DiffScroll } from "@/components/ui/diff-view-scroller"
 import { intraline } from "@/lib/diff-intraline"
-import type { DiffLine, IntralineMode, IntralineRanges } from "@/lib/diff-types"
+import { type DiffLine, DiffLineKind, type IntralineMode, type IntralineRanges } from "@/lib/diff-types"
 
 type DiffViewState = {
   layout: DiffLayout
@@ -56,7 +58,7 @@ type DocumentContext = Pick<
   options: () => DocumentOptions
 }
 
-const preferredCol = (row: DiffRow) => (row.kind === "pair" && row.right ? 1 : 0)
+const preferredCol = (row: DiffRow) => (row.kind === DiffRowKind.pair && row.right ? 1 : 0)
 
 /** One per DiffView instance. */
 function createDiffDocument(context: DocumentContext) {
@@ -73,7 +75,9 @@ function createDiffDocument(context: DocumentContext) {
   let scroll: DiffScroll | null = null
   let rowsOffsetInScroller = 0
   let currentFile: string | null = null
-  let onCurrent: ((path: string | null, reason: "scroll" | "imperative") => void) | null = null
+  let onCurrent:
+    | ((path: string | null, reason: typeof ChangeReason.scroll | typeof ChangeReason.imperative) => void)
+    | null = null
   let metrics = defaultMetrics
 
   function buildDoc() {
@@ -170,7 +174,7 @@ function createDiffDocument(context: DocumentContext) {
     return row ? (files[row.file]?.path ?? null) : (files[0]?.path ?? null)
   }
 
-  function setCurrent(path: string | null, reason: "scroll" | "imperative") {
+  function setCurrent(path: string | null, reason: typeof ChangeReason.scroll | typeof ChangeReason.imperative) {
     if (path === currentFile) return
     currentFile = path
     onCurrent?.(path, reason)
@@ -183,8 +187,9 @@ function createDiffDocument(context: DocumentContext) {
   function openRowHidingFindInPageMatch() {
     const found = virtual.items().find((item) => item.found)
     const row = found ? doc.rows[found.index] : undefined
-    if (row?.kind === "gap" && row.gap.expandable) expandGap(row.file, row.gap.id)
-    else if (row?.kind === "file" && collapsedSet.has(files[row.file]!.path)) setCollapsed(files[row.file]!.path, false)
+    if (row?.kind === DiffRowKind.gap && row.gap.expandable) expandGap(row.file, row.gap.id)
+    else if (row?.kind === DiffRowKind.file && collapsedSet.has(files[row.file]!.path))
+      setCollapsed(files[row.file]!.path, false)
     else publish()
   }
 
@@ -249,7 +254,9 @@ function createDiffDocument(context: DocumentContext) {
       grid = next
     },
     onSelect: selection.onSelect,
-    onCurrentFile(listener: (path: string | null, reason: "scroll" | "imperative") => void) {
+    onCurrentFile(
+      listener: (path: string | null, reason: typeof ChangeReason.scroll | typeof ChangeReason.imperative) => void,
+    ) {
       onCurrent = listener
     },
     currentFile: () => currentFile,
@@ -281,10 +288,10 @@ function createDiffDocument(context: DocumentContext) {
     },
     intraline(line: DiffLine, partner: DiffLine | undefined) {
       const mode = context.options().intraline ?? "word"
-      if (!partner || mode === false || line.kind === "context") return null
+      if (!partner || mode === false || line.kind === DiffLineKind.context) return null
       let result = ranges.get(line)
       if (result === undefined) {
-        const [removed, added] = line.kind === "removed" ? [line, partner] : [partner, line]
+        const [removed, added] = line.kind === DiffLineKind.removed ? [line, partner] : [partner, line]
         const found = intraline(removed.text, added.text, { mode })
         ranges.set(removed, found?.old ?? null)
         ranges.set(added, found?.new ?? null)
@@ -294,8 +301,8 @@ function createDiffDocument(context: DocumentContext) {
     },
     focusable(cell: GridCell) {
       const row = doc.rows[cell.row]
-      if (row?.kind === "gap" || row?.kind === "line") return cell.col === 0
-      if (row?.kind === "pair") return Boolean(cell.col === 0 ? row.left : row.right)
+      if (row?.kind === DiffRowKind.gap || row?.kind === DiffRowKind.line) return cell.col === 0
+      if (row?.kind === DiffRowKind.pair) return Boolean(cell.col === 0 ? row.left : row.right)
       return false
     },
     reveal: (row: number) => {
@@ -304,7 +311,7 @@ function createDiffDocument(context: DocumentContext) {
     pageSize: () => (scroll ? Math.max(1, Math.floor(scroll.height() / metrics.line) - 1) : 10),
     activate(cell: GridCell, event: KeyboardEvent) {
       const row = doc.rows[cell.row]
-      if (row?.kind === "gap" && row.gap.expandable) expandGap(row.file, row.gap.id)
+      if (row?.kind === DiffRowKind.gap && row.gap.expandable) expandGap(row.file, row.gap.id)
       else if (lineRow(row)) selection.select(cell, cell, event.shiftKey, "list-navigation", event)
     },
     setCollapsed,

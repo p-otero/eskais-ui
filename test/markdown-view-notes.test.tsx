@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest"
 
 import { extractHeadings, MarkdownView, parseFrontmatter } from "@/components/ui/markdown-view"
 import { markdownParser } from "@/components/ui/markdown-syntax"
+import { isComponent } from "./agent-snapshot"
 
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 const nodeNames = (markdown: string) => {
@@ -69,7 +70,7 @@ test("onWikilinkClick takes a wikilink's plain click, and agents follow it by na
 
   onWikilinkClick.mockClear()
   const agent = createAgent()
-  const entries = agent.snapshot().filter((entry) => entry.component === "link")
+  const entries = agent.snapshot().filter(isComponent("link"))
   expect(entries.map((entry) => entry.label)).toEqual(["the roadmap", "missing"])
   const result = await agent.act({ steps: [{ ref: "the roadmap", action: "follow" }] })
   expect(result.ok, result.error?.message).toBe(true)

@@ -19,7 +19,14 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field"
 import { Link } from "@/components/ui/link"
 import { isPlainClick } from "@/components/ui/link-primitive"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
-import { Select } from "@/components/ui/select"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { prefersReducedMotion } from "@/components/ui/use-media-query"
 import {
   PendingSectionContext,
@@ -30,6 +37,9 @@ import {
 } from "@/components/ui/use-settings-page"
 import type { UrlParamAdapter } from "@/lib/url-param"
 import { cn } from "@/lib/utils"
+import { ChangeReason } from "@/lib/change-reason"
+import type { ActionTone } from "@/lib/tone"
+import { CardSurface } from "@/components/ui/card"
 
 type SettingsPageLabels = {
   /** Names the navigation of sections. */
@@ -43,7 +53,13 @@ const settingsPageLabels: SettingsPageLabels = { nav: "Settings sections", jump:
 type SettingsSectionLink = { id: string; label: string }
 
 /** Why the current section changed: `scroll` reading, `nav` the navigation or picker, `url` the URL. */
-type SettingsSectionChangeReason = "scroll" | "nav" | "url"
+export const SettingsSectionChangeReason = { nav: "nav", url: "url" } as const
+export type SettingsSectionChangeReason =
+  | (typeof SettingsSectionChangeReason)[keyof typeof SettingsSectionChangeReason]
+  | typeof ChangeReason.scroll
+
+export const SettingsNavigation = { links: "links", buttons: "buttons" } as const
+export type SettingsNavigation = (typeof SettingsNavigation)[keyof typeof SettingsNavigation]
 
 type SettingsPageProps = Omit<ComponentProps<"div">, "onChange"> & {
   /** The navigation's entries. By default, every direct `SettingsSection` child's `id` and `navLabel` or text title. */
@@ -67,7 +83,7 @@ type SettingsPageProps = Omit<ComponentProps<"div">, "onChange"> & {
    * `links` (default): the navigation's entries are links to each section, which open in a new tab. `buttons`:
    * buttons that scroll to a section, for a page whose sections have no address of their own.
    */
-  navigation?: "links" | "buttons"
+  navigation?: SettingsNavigation
   labels?: Partial<SettingsPageLabels>
   /**
    * `--settings-top` (0 by default): the height of anything sticky above the page, like a topbar. `--settings-height`
@@ -87,11 +103,11 @@ function sectionsOf(children: ReactNode): SettingsSectionLink[] {
   return links
 }
 
+const titleOf = (id: string) =>
+  document.getElementById(id)?.querySelector<HTMLElement>('[data-slot="settings-section-title"]')
+
 function focusTitle(id: string) {
-  document
-    .getElementById(id)
-    ?.querySelector<HTMLElement>('[data-slot="settings-section-title"]')
-    ?.focus({ preventScroll: true })
+  titleOf(id)?.focus({ preventScroll: true })
 }
 
 function goTo(id: string, smooth: boolean, focus: boolean) {
@@ -142,7 +158,7 @@ function SettingsPage({
     pending.cancel()
     pin(id)
     setChosen(id)
-    if (!goTo(id, reason !== "url", focus) && reason === "url") {
+    if (!goTo(id, reason !== SettingsSectionChangeReason.url, focus) && reason === SettingsSectionChangeReason.url) {
       pending.wait(id, (arrived) => {
         pin(arrived)
         goTo(arrived, false, focus)
@@ -181,7 +197,7 @@ function SettingsPage({
             render={(part) => <nav {...part} data-slot="settings-nav" />}
           >
             {sections.map((section) =>
-              navigation === "buttons" ? (
+              navigation === SettingsNavigation.buttons ? (
                 <ButtonPrimitive
                   key={section.id}
                   aria-current={section.id === current ? "location" : undefined}
@@ -222,23 +238,33 @@ function SettingsPage({
           className="sticky top-(--settings-top) z-sticky -my-inline bg-background py-inline @3xl/settings:hidden"
         >
           <Select
-            aria-label={labels.jump}
-            options={sections.map((section) => ({ value: section.id, label: section.label }))}
+            items={sections.map((section) => ({ value: section.id, label: section.label }))}
             value={current ?? null}
             onValueChange={(id, details) => {
               if (typeof id !== "string") return
-              const fromList = details.reason === "item-press" || details.reason === "list-navigation"
-              choose(id, !fromList)
+              const fromList =
+                details.reason === ChangeReason.itemPress || details.reason === ChangeReason.listNavigation
               if (fromList) focusOnClose.current = id
+              choose(id, !fromList)
             }}
-            onOpenChangeComplete={(open) => {
-              const id = focusOnClose.current
-              if (open || id === null) return
-              focusOnClose.current = null
-              focusTitle(id)
+            onOpenChange={(open) => {
+              if (open) focusOnClose.current = null
             }}
-            triggerProps={{ className: "w-full" }}
-          />
+          >
+            <SelectTrigger aria-label={labels.jump} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent
+              finalFocus={() => (focusOnClose.current === null ? undefined : titleOf(focusOnClose.current))}
+            >
+              {sections.map((section) => (
+                <SelectItem key={section.id} value={section.id} label={section.label}>
+                  {section.label}
+                  <SelectItemIndicator />
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div data-slot="settings-sections" className="flex min-w-0 flex-1 flex-col gap-section">
           <PendingSectionContext value={pending}>{children}</PendingSectionContext>
@@ -258,9 +284,9 @@ type SettingsSectionProps = Omit<ComponentProps<"section">, "title"> & {
   /** Buttons beside the title, like Save. */
   actions?: ReactNode
   /** `destructive` edges the box in the destructive tone, for a danger zone. */
-  tone?: "default" | "destructive"
+  tone?: ActionTone
   /** `card` (default) puts the content in a box whose rows are divided; `none` leaves it bare. */
-  surface?: "card" | "none"
+  surface?: typeof CardSurface.card | typeof CardSurface.none
   headingLevel?: 2 | 3
 }
 
@@ -309,7 +335,7 @@ function SettingsSection({
         </div>
         {actions !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-items">{actions}</div>}
       </div>
-      {surface === "card" ? (
+      {surface === CardSurface.card ? (
         <div
           data-slot="settings-section-body"
           className="flex flex-col divide-y rounded-surface border bg-card/(--glass-opacity) px-inset-surface text-card-foreground shadow-surface backdrop-surface in-data-[tone=destructive]:border-destructive-border"
@@ -441,7 +467,6 @@ export type {
   SettingsPageLabels,
   SettingsPageProps,
   SettingsRowProps,
-  SettingsSectionChangeReason,
   SettingsSectionLink,
   SettingsSectionProps,
 }

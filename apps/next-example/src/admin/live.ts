@@ -1,4 +1,4 @@
-import { defineLive, LiveEventType, type LiveEvent } from "@eskais/app-sdk"
+import { defineLive, LiveEventType, type LiveEvent } from "@eskais/app-sdk/live"
 import { z } from "zod"
 
 import { orders } from "./resources"

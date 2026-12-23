@@ -1,7 +1,12 @@
 "use client"
 
-import { isFinished, JobState, saveDownload, type AnyJob, type JobRun } from "@eskais/app-sdk"
-import { useAgentSession, useDataLayer, useErrorText, useJobs } from "@eskais/app-sdk/react"
+import { DecisionKind } from "@eskais/app-sdk"
+import { isFinished, saveDownload } from "@eskais/app-sdk/blocks"
+import { actionLabelsOf, workLabelsOf } from "@eskais/app-sdk"
+import { JobState, type AnyJob, type JobRun } from "@eskais/app-sdk/live"
+import { useAgentSession, useLabels } from "@eskais/app-sdk/react"
+import { useDataLayer, useErrorText } from "@eskais/app-sdk/react"
+import { useJobs } from "@eskais/app-sdk/live/react"
 import { createParts } from "@ui-sdk/react/primitive"
 import { ListChecksIcon, XIcon } from "lucide-react"
 import { useMemo, type MouseEvent } from "react"
@@ -35,9 +40,10 @@ function useJobLabels(jobs: readonly AnyJob[]) {
 }
 
 function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob | undefined }) {
-  const { labels, errors, localeCode: locale } = useDataLayer()
+  const { errors, localeCode: locale } = useDataLayer()
+  const labels = useLabels(actionLabelsOf)
   const errorText = useErrorText()
-  const { work } = labels
+  const work = useLabels(workLabelsOf)
   const total = run.progress?.total
   const going = !isFinished(run)
   const percent = total === undefined || total === 0 ? null : ((run.progress?.done ?? 0) / total) * 100
@@ -78,7 +84,7 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
             {work.download(label)}
           </Link>
         )}
-        {going && job?.checkCancel(run.key) === true ? (
+        {going && job?.checkCancel(run.key).kind === DecisionKind.allowed ? (
           <Button variant="ghost" size="sm" aria-label={work.cancelJob(label)} onClick={() => void job.cancel(run.key)}>
             {labels.cancel}
           </Button>
@@ -98,11 +104,12 @@ function RunRow({ run, label, job }: { run: JobRun; label: string; job: AnyJob |
  * its label through the `nav-jobs` group.
  */
 function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
-  const { labels, errors } = useDataLayer()
+  const { errors } = useDataLayer()
+  const labels = useLabels(actionLabelsOf)
   const session = useAgentSession()
   const errorText = useErrorText()
   const names = useJobLabels(jobs)
-  const { work } = labels
+  const work = useLabels(workLabelsOf)
   const runs = useJobs(jobs, {
     onSettled(run, job) {
       if (!notify) return
@@ -125,7 +132,7 @@ function NavJobs({ jobs, notify = true, className }: NavJobsProps) {
     refuseCancel(wanted) {
       const run = find(wanted)
       const allowed = run ? jobOf(run)?.checkCancel(run.key, { notAllowed: work.cantCancel }) : undefined
-      return allowed === true ? undefined : (allowed?.reason ?? work.cantCancel)
+      return allowed?.kind === DecisionKind.allowed ? undefined : (allowed?.reason ?? work.cantCancel)
     },
     cancel: async (wanted) => {
       const run = find(wanted)

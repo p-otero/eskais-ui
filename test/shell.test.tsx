@@ -11,6 +11,10 @@ import { CommandGroup, CommandGroupLabel, CommandItem } from "@/components/ui/co
 
 import { axeViolations } from "./axe"
 import { settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
+
+const ARCHIVE = "archive"
+const INBOX = "inbox"
 
 const agent = createAgent()
 
@@ -106,6 +110,7 @@ test("sidebarDensity and the group knobs reach the sidebar while main keeps the 
 })
 
 test("the bottom bar holds the first four mobile routes and More opens the rest, the current one marked", async () => {
+  mockNarrow(true)
   const user = userEvent.setup({ delay: null })
   render(<TestShell labels={{ more: "Más", mobileNav: "Barra inferior" }} currentHref="/settings" />)
   await settle()
@@ -138,11 +143,16 @@ test("shortLabel shows in the bottom bar and More only; the sidebar, drawer and 
       <h1>Orders</h1>
     </Shell>
   )
-  const { unmount } = render(shell)
+  const wide = render(shell)
   await settle()
   const sidebar = screen.getByRole("navigation", { name: "Main" })
   expect(within(sidebar).getByRole("link", { name: "Purchase orders" }).textContent).toBe("Purchase orders")
   expect(within(sidebar).getByRole("link", { name: "Knowledge base" }).textContent).toBe("Knowledge base")
+  wide.unmount()
+
+  mockNarrow(true)
+  const { unmount } = render(shell)
+  await settle()
   const bar = screen.getByRole("navigation", { name: "Bar" })
   const orders = within(bar).getByRole("link", { name: "Purchase orders" })
   expect(orders.querySelector("[data-slot='mobile-nav-label']")?.textContent).toBe("Orders")
@@ -198,10 +208,15 @@ test("Ctrl+K opens the palette, whose Go to group lists every route and marks th
 test("onNavigate takes plain clicks from the sidebar and the bottom bar; modified clicks stay native", async () => {
   const user = userEvent.setup({ delay: null })
   const onNavigate = vi.fn()
-  render(<TestShell onNavigate={onNavigate} />)
+  const wide = render(<TestShell onNavigate={onNavigate} />)
   await settle()
   await user.click(within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", { name: "Inbox" }))
   expect(onNavigate).toHaveBeenLastCalledWith("/inbox", expect.objectContaining({ id: "inbox" }))
+  wide.unmount()
+
+  mockNarrow(true)
+  render(<TestShell onNavigate={onNavigate} />)
+  await settle()
   await user.click(
     within(screen.getByRole("navigation", { name: "Bottom bar" })).getByRole("link", { name: "Projects" }),
   )
@@ -219,11 +234,17 @@ test("onNavigate takes plain clicks from the sidebar and the bottom bar; modifie
 
 test("without onNavigate the routes are plain links, hash routes included", async () => {
   const hashRoutes = routes.map((route) => ({ ...route, href: `#${route.href}` }))
-  render(<TestShell routes={hashRoutes} currentHref="#/tasks" />)
+  mockNarrow(true)
+  const narrow = render(<TestShell routes={hashRoutes} currentHref="#/tasks" />)
   await settle()
   const bar = screen.getByRole("navigation", { name: "Bottom bar" })
   expect(within(bar).getByRole("link", { name: "Inbox" }).getAttribute("href")).toBe("#/inbox")
   expect(within(bar).getByRole("link", { name: "Tasks" }).getAttribute("aria-current")).toBe("page")
+  narrow.unmount()
+
+  mockNarrow(false)
+  render(<TestShell routes={hashRoutes} currentHref="#/tasks" />)
+  await settle()
   expect(
     within(screen.getByRole("navigation", { name: "Main" }))
       .getByRole("link", { name: "Tasks" })
@@ -289,9 +310,7 @@ test("an agent finds every route by name, follows one and sees the palette's com
   const onNavigate = vi.fn()
   render(<TestShell onNavigate={onNavigate} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }
@@ -483,7 +502,7 @@ test("mobile order places bottom bar routes apart from the sidebar's order, stil
       ? { ...route, mobile: route.id === "projects" ? true : undefined }
       : { ...route, mobile: { order } }
   })
-  render(<TestShell routes={reordered} />)
+  const wide = render(<TestShell routes={reordered} />)
   await settle()
   const sidebar = screen.getByRole("navigation", { name: "Main" })
   expect(
@@ -491,6 +510,11 @@ test("mobile order places bottom bar routes apart from the sidebar's order, stil
       .getAllByRole("link")
       .map((link) => link.textContent),
   ).toEqual(["Inbox", "Tasks", "Projects", "Calendar", "Reports", "Settings"])
+  wide.unmount()
+
+  mockNarrow(true)
+  render(<TestShell routes={reordered} />)
+  await settle()
   const bar = screen.getByRole("navigation", { name: "Bottom bar" })
   expect(
     within(bar)
@@ -508,7 +532,8 @@ test("mobile order places bottom bar routes apart from the sidebar's order, stil
 })
 
 test("equal mobile orders keep the list's order", async () => {
-  const tied: Route[] = routes.map((route) => ({ ...route, mobile: { order: route.id === "archive" ? -1 : 1 } }))
+  mockNarrow(true)
+  const tied: Route[] = routes.map((route) => ({ ...route, mobile: { order: route.id === ARCHIVE ? -1 : 1 } }))
   render(<TestShell routes={tied} />)
   await settle()
   expect(
@@ -528,13 +553,18 @@ test("placements keep a route to the sidebar, out of More or out of the palette"
   const placed: Route[] = routes.map((route) => {
     if (route.id === "settings") return { ...route, placements: ["sidebar"] }
     if (route.id === "old-reports") return { ...route, placements: ["sidebar", "palette"] }
-    if (route.id === "archive") return { ...route, placements: ["sidebar", "more"] }
+    if (route.id === ARCHIVE) return { ...route, placements: ["sidebar", "more"] }
     return route
   })
-  render(<TestShell routes={placed} />)
+  const wide = render(<TestShell routes={placed} />)
   await settle()
   const sidebar = screen.getByRole("navigation", { name: "Main" })
   expect(linkNames(sidebar)).toEqual(routes.map((route) => route.label))
+  wide.unmount()
+
+  mockNarrow(true)
+  render(<TestShell routes={placed} />)
+  await settle()
 
   const bar = screen.getByRole("navigation", { name: "Bottom bar" })
   await user.click(within(bar).getByRole("button", { name: "More" }))
@@ -556,15 +586,20 @@ test("placements keep a route to the sidebar, out of More or out of the palette"
 
 test('placements decide the bottom bar over mobile: without "mobile" a route stays out, with it a route joins', async () => {
   const placed: Route[] = routes.map((route) => {
-    if (route.id === "inbox") return { ...route, placements: ["sidebar", "more", "palette"] }
-    if (route.id === "archive") return { ...route, mobile: undefined, placements: ["mobile", "palette"] }
+    if (route.id === INBOX) return { ...route, placements: ["sidebar", "more", "palette"] }
+    if (route.id === ARCHIVE) return { ...route, mobile: undefined, placements: ["mobile", "palette"] }
     return route
   })
+  const wide = render(<TestShell routes={placed} />)
+  await settle()
+  expect(linkNames(screen.getByRole("navigation", { name: "Main" }))).not.toContain("Archive")
+  wide.unmount()
+
+  mockNarrow(true)
   render(<TestShell routes={placed} />)
   await settle()
   const bar = screen.getByRole("navigation", { name: "Bottom bar" })
   expect(linkNames(bar)).toEqual(["Tasks", "Projects", "Calendar", "Reports"])
-  expect(linkNames(screen.getByRole("navigation", { name: "Main" }))).not.toContain("Archive")
   const user = userEvent.setup({ delay: null })
   await user.click(within(bar).getByRole("button", { name: "More" }))
   await settle()
@@ -575,12 +610,17 @@ test("a route in the bottom bar only, and none in the sidebar, still routes and 
   const placed: Route[] = routes.map((route) =>
     route.id === "calendar" ? { ...route, mobile: { order: -1 }, placements: ["mobile"] } : route,
   )
+  const wide = render(<TestShell routes={placed} currentHref="/calendar" />)
+  await settle()
+  expect(linkNames(screen.getByRole("navigation", { name: "Main" }))).not.toContain("Calendar")
+  wide.unmount()
+
+  mockNarrow(true)
   render(<TestShell routes={placed} currentHref="/calendar" />)
   await settle()
   const bar = screen.getByRole("navigation", { name: "Bottom bar" })
   expect(linkNames(bar)[0]).toBe("Calendar")
   expect(within(bar).getByRole("link", { name: "Calendar" }).getAttribute("aria-current")).toBe("page")
-  expect(linkNames(screen.getByRole("navigation", { name: "Main" }))).not.toContain("Calendar")
 })
 
 test("sidebarHeader goes above the sidebar's routes, also in the narrow drawer", async () => {

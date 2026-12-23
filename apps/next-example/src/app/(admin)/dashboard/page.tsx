@@ -8,6 +8,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 import { Dashboard } from "../../../admin/dashboard"
 import { dashboardFilter, DashboardStatus } from "../../../admin/dashboard-filter"
 import { MarginSimulator } from "../../../admin/margin-simulator"
+import { orderStatus } from "../../../admin/schemas"
 import { requireSession } from "../../../admin/session"
 
 const filterState = defineUrlState(dashboardFilter)
@@ -16,9 +17,8 @@ type Props = { searchParams: Promise<SearchParams> }
 
 export async function generateMetadata({ searchParams }: Props) {
   const t = await getTranslations("app.dashboard")
-  const status = await getTranslations("eskais.resources.orders.values.status")
   const { status: chosen } = filterState.parse(await searchParams)
-  return { title: chosen === DashboardStatus.all ? t("title") : `${t("title")} · ${status(chosen)}` }
+  return { title: chosen === DashboardStatus.all ? t("title") : `${t("title")} · ${orderStatus.label(chosen)}` }
 }
 
 export default async function DashboardPage() {

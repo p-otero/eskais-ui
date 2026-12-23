@@ -1,32 +1,35 @@
 import { describe, expect, test, vi } from "vitest"
+import { z } from "zod"
 
+import { betterAuthSession } from "../../src/session/better-auth.ts"
 import {
-  betterAuthSession,
   betterAuthTenants,
   claimTenants,
-  createSession,
-  definePermissions,
-  defineJob,
   defineTenant,
-  isTenantId,
-  JobState,
-  localViews,
   memoryPreferences,
-  pinTenant,
+  TenantLanding,
+  TenantLocation,
+  TenantTransport,
+} from "../../src/entry/settings.ts"
+import {
+  createSession,
+  data,
+  DecisionKind,
+  defineApp,
+  defineResource,
+  localViews,
+  memoryService,
   ResourceAction,
   restService,
   ServiceErrorKind,
-  sessionPayload,
-  sessionScope,
-  tenantKey,
-  TenantLanding,
-  TenantLocation,
-  tenantOf,
-  TenantTransport,
-  toServiceError,
-  withTenant,
   type Session,
 } from "../../src/index.ts"
+import { defineJob, JobState } from "../../src/entry/live.ts"
+import { isTenantId, pinTenant, tenantKey, withTenant } from "../../src/tenant/tenant.ts"
+import { sessionScope } from "../../src/index.ts"
+import { toServiceError } from "../../src/entry/blocks.ts"
+import { tenantOf } from "../../src/session/scope.ts"
+import { allowed, denied } from "../decisions.ts"
 
 type Claims = { tenants: { id: string; name: string; roles: string[] }[] }
 
@@ -139,39 +142,28 @@ describe("defineTenant: switching, creating, membership", () => {
 
   test("checkSwitch refuses an unknown tenant, one canSwitch refuses, and any while the list loads", () => {
     const tenant = pathTenant()
-    expect(tenant.checkSwitch("globex", { session, tenants: listed })).toBe(true)
-    expect(tenant.checkSwitch("Globex", { session, tenants: listed })).toBe(true)
-    expect(tenant.checkSwitch("acme", { session, tenants: listed })).toBe(true)
-    expect(tenant.checkSwitch("umbrella", { session, tenants: listed })).toEqual({
-      allowed: false,
-      reason: "no workspace is named umbrella",
-    })
-    expect(tenant.checkSwitch("initech", { session, tenants: listed })).toEqual({
-      allowed: false,
-      reason: "Initech is suspended.",
-    })
-    expect(tenant.checkSwitch("globex", { session, tenants: undefined })).toEqual({
-      allowed: false,
-      reason: "Loading workspaces…",
-    })
+    expect(tenant.checkSwitch("globex", { session, tenants: listed })).toEqual(allowed)
+    expect(tenant.checkSwitch("Globex", { session, tenants: listed })).toEqual(allowed)
+    expect(tenant.checkSwitch("acme", { session, tenants: listed })).toEqual(allowed)
+    expect(tenant.checkSwitch("umbrella", { session, tenants: listed })).toEqual(
+      denied("no workspace is named umbrella"),
+    )
+    expect(tenant.checkSwitch("initech", { session, tenants: listed })).toEqual(denied("Initech is suspended."))
+    expect(tenant.checkSwitch("globex", { session, tenants: undefined })).toEqual(denied("Loading workspaces…"))
   })
 
   test("checkCreate refuses without create, or when canCreate does", () => {
-    expect(pathTenant().checkCreate({ session })).toEqual({
-      allowed: false,
-      reason: "this app doesn't create workspaces",
-    })
+    expect(pathTenant().checkCreate({ session })).toEqual(denied("this app doesn't create workspaces"))
     const tenant = defineTenant({
       location: { kind: TenantLocation.session },
       list: () => Promise.resolve(listed),
       create: (input) => Promise.resolve({ id: "new", name: input.name }),
       canCreate: (who) => who?.tenant === "acme",
     })
-    expect(tenant.checkCreate({ session })).toBe(true)
-    expect(tenant.checkCreate({ session: withTenant(session, "globex") })).toEqual({
-      allowed: false,
-      reason: "you can't create a workspace",
-    })
+    expect(tenant.checkCreate({ session })).toEqual(allowed)
+    expect(tenant.checkCreate({ session: withTenant(session, "globex") })).toEqual(
+      denied("you can't create a workspace"),
+    )
   })
 
   test("membership asks member, else the list, and never accepts an id that can't be one", async () => {
@@ -208,7 +200,7 @@ describe("the session's tenant", () => {
       get tenant() {
         return active
       },
-      can: () => true,
+      has: () => true,
     }
     const pinned = pinTenant(live)
     const moved = withTenant(live, "globex")
@@ -227,36 +219,32 @@ describe("the session's tenant", () => {
   })
 })
 
-describe("definePermissions per tenant", () => {
-  const permissions = definePermissions({
-    operations: { read: "read", manage: "manage" },
-    uses: { [ResourceAction.list]: "read", [ResourceAction.remove]: "manage" },
-    roles: (given: Claims, tenant) => given.tenants.find((entry) => entry.id === tenant)?.roles,
-    rules: {
-      roles: { admin: { read: true, manage: true }, viewer: { read: true } },
-      resources: { orders: { manage: (context) => context.tenant !== "globex" || false } },
+describe("an app's actor per tenant", () => {
+  type Member = Claims & { id: string }
+  const order = z.object({ id: z.number() })
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
+    service: memoryService(order),
+    title: (row) => String(row.id),
+    fields: {
+      id: data(z.number()),
     },
   })
+  const app = defineApp({ resources: [orders] })
+  const member: Member = { id: "u1", ...claims }
 
-  test("roles follow the active tenant, and rules see it", () => {
-    const acme = permissions.session({ user: { id: "u1" }, claims, tenant: "acme" })
-    const globex = permissions.session({ user: { id: "u1" }, claims, tenant: "globex" })
-    const none = permissions.session({ user: { id: "u1" }, claims })
-    expect(acme.can(ResourceAction.remove, { resource: "orders" })).toBe(true)
-    expect(globex.can(ResourceAction.list, { resource: "orders" })).toBe(true)
-    expect(globex.can(ResourceAction.remove, { resource: "orders" })).toBe(false)
-    expect(none.can(ResourceAction.list, { resource: "orders" })).toBe(false)
-    expect(permissions.for(claims, undefined, "acme").can(ResourceAction.remove, { resource: "orders" })).toBe(true)
-    expect(permissions.check("manage", { claims, tenant: "globex", resource: "invoices" })).toEqual({
-      allowed: false,
-      reason: "",
-    })
-  })
-
-  test("the payload carries the tenant to the browser", () => {
-    const payload = sessionPayload(permissions.session({ user: { id: "u1" }, claims, tenant: "acme" }))
-    expect(payload).toEqual({ user: { id: "u1" }, claims, tenant: "acme" })
-    expect(permissions.session(payload!).tenant).toBe("acme")
+  test("the user the browser is sent acts in the tenant it's given", () => {
+    const sent: Member = z
+      .object({
+        id: z.string(),
+        tenants: z.array(z.object({ id: z.string(), name: z.string(), roles: z.array(z.string()) })),
+      })
+      .parse(JSON.parse(JSON.stringify(member)))
+    const actor = app.as(sent, { tenant: "acme" })
+    expect(actor.tenant).toBe("acme")
+    expect(app.as(sent, { tenant: "globex" }).tenant).toBe("globex")
+    expect(actor.check([ResourceAction.list, orders]).kind).toBe(DecisionKind.allowed)
   })
 })
 
@@ -361,8 +349,7 @@ describe("adapters", () => {
 
   test("a JWT's claims list the tenants and answer membership without a request", async () => {
     const options = claimTenants((given: Claims) => given.tenants)
-    const permissions = definePermissions({ operations: { read: "read" }, uses: {} })
-    const session = permissions.session({ user: { id: "u1" }, claims, tenant: "acme" })
+    const session = Object.assign(createSession({ user: { id: "u1" }, tenant: "acme" }), { claims })
     expect((await options.list({ signal, session })).map((tenant) => tenant.id)).toEqual(["acme", "globex"])
     expect(await options.member("globex", { session })).toBe(true)
     expect(await options.member("initech", { session })).toBe(false)

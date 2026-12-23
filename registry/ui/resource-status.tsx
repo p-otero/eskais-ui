@@ -1,14 +1,24 @@
 "use client"
 
-import { ActionTargetKind, type TransitionInputs, type Values, type Workflow, type WorkflowStep } from "@eskais/app-sdk"
-import { useDataLayer, useLocalized, useWorkflow } from "@eskais/app-sdk/react"
+import {
+  type TransitionInputs,
+  type TransitionShapes,
+  type Workflow,
+  type WorkflowStep,
+} from "@eskais/app-sdk/features"
+import { type Values } from "@eskais/app-sdk"
+import { runActionNow, throwIfFailed } from "@eskais/app-sdk/react"
+import { runsAtOnce } from "@eskais/app-sdk/blocks/react"
+import { workflowLabelsOf } from "@eskais/app-sdk"
+import { useDataLayer, useLabels, useLocalized } from "@eskais/app-sdk/react"
+import { useWorkflow } from "@eskais/app-sdk/features/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { ChevronDownIcon } from "lucide-react"
 import { useState, type ComponentProps } from "react"
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { ResourceActionMenuItem } from "@/components/ui/resource-action-menu-item"
-import { ResourceActionButton, runActionNow, runsAtOnce } from "@/components/ui/resource-actions"
+import { ResourceActionButton, showNotice } from "@/components/ui/resource-actions"
 import { toneOf } from "@/components/ui/resource-kit"
 import { StatusPill } from "@/components/ui/status-pill"
 import { cn } from "@/lib/utils"
@@ -23,7 +33,7 @@ function ValueBadge<V extends string>({ values, value, ...props }: ValueBadgePro
   const local = useLocalized(values)
   return (
     <StatusPill tone={toneOf(local.tone(value))} {...props}>
-      {local.label(value)}
+      {local.ownLabel(value) ?? value}
     </StatusPill>
   )
 }
@@ -34,12 +44,11 @@ type StatusTransitions = (typeof StatusTransitions)[keyof typeof StatusTransitio
 type StepsProps<T> = { steps: readonly WorkflowStep<T>[]; row: T }
 
 function StatusButtons<T>({ steps, row }: StepsProps<T>) {
-  const target = { kind: ActionTargetKind.row, row } as const
   return steps.map((step) => (
     <ResourceActionButton
       key={step.id}
       action={step.action}
-      target={target}
+      on={row}
       variant={step.destructive ? "destructive" : "outline"}
     />
   ))
@@ -47,14 +56,14 @@ function StatusButtons<T>({ steps, row }: StepsProps<T>) {
 
 function StatusMenu<T>({ steps, row }: StepsProps<T>) {
   const layer = useDataLayer()
-  const { labels } = layer
+  const labels = useLabels(workflowLabelsOf)
   const client = useQueryClient()
   const [running, setRunning] = useState<WorkflowStep<T> | null>(null)
-  const target = { kind: ActionTargetKind.row, row } as const
   const select = (value: string) => {
     setRunning(steps.find((entry) => entry.id === value) ?? null)
   }
-  const runNow = (step: WorkflowStep<T>) => () => runActionNow(client, step.action, target, layer)
+  const runNow = (step: WorkflowStep<T>) => () =>
+    runActionNow(step.action, { on: row, client, layer, notify: showNotice }).then(throwIfFailed)
   return (
     <>
       <DropdownMenu
@@ -63,7 +72,7 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
         }}
       >
         <DropdownMenuTrigger size="sm">
-          {labels.workflow.change}
+          {labels.change}
           <ChevronDownIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent>
@@ -82,13 +91,13 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
       {running ? (
         <ResourceActionButton
           action={running.action}
-          target={target}
+          on={row}
           hideTrigger
           open
           onOpenChange={(open) => {
             if (!open) setRunning(null)
           }}
-          onDone={() => {
+          onSuccess={() => {
             setRunning(null)
           }}
         />
@@ -97,8 +106,14 @@ function StatusMenu<T>({ steps, row }: StepsProps<T>) {
   )
 }
 
-type ResourceStatusProps<T, V extends string, Inputs extends TransitionInputs> = {
-  workflow: Workflow<T, V, Inputs>
+type ResourceStatusProps<
+  T,
+  V extends string,
+  Inputs extends TransitionInputs,
+  Shapes extends TransitionShapes = Readonly<Record<never, never>>,
+  H extends PropertyKey = never,
+> = {
+  workflow: Workflow<T, V, Inputs, Shapes, H>
   row: T
   /**
    * `StatusTransitions.buttons` (default): one per transition leaving the state; `menu`: one button that lists them;
@@ -112,12 +127,13 @@ type ResourceStatusProps<T, V extends string, Inputs extends TransitionInputs> =
  * A record's status from its `defineWorkflow`: the state as a pill, then the transitions that leave it. Each runs
  * its action, behind a confirmation or a dialog for its input, and one the session can't run is off with why.
  */
-function ResourceStatus<T, V extends string, Inputs extends TransitionInputs>({
-  workflow,
-  row,
-  transitions = StatusTransitions.buttons,
-  className,
-}: ResourceStatusProps<T, V, Inputs>) {
+function ResourceStatus<
+  T,
+  V extends string,
+  Inputs extends TransitionInputs,
+  Shapes extends TransitionShapes,
+  H extends PropertyKey,
+>({ workflow, row, transitions = StatusTransitions.buttons, className }: ResourceStatusProps<T, V, Inputs, Shapes, H>) {
   const { locale } = useDataLayer()
   const status = useWorkflow(workflow, row)
   const field = workflow.resource.in(locale).fieldLabel(workflow.field) ?? workflow.field

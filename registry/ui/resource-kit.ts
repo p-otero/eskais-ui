@@ -1,34 +1,38 @@
 "use client"
 
 import {
-  ActionTargetKind,
-  includeOf,
-  RelationKind,
+  AgentPolicy,
+  TargetKind,
+  DecisionKind,
   resolveText,
   ResourceAction,
-  searchKey,
-  sessionScope,
-  valueAt,
   type ActionTarget,
+  type AnyAction,
   type AnyResource,
+  type CanContext,
   type DataLabels,
-  type ResolvedField,
   type ResolvedColumn,
   type Resource,
   type Session,
   type Text,
   type View,
 } from "@eskais/app-sdk"
-import { relationContext, resourceSourceKey, useDataLayer } from "@eskais/app-sdk/react"
+import { isColumnNameHidden, relationsRead, searchKey, showsTo, valueAt } from "@eskais/app-sdk/blocks"
+import { sessionScope } from "@eskais/app-sdk"
+import { relationContext, resourceSourceKey } from "@eskais/app-sdk/blocks/react"
+import { useDataLayer } from "@eskais/app-sdk/react"
 import { useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { useCallback, useMemo, type ComponentType } from "react"
 
+import type { RelationLink } from "@/components/ui/field-format"
 import { isDateInput, isDateRange, isNumberFilter, type FilterSchema, type FilterValues } from "@/lib/filter-schema"
 import { isOneOf, isRecord, isStringArray } from "@/lib/narrow"
 import type { PageController, PageControllerState } from "@/lib/page-controller"
 import {
   pageRange,
   resolveNavigation,
+  SortDirection,
+  TotalKind,
   totalOf,
   type PageRequest,
   type PageResult,
@@ -52,7 +56,7 @@ function sourceOf<T, Id, F>(
     key: resourceSourceKey(
       resource,
       extra,
-      reading ? includeOf(resource.relations, reading.paths) : [],
+      reading ? relationsRead(resource.relations, reading.paths) : [],
       sessionScope(session),
     ),
     getId: (row) => base.getId(row),
@@ -101,30 +105,7 @@ function dateLabels(labels: DataLabels) {
   }
 }
 
-/** The titles of the related records the row embeds under a relation field, by id: what its combobox shows at once. */
-function embeddedTitles<T>(field: ResolvedField<T>, row: T | undefined): Record<string, string> | undefined {
-  const relation = field.relation
-  if (relation === undefined || !isRecord(row)) return undefined
-  const target = relation.target()
-  const titleOf = (record: unknown) => {
-    const title: unknown = isRecord(record) ? target.title(record) : undefined
-    return typeof title === "string" && title !== "" ? title : undefined
-  }
-  const held = row[relation.name]
-  if (relation.kind === RelationKind.belongsTo) {
-    const id = row[relation.key]
-    const title = titleOf(held)
-    return id === undefined || id === null || title === undefined ? undefined : { [target.idKey(id)]: title }
-  }
-  if (relation.kind !== RelationKind.manyToMany || !Array.isArray(held)) return undefined
-  const entries = held.flatMap((record: unknown): [string, string][] => {
-    const title = titleOf(record)
-    return title === undefined ? [] : [[target.idKey(target.idOf(record)), title]]
-  })
-  return entries.length === 0 ? undefined : Object.fromEntries(entries)
-}
-
-function useRelationLink(): RelationLinkMaker | undefined {
+function useRelationLink(): RelationLink | undefined {
   const { router } = useDataLayer()
   return useMemo(
     () =>
@@ -185,7 +166,7 @@ function titleColumnKey<T>(
 function useCanRead() {
   const { session } = useDataLayer()
   return useCallback(
-    (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }) === true,
+    (target: AnyResource) => target.check(ResourceAction.get, undefined, { session }).kind === DecisionKind.allowed,
     [session],
   )
 }
@@ -202,15 +183,9 @@ type ShownRange = {
   pageCount?: number
 }
 
-function rowRange(range: ShownRange) {
-  return {
-    from: range.from,
-    to: range.to,
-    total: range.total.kind === "none" ? undefined : range.total.value,
-    estimate: range.total.kind === "estimate",
-    page: range.page,
-    pageCount: range.pageCount,
-  }
+function rowRange({ total, ...range }: ShownRange) {
+  const value = total.kind === TotalKind.none ? undefined : total.value
+  return { ...range, total: value, estimate: total.kind === TotalKind.estimate }
 }
 
 function rangeLabel(labels: DataLabels) {
@@ -243,6 +218,8 @@ function chipLabels(labels: DataLabels, other: string) {
       value: filters.value,
       comparison: filters.comparison,
       operators: filters.operators,
+      failed: labels.failed,
+      retry: labels.retry,
     },
   }
 }
@@ -368,7 +345,7 @@ function viewPageController<T, Id, F>(
     toggleSort(field, options) {
       const current = view.getState().sort
       const existing = current.find((spec) => spec.field === field)
-      const direction = options?.direction ?? (existing?.direction === "asc" ? "desc" : "asc")
+      const direction = options?.direction ?? (existing?.direction === SortDirection.asc ? "desc" : "asc")
       const spec = { field, direction }
       view.setSort(options?.additive === true ? [...current.filter((entry) => entry.field !== field), spec] : [spec])
     },
@@ -393,8 +370,6 @@ function viewPageController<T, Id, F>(
   }
 }
 
-type RelationLinkMaker = (path: string) => { href: string; follow: () => void }
-
 /** A `define…`'s text (a string, `msg(…)` or a function of `t`) in the `DataLayer`'s locale. */
 function useResolveText() {
   const { locale } = useDataLayer()
@@ -411,16 +386,59 @@ function isScreen<Props>(value: unknown): value is ComponentType<Props> {
 }
 
 /** The row of a one-row target: what a row-dependent label is worded for. */
-function targetRow(target: ActionTarget<unknown>): unknown {
-  return target.kind === ActionTargetKind.row ? target.row : undefined
+function targetRow<T>(target: ActionTarget<T>): T | undefined {
+  return target.kind === TargetKind.row ? target.row : undefined
+}
+
+/** `data-agent-hidden` for an action kept from agents (`agent: AgentPolicy.never`): its control leaves their snapshot. */
+function hiddenFromAgents(action: AnyAction): { "data-agent-hidden"?: "" } {
+  return action.agent === AgentPolicy.never ? { "data-agent-hidden": "" } : {}
+}
+
+type Guarded = {
+  readonly can?: ((context: CanContext) => boolean) | undefined
+  readonly columns?: readonly Guarded[] | undefined
+  readonly fields?: readonly Guarded[] | undefined
+}
+
+// Security: rows ordered by names the person may not see would tell them.
+type NamesRecords = Pick<ResolvedColumn<unknown>, "relation" | "relationPath" | "named" | "sortField">
+
+const ordersByHiddenName = (item: NamesRecords, session: Session | undefined): boolean =>
+  item.sortField !== undefined && isColumnNameHidden(item, session)
+
+const seesAll = (items: readonly Guarded[] | undefined, session: Session | undefined): boolean =>
+  items === undefined ||
+  items.every((item) => showsTo(item.can, session) && seesAll(item.columns, session) && seesAll(item.fields, session))
+
+/** The columns, fields or filters the session may see: those whose `can` answers `true`, and their children alike. */
+function permitted<Item extends Guarded & Partial<NamesRecords>>(
+  items: readonly Item[],
+  session: Session | undefined,
+): Item[] {
+  return items.flatMap((item) => {
+    if (!showsTo(item.can, session)) return []
+    // Perf: an item seen whole stays the same object, so what's drawn from it isn't drawn again.
+    const isSortHidden = ordersByHiddenName(item, session)
+    if (!isSortHidden && seesAll(item.columns, session) && seesAll(item.fields, session)) return [item]
+    return [
+      {
+        ...item,
+        ...(isSortHidden ? { sortField: undefined } : {}),
+        ...(item.columns === undefined ? {} : { columns: permitted(item.columns, session) }),
+        ...(item.fields === undefined ? {} : { fields: permitted(item.fields, session) }),
+      },
+    ]
+  })
 }
 
 export {
   dateLabels,
-  embeddedTitles,
   chipLabels,
+  hiddenFromAgents,
   pageOfLabel,
   panelLabels,
+  permitted,
   rangeLabel,
   recordOwner,
   isIcon,
@@ -435,4 +453,3 @@ export {
   useResolveText,
   viewPageController,
 }
-export type { RelationLinkMaker }

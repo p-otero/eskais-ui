@@ -2,88 +2,32 @@ import { FormStage, ResourceAction } from "../core/constants.ts"
 import { isFunction, isOneOf, isRecord, isString, valuesOf } from "../core/guards.ts"
 import { shortId } from "../core/short-id.ts"
 import { isMessageRef, type Locale } from "../i18n/locale.ts"
+import { isUnchecked, saidOf } from "../field/field-said.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import type { AnyAction } from "../action/action.ts"
 import { isRequestPerTarget } from "../action/action-request.ts"
 import { actionInputSchema, rowSchema, type JsonSchema } from "../openapi/json-schema.ts"
 import { placeholdersOf } from "../services/path-template.ts"
 import { TenantTransport } from "../tenant/tenant.ts"
+import type { AnyNav } from "../navigation/nav.ts"
+import { isShortcut } from "../navigation/shortcut-keys.ts"
+import { AppProblemCode, ProblemSeverity, type AppProblem } from "./check-app-problem.ts"
+import { protectedTitles } from "./check-titles.ts"
 import type { AnyApp } from "./define-app.ts"
+import { list, missingIn, missingMessage, untranslatedIn, wordProblems } from "./check-words.ts"
+import { languagesOf, type WordModules } from "./word-modules.ts"
 
-export const ProblemSeverity = { error: "error", warning: "warning" } as const
-export type ProblemSeverity = (typeof ProblemSeverity)[keyof typeof ProblemSeverity]
-
-export const AppProblemCode = {
-  resourceWithoutPermissions: "resource-without-permissions",
-  unknownRuleResource: "unknown-rule-resource",
-  actionLabel: "action-label",
-  actionWithoutPermission: "action-without-permission",
-  literalLabel: "literal-label",
-  refusalWithoutReason: "refusal-without-reason",
-  navMissingResource: "nav-missing-resource",
-  destructiveWithoutConfirm: "destructive-without-confirm",
-  actionRequest: "action-request",
-  fieldLabel: "field-label",
-  rawFetch: "raw-fetch",
-  tenantTransport: "tenant-transport",
-  tenantField: "tenant-field",
-  tenantUndeclared: "tenant-undeclared",
-  appModule: "app-module",
-} as const
-export type AppProblemCode = (typeof AppProblemCode)[keyof typeof AppProblemCode]
-
-export type AppProblem = {
-  severity: ProblemSeverity
-  code: AppProblemCode
-  message: string
-  resource?: string
-  action?: string
-  /** A nav item's id. */
-  item?: string
-  key?: string
-  locales?: readonly string[]
-  file?: string
-  line?: number
-  suggestion?: string
-}
+export { AppProblemCode, ProblemSeverity, type AppProblem } from "./check-app-problem.ts"
 
 const destructiveVerb =
   /^(?:delete|remove|destroy|purge|erase|wipe|revoke|terminate|drop|discard|void|cancel|ban|unpublish|deactivate)(?:[A-Z_\-.]|$)/u
 
-/** Spec: a rule that names why returns `refuse(…)`, a `{ allowed: false, reason }` or a message; its source says so. */
-const namesReason = /\brefuse\s*\(|\breason\b|\bmsg\s*\(|\ballowed\s*:/u
-
 const resourceActions: readonly string[] = valuesOf(ResourceAction)
-
-const list = (values: readonly string[]) => values.join(", ")
-
-function missingIn(locales: readonly Locale[], keys: readonly string[]) {
-  return locales.filter((locale) => !keys.some((key) => locale.has(key))).map((locale) => locale.code)
-}
-
-function refusesWithoutReason(rule: unknown) {
-  return isFunction(rule) && !namesReason.test(Function.prototype.toString.call(rule))
-}
 
 type Label = { key: string; label: unknown; hasTitle: boolean }
 
-function declaredLabels(resource: AnyResource): Map<string, unknown> {
-  const labels = new Map<string, unknown>()
-  const entries: readonly unknown[] = resource.options.fields ?? []
-  for (const entry of entries) {
-    if (!isRecord(entry)) continue
-    const group = groupFields(entry)
-    for (const field of group ?? [entry]) if (isString(field.key)) labels.set(field.key, field.label)
-  }
-  for (const column of resource.options.columns ?? []) if (!labels.has(column.key)) labels.set(column.key, column.label)
-  return labels
-}
-
-function groupFields(entry: Record<string, unknown>): readonly Record<string, unknown>[] | undefined {
-  if (!isString(entry.group) || !Array.isArray(entry.fields)) return undefined
-  const fields: readonly unknown[] = entry.fields
-  return fields.filter(isRecord)
-}
+const declaredLabels = (resource: AnyResource): ReadonlyMap<string, unknown> =>
+  new Map(Object.entries(resource.fields).map(([key, field]) => [key, saidOf(field).label]))
 
 function labelsOf(resource: AnyResource): Label[] {
   const declared = declaredLabels(resource)
@@ -92,35 +36,42 @@ function labelsOf(resource: AnyResource): Label[] {
     resource.properties().flatMap((property) => (property.title === undefined ? [] : [property.key])),
   )
   const keys = [
-    ...resource.fields(FormStage.create).map((field) => field.key),
-    ...resource.fields(FormStage.edit).map((field) => field.key),
+    ...resource.formFields(FormStage.create).map((field) => field.key),
+    ...resource.formFields(FormStage.edit).map((field) => field.key),
     ...resource.columns().flatMap((column) => (column.hidden ? [] : [column.key])),
   ]
   return [...new Set(keys)]
-    .filter((key) => key !== "id" && !key.includes(".") && !relations.has(key))
+    .filter((key) => key !== resource.idField && !key.includes(".") && !relations.has(key))
     .map((key) => ({ key, label: declared.get(key), hasTitle: titled.has(key) }))
 }
+
+const labelPaths = (resource: AnyResource): ReadonlySet<string> =>
+  new Set(["one", "other", ...labelsOf(resource).map(({ key }) => `fields.${key}`)])
 
 function fieldLabels(resource: AnyResource, locales: readonly Locale[], problems: AppProblem[]) {
   for (const { key, label, hasTitle } of labelsOf(resource)) {
     if (isFunction(label)) continue
-    if (isString(label)) {
-      if (locales.length > 1)
-        problems.push({
-          severity: ProblemSeverity.warning,
-          code: AppProblemCode.literalLabel,
-          resource: resource.key,
-          key,
-          message: `${resource.key}.${key} is labelled "${label}" in every language`,
-          suggestion: `label it with msg("resources.${resource.key}.fields.${key}"), or drop the label and add that key`,
-        })
-      continue
-    }
     const keys = isMessageRef(label)
       ? [label.key]
       : [`resources.${resource.key}.fields.${key}`, `resources.${resource.key}.fields.${key}.label`, `fields.${key}`]
-    const missing = missingIn(locales, keys)
+    const missing = isString(label)
+      ? untranslatedIn(locales, keys, resource.key)
+      : isMessageRef(label)
+        ? missingMessage(locales, label)
+        : missingIn(locales, keys)
     if (missing.length === 0) continue
+    if (isString(label)) {
+      problems.push({
+        severity: ProblemSeverity.warning,
+        code: AppProblemCode.untranslatedLabel,
+        resource: resource.key,
+        key,
+        locales: missing,
+        message: `${resource.key}.${key} shows "${label}" in ${list(missing)}`,
+        suggestion: `translate its label to ${list(missing)}`,
+      })
+      continue
+    }
     const everywhere = missing.length === locales.length
     if (everywhere && !isMessageRef(label) && hasTitle && locales.length === 1) continue
     problems.push({
@@ -132,7 +83,10 @@ function fieldLabels(resource: AnyResource, locales: readonly Locale[], problems
       message: everywhere
         ? `${resource.key}.${key} has no label in any language: it shows ${hasTitle ? "the schema's title" : `"${key}"`}`
         : `${resource.key}.${key} has no label in ${list(missing)}`,
-      suggestion: `add ${keys[0] ?? key} to the ${list(missing)} catalog${missing.length === 1 ? "" : "s"}`,
+      suggestion:
+        everywhere && !isMessageRef(label)
+          ? `give the field a label`
+          : `add ${keys[0] ?? key} to the ${list(missing)} catalog${missing.length === 1 ? "" : "s"}`,
     })
   }
 }
@@ -142,15 +96,17 @@ function actionLabel(action: AnyAction, locales: readonly Locale[], problems: Ap
   const resource = action.options.resource?.key
   if (isFunction(label)) return
   if (isString(label)) {
+    const { key: placeKey, scope } = action["~catalog"]
+    const translated = placeKey("label")
+    const missing = untranslatedIn(locales, [translated], scope)
+    if (missing.length === 0) return
     problems.push({
       severity: ProblemSeverity.warning,
-      code: AppProblemCode.literalLabel,
+      code: AppProblemCode.untranslatedLabel,
       action: action.id,
-      message: `${action.id} is labelled "${label}" in every language`,
-      suggestion:
-        resource === undefined
-          ? `label it with msg("<key>") and add the key to every catalog`
-          : `drop the label and add resources.${resource}.actions.${shortId(action.id, resource)} to every catalog`,
+      locales: missing,
+      message: `${action.id} shows "${label}" in ${list(missing)}`,
+      suggestion: `translate its label to ${list(missing)}`,
     })
     return
   }
@@ -165,11 +121,11 @@ function actionLabel(action: AnyAction, locales: readonly Locale[], problems: Ap
       code: AppProblemCode.actionLabel,
       action: action.id,
       message: `${action.id} has no label: menus, buttons and agents show its id`,
-      suggestion: `give it label: msg("<key>") and add the key to every catalog`,
+      suggestion: `give it a label`,
     })
     return
   }
-  const missing = missingIn(locales, [key])
+  const missing = isMessageRef(label) ? missingMessage(locales, label) : missingIn(locales, [key])
   if (missing.length === 0) return
   problems.push({
     severity: ProblemSeverity.error,
@@ -183,21 +139,6 @@ function actionLabel(action: AnyAction, locales: readonly Locale[], problems: Ap
         : `${action.id}'s label ${key} isn't in ${list(missing)}`,
     suggestion: `add ${key} to the ${list(missing)} catalog${missing.length === 1 ? "" : "s"}`,
   })
-}
-
-function refusalReasons(app: AnyApp, problems: AppProblem[]) {
-  const report = (who: { resource?: string; action?: string }, name: string) =>
-    problems.push({
-      severity: ProblemSeverity.warning,
-      code: AppProblemCode.refusalWithoutReason,
-      ...who,
-      message: `the can of ${name} refuses with a bare false: the person and the agent see a generic refusal`,
-      suggestion: `return refuse(reason) or { allowed: false, reason: msg("…") } with why`,
-    })
-  for (const resource of app.resources)
-    if (refusesWithoutReason(resource.options.can)) report({ resource: resource.key }, resource.key)
-  for (const action of app.actions)
-    if (refusesWithoutReason(action.options.can)) report({ action: action.id }, action.id)
 }
 
 function destructive(action: AnyAction, problems: AppProblem[]) {
@@ -250,47 +191,8 @@ function actionRequest(action: AnyAction, problems: AppProblem[]) {
     )
 }
 
-function permissions(app: AnyApp, problems: AppProblem[]) {
-  const { rules, grants } = app.permissions.options
-  const byRole = rules?.roles !== undefined || rules?.otherwise !== undefined || grants !== undefined
-  const ruled = rules?.resources ?? {}
-  for (const resource of app.resources) {
-    if (byRole || resource.key in ruled || resource.options.can !== undefined) continue
-    problems.push({
-      severity: ProblemSeverity.error,
-      code: AppProblemCode.resourceWithoutPermissions,
-      resource: resource.key,
-      message: `nothing decides who may use ${resource.key}: every session may list, create, update and delete it`,
-      suggestion: `add rules.roles (or rules.resources.${resource.key}) to definePermissions, or a can to the resource`,
-    })
-  }
-  for (const key of Object.keys(ruled)) {
-    if (app.resource(key) !== undefined) continue
-    problems.push({
-      severity: ProblemSeverity.warning,
-      code: AppProblemCode.unknownRuleResource,
-      key,
-      message: `permissions rules.resources.${key} names no resource of the app`,
-      suggestion: "rename it to a resource's key, or delete it",
-    })
-  }
-}
-
-function actionPermissions(app: AnyApp, problems: AppProblem[]) {
-  for (const action of app.actions) {
-    if (action.options.requires !== undefined || app.permissions.operationOf(action.id) !== undefined) continue
-    problems.push({
-      severity: ProblemSeverity.warning,
-      code: AppProblemCode.actionWithoutPermission,
-      action: action.id,
-      message: `definePermissions maps no operation to ${action.id}: its sessions refuse it to everyone`,
-      suggestion: `add "${action.id}" to definePermissions' uses, or give the action requires (an operation, or false to leave it to its can)`,
-    })
-  }
-}
-
-function nav(app: AnyApp, problems: AppProblem[]) {
-  for (const item of app.nav.items()) {
+function nav(app: AnyApp, given: AnyNav, problems: AppProblem[]) {
+  for (const item of given.items()) {
     const resource = item.resource
     if (resource !== undefined) {
       if (app.resource(resource.key) !== undefined) continue
@@ -312,6 +214,38 @@ function nav(app: AnyApp, problems: AppProblem[]) {
       item: item.id,
       message: `nav item ${item.id} asks for "${item.can}" at ${item.to}, and no resource of the app has that page`,
       suggestion: `give it the resource (navItem(resource)), or a can of its own`,
+    })
+  }
+}
+
+type Keyed = { owner: Pick<AppProblem, "action" | "resource" | "item">; name: string; keys: string | undefined }
+
+// Spec: keys the compiler didn't see, from JavaScript or a cast: a misspelt modifier never fires.
+function shortcuts(app: AnyApp, given: AnyNav | undefined, problems: AppProblem[]) {
+  const keyed: Keyed[] = [
+    ...app.actions.map((action) => ({ owner: { action: action.id }, name: action.id, keys: action.options.shortcut })),
+    ...app.resources.flatMap((resource) =>
+      Object.entries(resource.shortcuts).map(([page, keys]) => ({
+        owner: { resource: resource.key },
+        name: `${resource.key}'s ${page}`,
+        keys,
+      })),
+    ),
+    ...(given?.items() ?? []).map((item) => ({
+      owner: { item: item.id },
+      name: `nav item ${item.id}`,
+      keys: item.shortcut,
+    })),
+  ]
+  for (const { owner, name, keys } of keyed) {
+    if (keys === undefined || isShortcut(keys)) continue
+    problems.push({
+      severity: ProblemSeverity.error,
+      code: AppProblemCode.shortcut,
+      ...owner,
+      message: `${name}'s shortcut "${keys}" isn't keys a person can press`,
+      suggestion:
+        'up to three of mod, ctrl, meta, alt and shift, then a lower-case key ("mod+shift+r"), or two keys ("g o")',
     })
   }
 }
@@ -353,21 +287,49 @@ function tenants(app: AnyApp, problems: AppProblem[]) {
   }
 }
 
+export type CheckAppOptions = {
+  /** The app's `defineNav(…)`: its items' resources must be the app's. */
+  nav?: AnyNav | undefined
+  /**
+   * The modules with the words the app doesn't hold (settings, `defineValues`, `defineWords`, the languages) and the translations,
+   * by file: `{ "es.ts": await import("./es") }`. `app-sdk check` finds them by itself.
+   */
+  modules?: WordModules | undefined
+}
+
+// Spec: an address is text, and only the id's own type says whether `7` is a number.
+function uncheckedId({ key, fields, idField }: AnyResource, problems: AppProblem[]) {
+  const id = idField === undefined ? undefined : fields[idField]
+  if (idField === undefined || id === undefined || !isUnchecked(id)) return
+  problems.push({
+    severity: ProblemSeverity.warning,
+    code: AppProblemCode.uncheckedId,
+    resource: key,
+    key: idField,
+    message: `${key}.${idField} names the record and is \`data\` with no schema: its address gives it as text, whatever its type says`,
+    suggestion: `write \`${idField}: number()\`, or \`text()\``,
+  })
+}
+
 /**
  * What the app's definitions leave open: permissions, labels in every language, confirmations, the nav's resources
- * and the tenant's transport. Deterministic, with no I/O; `app-sdk check` adds the catalogs and the sources.
+ * and the tenant's transport. Deterministic, with no I/O; `app-sdk check` adds the catalogs and the sources. An app
+ * with no `permissions` is open by design, so only one that declares them is checked for gaps.
  */
-export function checkApp(app: AnyApp): AppProblem[] {
+export function checkApp(app: AnyApp, options: CheckAppOptions = {}): AppProblem[] {
   const problems: AppProblem[] = []
-  const locales = app.i18n.available()
-  permissions(app, problems)
-  actionPermissions(app, problems)
+  const locales = languagesOf(app, options.modules ?? {})
   for (const action of app.actions) actionLabel(action, locales, problems)
-  refusalReasons(app, problems)
-  nav(app, problems)
+  if (options.nav !== undefined) nav(app, options.nav, problems)
   for (const action of app.actions) destructive(action, problems)
   for (const action of app.actions) actionRequest(action, problems)
-  for (const resource of app.resources) fieldLabels(resource, locales, problems)
+  shortcuts(app, options.nav, problems)
+  for (const resource of app.resources) {
+    fieldLabels(resource, locales, problems)
+    protectedTitles(resource, problems)
+    uncheckedId(resource, problems)
+  }
+  problems.push(...wordProblems(app, locales, { modules: options.modules, labelled: labelPaths }))
   tenants(app, problems)
   return problems
 }

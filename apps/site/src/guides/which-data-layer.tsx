@@ -17,7 +17,7 @@ export function WhichDataLayer() {
             <A key="use" to="/docs/app-sdk">
               App SDK
             </A>,
-            <Code key="define">defineResource&lt;T&gt;()(&#123; key, schema, service &#125;)</Code>,
+            <Code key="define">defineResource(&quot;orders&quot;, &#123; fields, service &#125;)</Code>,
           ],
           [
             "One table, list or combobox over a custom source, with no app around it",

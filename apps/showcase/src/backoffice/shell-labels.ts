@@ -5,6 +5,8 @@ export const shellLabels = {
   palette: "Paleta de comandos",
   search: "Busca una página o un comando",
   empty: "Sin resultados",
+  failed: "La paleta no se ha podido cargar",
+  retry: "Reintentar",
   more: "Más",
   skipToContent: "Ir al contenido",
   openNavigation: "Abrir navegación",

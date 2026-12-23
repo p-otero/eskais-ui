@@ -250,6 +250,12 @@ function MasterDetailIdle({ title, titleId, labels, stacked, collapsed, onToggle
   )
 }
 
+function rowIdOf(target: EventTarget) {
+  if (!(target instanceof Element) || target.closest("[data-slot=list-item-actions]")) return undefined
+  const row = target.closest<HTMLElement>("[data-item-id], [data-row-id]")
+  return row?.dataset.itemId ?? row?.dataset.rowId
+}
+
 export {
   MasterDetailContext,
   MasterDetailDetailHeader,
@@ -257,6 +263,7 @@ export {
   MasterDetailListPane,
   MasterDetailRail,
   masterDetailLabels,
+  rowIdOf,
   useMasterDetail,
 }
 export type { MasterDetailLabels, MasterDetailState, MasterDetailView }

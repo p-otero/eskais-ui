@@ -10,10 +10,14 @@ import {
 
 import { stringOf } from "@/lib/narrow"
 import { settled } from "@/lib/action-refusal"
-import { rowsPerPage } from "@/components/ui/row-navigation-primitive"
+import { rowsPerPage, TOGGLE_KEYS } from "@/components/ui/row-navigation-primitive"
+import { ChangeReason } from "@/lib/change-reason"
 
 /** Why the selected row changed: a press on its primary cell, an arrow key in the primary column, or a call. */
-type ListGridValueChangeReason = "item-press" | "list-navigation" | "imperative"
+type ListGridValueChangeReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.listNavigation
+  | typeof ChangeReason.imperative
 
 type ListGridOptions = {
   /** Every row's id in order, including rows a virtualized list hasn't rendered. */
@@ -184,7 +188,7 @@ const listGrid = definePrimitive({
         if (event.altKey || event.ctrlKey || event.metaKey) return
         const { col, id } = parseCell(key)
         const onToggle = context.options().onToggle
-        if (col === 0 && onToggle && (event.key === " " || event.key === "x")) {
+        if (col === 0 && onToggle && TOGGLE_KEYS.has(event.key)) {
           event.preventDefault()
           onToggle(id, event)
         }

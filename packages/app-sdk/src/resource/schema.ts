@@ -1,25 +1,9 @@
 import { JsonType } from "../core/constants.ts"
-import { isFunction, isNumber, isObject, isRecord, isString, isText, valuesOf } from "../core/guards.ts"
+import { isFunction, isNumber, isRecord, isString, isText, valuesOf } from "../core/guards.ts"
+import { memberOf } from "./standard-schema.ts"
 
-export type StandardSchema<Input = unknown, Output = Input> = {
-  readonly "~standard": {
-    readonly version: 1
-    readonly vendor: string
-    readonly validate: (value: unknown) => StandardResult<Output> | Promise<StandardResult<Output>>
-    readonly types?: { readonly input: Input; readonly output: Output } | undefined
-  }
-}
-
-export type StandardIssue = {
-  readonly message: string
-  readonly path?: readonly (PropertyKey | { readonly key: PropertyKey })[] | undefined
-}
-
-export type StandardResult<Output> =
-  | { readonly value: Output; readonly issues?: undefined }
-  | { readonly issues: readonly StandardIssue[] }
-
-export type InferOutput<Schema> = Schema extends StandardSchema<unknown, infer Output> ? Output : never
+export type { InferOutput, StandardIssue, StandardResult, StandardSchema } from "./standard-schema.ts"
+export { isStandardSchema, isValidationFailure, issuePath, validate } from "./standard-schema.ts"
 
 export type SchemaProperty = {
   key: string
@@ -42,12 +26,10 @@ export type SchemaProperty = {
 
 export type Introspect = (schema: unknown) => readonly SchemaProperty[] | undefined
 
-const jsonTypes = valuesOf(JsonType)
-
 function typeOf(node: Record<string, unknown>): JsonType | undefined {
   const raw = node.type
   const list = Array.isArray(raw) ? raw : [raw]
-  return jsonTypes.find((type) => type !== JsonType.null && list.includes(type))
+  return valuesOf(JsonType).find((type) => type !== JsonType.null && list.includes(type))
 }
 
 function unwrap(node: unknown): Record<string, unknown> | undefined {
@@ -98,7 +80,7 @@ function propertiesOf(node: Record<string, unknown>): SchemaProperty[] | undefin
   return Object.entries(node.properties).map(([key, value]) => propertyOf(key, value, required.has(key)))
 }
 
-export function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | undefined {
+function jsonSchemaProperties(jsonSchema: unknown): SchemaProperty[] | undefined {
   const node = unwrap(jsonSchema)
   if (node && typeOf(node) === JsonType.array) {
     const items = unwrap(node.items)
@@ -114,12 +96,6 @@ export function isListSchema(schema: unknown): boolean {
   } catch {
     return false
   }
-}
-
-function memberOf(value: unknown, key: string): unknown {
-  if (!isObject(value) && !isFunction(value)) return undefined
-  const member: unknown = Reflect.get(value, key)
-  return member
 }
 
 export const SchemaIo = { input: "input", output: "output" } as const
@@ -155,29 +131,4 @@ export const zodIntrospect: Introspect = (schema) => {
   } catch {
     return undefined
   }
-}
-
-export function isStandardSchema(value: unknown): value is StandardSchema {
-  return isFunction(memberOf(memberOf(value, "~standard"), "validate"))
-}
-
-function pathKey(segment: PropertyKey | { readonly key: PropertyKey }) {
-  return String(isRecord(segment) ? segment.key : segment)
-}
-
-export function issuePath(issue: StandardIssue) {
-  return (issue.path ?? []).map(pathKey).join(".")
-}
-
-export async function validate<Output>(
-  schema: StandardSchema<unknown, Output>,
-  value: unknown,
-): Promise<StandardResult<Output>> {
-  return schema["~standard"].validate(value)
-}
-
-export function isValidationFailure<Output>(
-  result: StandardResult<Output>,
-): result is { readonly issues: readonly StandardIssue[] } {
-  return result.issues !== undefined
 }

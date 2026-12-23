@@ -1,18 +1,17 @@
 import { afterEach, describe, expect, test, vi } from "vitest"
 
+import { ChunkProtocol } from "../../src/upload/transport.ts"
 import {
-  ChunkProtocol,
   chunkedTransport,
-  createSession,
   defineUpload,
-  HttpMethod,
-  isRecord,
-  JobState,
   localResumeStore,
   tusTransport,
-  UploadMethod,
   type UploadTransport,
-} from "../../src/index.ts"
+} from "../../src/entry/files.ts"
+import { createSession, HttpMethod } from "../../src/index.ts"
+import { isRecord } from "../../src/entry/blocks.ts"
+import { JobState } from "../../src/entry/live.ts"
+import { UploadMethod } from "../../src/upload/request.ts"
 import { FakeFailure, fakeXhr, type FakeAnswer, type SentRequest } from "./fake-xhr.ts"
 
 afterEach(() => {
@@ -21,7 +20,7 @@ afterEach(() => {
 })
 
 const noDelay = { delay: () => 0 }
-const session = createSession({ user: { id: "u1" }, token: () => Promise.resolve("t0k3n") })
+const session = { ...createSession({ user: { id: "u1" } }), token: () => Promise.resolve("t0k3n") }
 const bytes = (size: number, name = "video.mp4", type = "video/mp4") =>
   new File([new Uint8Array(size).map((_value, index) => index % 251)], name, { type })
 

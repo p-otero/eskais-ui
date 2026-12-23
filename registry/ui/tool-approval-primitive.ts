@@ -2,8 +2,19 @@ import { announce, definePrimitive } from "@ui-sdk/core"
 
 import { unavailable } from "@/lib/action-refusal"
 
-type ToolApprovalState = "pending" | "approved" | "rejected" | "expired" | "superseded"
-type ToolApprovalDecision = "approve" | "reject"
+export const ToolApprovalState = {
+  pending: "pending",
+  approved: "approved",
+  rejected: "rejected",
+  expired: "expired",
+  superseded: "superseded",
+} as const
+export type ToolApprovalState = (typeof ToolApprovalState)[keyof typeof ToolApprovalState]
+export const ToolApprovalDecision = {
+  approve: "approve",
+  reject: "reject",
+} as const
+export type ToolApprovalDecision = (typeof ToolApprovalDecision)[keyof typeof ToolApprovalDecision]
 /** What a decision is about: the request's id and the server's digest of what it shows. */
 type ToolApprovalTarget = { id: string; revision: string }
 
@@ -80,11 +91,11 @@ const toolApproval = definePrimitive({
 
     const blockedReason = (decision: ToolApprovalDecision): string | null => {
       const state = context.store.get()
-      if (state.state !== "pending") return `the request is ${state.state}`
+      if (state.state !== ToolApprovalState.pending) return `the request is ${state.state}`
       if (state.expired) return "the request has expired"
       if (state.pending !== null) return "a decision is being sent"
       if (state.sent !== null) return "a decision was already sent"
-      if (decision === "approve" && state.acknowledged !== state.key) {
+      if (decision === ToolApprovalDecision.approve && state.acknowledged !== state.key) {
         return "the request changed, and a person has to review it again"
       }
       if (settling()) return "the request appeared or moved less than half a second ago"
@@ -95,11 +106,11 @@ const toolApproval = definePrimitive({
       const why = blockedReason(decision)
       if (why) return unavailable(decisionNames[decision], `isn't available: ${why}`, { event })
       const options = context.options()
-      const run = decision === "approve" ? options.onApprove : options.onReject
+      const run = decision === ToolApprovalDecision.approve ? options.onApprove : options.onReject
       if (!run)
         return unavailable(
           decisionNames[decision],
-          `isn't offered: there is no on${decision === "approve" ? "Approve" : "Reject"}`,
+          `isn't offered: there is no on${decision === ToolApprovalDecision.approve ? "Approve" : "Reject"}`,
           { event },
         )
       const key = context.store.get().key
@@ -160,7 +171,7 @@ const toolApproval = definePrimitive({
       state: (state) => ({ ...state, changed: state.acknowledged !== state.key }),
       attrs: (state) => ({
         "aria-busy": state.pending === null ? undefined : "true",
-        "data-state": state.expired && state.state === "pending" ? "expired" : state.state,
+        "data-state": state.expired && state.state === ToolApprovalState.pending ? "expired" : state.state,
         "data-changed": state.acknowledged === state.key ? undefined : "",
         "data-pending": state.pending ?? undefined,
       }),
@@ -191,4 +202,4 @@ const toolApprovalDecision = definePrimitive({
 })
 
 export { SETTLE_MS, toolApproval, toolApprovalDecision }
-export type { ToolApprovalDecision, ToolApprovalOptions, ToolApprovalState, ToolApprovalStore, ToolApprovalTarget }
+export type { ToolApprovalOptions, ToolApprovalStore, ToolApprovalTarget }

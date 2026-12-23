@@ -17,7 +17,7 @@ function useComposerDraft(read: () => string | undefined, reported: () => string
       flush()
     }
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush()
+      if (document.hidden) flush()
     }
     window.addEventListener("pagehide", onHide)
     document.addEventListener("visibilitychange", onVisibility)

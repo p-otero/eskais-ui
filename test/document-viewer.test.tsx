@@ -11,6 +11,9 @@ import { documentViewer, parseZoom, zoomStep } from "@/components/ui/document-vi
 import { sanitize } from "@/components/ui/use-document-viewer-docx"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+
+const HIDDEN = "hidden"
 
 const agent = createAgent()
 
@@ -172,9 +175,7 @@ test("an agent reads the viewer and pages through a workbook's sheets and matche
   render(<DocumentViewer source={new File([fixture("book.xlsx")], "book.xlsx")} label="Q1 workbook" />)
   await screen.findByRole("cell", { name: "North" })
 
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const viewer = components.find((entry) => entry.component === "document-viewer")
   expect(viewer?.label).toBe("Q1 workbook")
@@ -247,7 +248,7 @@ test("docx: the pages show only once the loading placeholder is gone", async () 
     const root = attachShadow.call(this, init)
     new MutationObserver(() => {
       const pages = root.querySelector<HTMLElement>("section.docx")?.closest<HTMLElement>("div:not(.docx-wrapper)")
-      if (pages && pages.style.visibility !== "hidden")
+      if (pages && pages.style.visibility !== HIDDEN)
         shownWhileLoading.push(document.querySelector("[data-slot=document-viewer-loading]") !== null)
     }).observe(root, { subtree: true, childList: true, attributes: true })
     return root

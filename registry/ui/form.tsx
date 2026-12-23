@@ -23,6 +23,7 @@ import {
   useFormFieldArray,
   useFormInstance,
   useFormWatch,
+  type DefaultFieldArrayKey,
   type UseFormFieldArrayOptions,
 } from "@/components/ui/form-instance"
 import { Form, type FormLabels, type FormProps, type FormSubmitHelpers } from "@/components/ui/form-root"
@@ -59,7 +60,7 @@ type TypedForm<Schema extends StandardSchemaV1> = {
   FormField: (props: FormFieldProps<FormValuesOf<Schema>>) => ReactNode
   useFormInstance: () => UseFormReturn<FormValuesOf<Schema>>
   useFormWatch: <Name extends FieldPath<FormValuesOf<Schema>>>(name: Name) => FieldPathValue<FormValuesOf<Schema>, Name>
-  useFormFieldArray: <Name extends ArrayPath<FormValuesOf<Schema>>, KeyName extends string = "id">(
+  useFormFieldArray: <Name extends ArrayPath<FormValuesOf<Schema>>, KeyName extends string = DefaultFieldArrayKey>(
     name: Name,
     options?: UseFormFieldArrayOptions<FormValuesOf<Schema>, Name, KeyName>,
   ) => UseFieldArrayReturn<FormValuesOf<Schema>, Name, KeyName>

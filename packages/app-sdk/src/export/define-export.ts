@@ -1,11 +1,16 @@
 import { ResourceAction } from "../core/constants.ts"
 import type { CallContext, CheckContext, Page, Query, RunOptions } from "../core/contracts.ts"
 import { isString } from "../core/guards.ts"
-import { refuse, unavailableError, type Allowed } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { allowedDecision, type Decision, deniedDecision, isAllowed, unavailableError } from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { refusalsEn } from "../i18n/catalog-en-parts.ts"
 import { resolveText, type Locale, type Text } from "../i18n/locale.ts"
 import type { Job, JobRun } from "../jobs/job.ts"
-import { allows } from "../permissions/permissions.ts"
+import { hiddenWord, isColumnNameHidden, type RelatedReader } from "../resource/name-hidden.ts"
+import { relatedTextOf } from "../resource/related-title.ts"
+import { withSeenChildren } from "../resource/seen-record.ts"
+import { showsTo, type FieldCan } from "../permissions/permissions.ts"
+import { pathsOf } from "../resource/column-paths.ts"
 import type { RelationContext } from "../resource/relations.ts"
 import type { ResolvedColumn, Resource } from "../resource/resource-types.ts"
 import { shownAmount } from "../money/amount.ts"
@@ -13,6 +18,8 @@ import { valueAt } from "../services/memory-query.ts"
 import { cellText, exportPages, exportPageSize, type ExportPage, type ExportQuery } from "./csv.ts"
 import type { ExportFormat } from "../core/constants.ts"
 import { blobOf, exportBody, exportMediaType, type ExportBodyColumn, type ExportCell } from "./export-body.ts"
+
+const english = { refusals: refusalsEn }
 
 export const ExportOutcomeKind = { file: "file", link: "link", job: "job" } as const
 export type ExportOutcomeKind = (typeof ExportOutcomeKind)[keyof typeof ExportOutcomeKind]
@@ -25,8 +32,8 @@ export type ExportColumnDef<T> = {
   value?: (row: T) => unknown
   /** What CSV writes; an option's label, else `value` as text, by default. */
   format?: (row: T, locale: Locale | undefined) => string
-  /** A permission the session must have (`definePermissions`), checked like a column's. */
-  requires?: string
+  /** Whether the session may see the column, like a resource column's `can`: `({ has }) => has(Permission.x) || Hidden`. */
+  can?: FieldCan | undefined
 }
 
 /** What a background export's job gets: enough for the server to make the same file with `stream`. */
@@ -136,14 +143,14 @@ export type Export<T, Id = unknown, F = unknown> = {
   readonly formats: readonly ExportFormat[]
   readonly limit: number
   /** The resource's `export` permission. */
-  check(context?: CheckContext): Allowed
-  checkFormat(format: ExportFormat): Allowed
+  check(context?: CheckContext): Decision
+  checkFormat(format: ExportFormat): Decision
   /** Worded in `locale`, the ones the session may see, in the order of `keys`. */
   columns(options?: ExportColumnsOptions): ExportColumn<T>[]
   filename(format: ExportFormat, now?: Date): string
   /**
    * The file made here, the service's link or job with `server`, or the `background` job once there are more than
-   * `over` rows. Rejects with an `AppActionRefusedError` for a refused permission or format, or more rows than `limit`.
+   * `over` rows. Rejects with an `ActionRefusedError` for a refused permission or format, or more rows than `limit`.
    */
   run(query: ExportQuery<F>, options?: ExportRunOptions<T>): Promise<ExportOutcome>
   /** The file as a stream, for a route handler or a job: reads the first page before it answers, to refuse the same. */
@@ -165,20 +172,36 @@ function optionText<T>(column: ResolvedColumn<T> | undefined, raw: unknown): str
   return Array.isArray(raw) ? raw.map(label).join(", ") : label(raw)
 }
 
+const hiddenTextOf = (value: unknown, locale: Locale | undefined) =>
+  value === undefined || value === null || value === "" ? value : hiddenWord(locale)
+
 function exportCell<T>(
   key: string,
   def: ExportColumnDef<T> | undefined,
   column: ResolvedColumn<T> | undefined,
-  locale: Locale | undefined,
+  reader: RelatedReader,
 ) {
+  const { locale, session } = reader
+  // Security: a record that comes with the row holds fields the person may not see, so a relation writes its title.
+  const relation = column?.relationPath === undefined ? column?.relation : undefined
   return (row: T): ExportCell => {
-    const value = def?.value ? def.value(row) : shownAmount(column ?? {}, valueAt(row, key), row)
+    if (relation !== undefined && def?.value === undefined) {
+      const title = relatedTextOf(relation, row, reader)
+      return { text: def?.format?.(row, locale) ?? title, value: title === "" ? null : title }
+    }
+    const own = column?.value === undefined ? valueAt(row, key) : column.value(row)
+    const isHidden = def?.value === undefined && column !== undefined && isColumnNameHidden(column, session)
+    const value = def?.value
+      ? def.value(row)
+      : isHidden
+        ? hiddenTextOf(own, locale)
+        : shownAmount(column ?? {}, own, row)
     const text = def?.format ? def.format(row, locale) : (optionText(column, value) ?? cellText(value))
     return { text, value }
   }
 }
 
-const tooLarge = (count: number, limit: number) => packageText("refusals.exportTooLarge", { count, limit })
+const tooLarge = (count: number, limit: number) => ownText(english, "refusals.exportTooLarge", { count, limit })
 
 /**
  * An export of a resource's list, the current view's filter, search, sort and columns: CSV, Excel or JSON, made in the
@@ -190,14 +213,14 @@ export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: Ex
   const formats = options.formats
   const limit = options.limit ?? resource.exportLimit
 
-  function check(context: CheckContext = {}): Allowed {
+  function check(context: CheckContext = {}): Decision {
     return resource.check(ResourceAction.export, undefined, context)
   }
 
-  function checkFormat(format: ExportFormat): Allowed {
+  function checkFormat(format: ExportFormat): Decision {
     return formats.includes(format)
-      ? true
-      : refuse(packageText("refusals.exportFormats", { formats: formats.join(", ") }))
+      ? allowedDecision()
+      : deniedDecision(ownText(english, "refusals.exportFormats", { formats: formats.join(", ") }))
   }
 
   function columns(given: ExportColumnsOptions = {}): ExportColumn<T>[] {
@@ -208,12 +231,14 @@ export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: Ex
     const all = defs.flatMap((entry): ExportColumn<T>[] => {
       const def = isString(entry) ? undefined : entry
       const key = isString(entry) ? entry : entry.key
-      const column = byKey.get(key)
-      const requires = def?.requires ?? column?.requires
-      if (allows(given.session, requires, { resource }) !== true) return []
+      // Security: a field the list leaves out still answers with its own `can`.
+      const column = byKey.get(key) ?? local.columns([def?.value ? { key, value: def.value } : key])[0]
+      if (!showsTo(def?.can ?? column?.can, given.session)) return []
       const label = resolveText(def?.label, given.locale) ?? column?.label ?? local.fieldLabel(key) ?? key
       const custom = def?.value !== undefined || def?.format !== undefined
-      return [{ key, label, column, custom, cell: exportCell(key, def, column, given.locale) }]
+      const written = exportCell(key, def, column, { session: given.session, locale: given.locale })
+      const cell = custom ? written : (row: T) => written(withSeenChildren(resource, key, row, given.session))
+      return [{ key, label, column, custom, cell }]
     })
     const keys = given.keys
     if (keys === undefined) return all
@@ -233,7 +258,7 @@ export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: Ex
 
   function demand(format: ExportFormat, given: ExportRunOptions<T>) {
     const allowed = [check({ session: given.session, notAllowed: given.notAllowed }), checkFormat(format)].find(
-      (answer) => answer !== true,
+      (answer) => !isAllowed(answer),
     )
     if (allowed) throw unavailableError("export", allowed.reason)
   }
@@ -242,7 +267,11 @@ export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: Ex
     const shown = columns({ locale: given.locale, session: given.session, keys: given.columns })
     const own = given.cell
     if (!own) return shown
-    return shown.map((column) => ({ ...column, cell: (row: T) => own(column, row) ?? column.cell(row) }))
+    const cellOf = (column: ExportColumn<T>) => (row: T) => {
+      const seen = column.custom ? row : withSeenChildren(resource, column.key, row, given.session)
+      return own(column, seen) ?? column.cell(row)
+    }
+    return shown.map((column) => ({ ...column, cell: cellOf(column) }))
   }
 
   async function* pagesWithinLimit(
@@ -270,11 +299,7 @@ export function defineExport<T, Id, F>(resource: Resource<T, Id, F>, options: Ex
     const list =
       given.list ??
       ((page: Query<F>) =>
-        resource.listWith(
-          page,
-          context,
-          shown.map((column) => column.key),
-        ))
+        resource.listWith(page, context, pathsOf(shown.map(({ key, column }) => ({ key, reads: column?.reads })))))
     const pages = exportPages(
       (page: Query<F>) => list(page, context),
       query,

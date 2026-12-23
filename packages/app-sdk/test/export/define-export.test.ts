@@ -2,25 +2,23 @@ import { describe, expect, test, vi } from "vitest"
 
 import es from "../../locales/es.json"
 import {
-  AppActionRefusedError,
+  ActionRefusedError,
   createSession,
-  defineExport,
-  defineJob,
   defineLocale,
-  ExportFormat,
-  ExportOutcomeKind,
-  JobState,
-  memoryPreferences,
+  Hidden,
   msg,
-  ResourceAction,
   restService,
-  xlsxMediaType,
-  type ExportJobInput,
   type ResourceService,
-  type Session,
 } from "../../src/index.ts"
+import { defineExport, ExportFormat, ExportOutcomeKind, type ExportJobInput } from "../../src/entry/files.ts"
+import { defineJob, JobState } from "../../src/entry/live.ts"
+import { memoryPreferences } from "../../src/entry/settings.ts"
+import { xlsxMediaType } from "../../src/files/media-type.ts"
 import { isRecord, isString } from "../../src/core/guards.ts"
 import { backoffice, CustomerStatus, type Customer } from "../fixtures.ts"
+import { denied } from "../decisions.ts"
+
+const Permission = { customersExport: "customers.export", customersEmail: "customers.email" } as const
 
 const spanish = defineLocale("es", { messages: es })
 
@@ -29,8 +27,8 @@ async function textOf(stream: ReadableStream<Uint8Array>) {
 }
 
 function refusalOf(error: unknown) {
-  if (!(error instanceof AppActionRefusedError)) throw new Error("Expected a refusal.")
-  return error.reason
+  if (!(error instanceof ActionRefusedError)) throw new Error("Expected a refusal.")
+  return error.decision.reason
 }
 
 describe("defineExport", () => {
@@ -82,19 +80,20 @@ describe("defineExport", () => {
   })
 
   test("refuses a format it doesn't write, the export permission and more rows than its limit", async () => {
-    const { customers } = backoffice({ count: 30 })
+    const { customers } = backoffice({
+      count: 30,
+      can: { export: ({ has }) => has(Permission.customersExport) },
+    })
     const exporter = defineExport(customers, { formats: [ExportFormat.csv], limit: 10 })
-    expect(exporter.checkFormat(ExportFormat.xlsx)).toEqual({ allowed: false, reason: "this export takes csv files" })
-    await expect(exporter.run({ filter: {}, sort: [] }, { format: ExportFormat.xlsx })).rejects.toThrow(
+    const exporting = { session: createSession({ user: { id: "u" }, permissions: [Permission.customersExport] }) }
+    expect(exporter.checkFormat(ExportFormat.xlsx)).toEqual(denied("this export takes csv files"))
+    await expect(exporter.run({ filter: {}, sort: [] }, { ...exporting, format: ExportFormat.xlsx })).rejects.toThrow(
       "export isn't available: this export takes csv files.",
     )
-    const tooMany = await exporter.run({ filter: {}, sort: [] }).catch(refusalOf)
+    const tooMany = await exporter.run({ filter: {}, sort: [] }, exporting).catch(refusalOf)
     expect(tooMany).toBe("30 rows exceed this export's limit of 10")
-    const session: Session = createSession({ user: { id: "u" }, can: (action) => action !== ResourceAction.export })
-    expect(exporter.check({ session, notAllowed: "No puedes exportar" })).toEqual({
-      allowed: false,
-      reason: "No puedes exportar",
-    })
+    const session = createSession({ user: { id: "u" } })
+    expect(exporter.check({ session, notAllowed: "No puedes exportar" })).toEqual(denied("No puedes exportar"))
     await expect(exporter.run({ filter: {}, sort: [] }, { session, notAllowed: "No puedes exportar" })).rejects.toThrow(
       "export isn't available: No puedes exportar.",
     )
@@ -104,11 +103,12 @@ describe("defineExport", () => {
     const { customers } = backoffice()
     const exporter = defineExport(customers, {
       formats: [ExportFormat.csv],
-      columns: ["name", { key: "email", requires: "customers.email" }],
+      columns: ["name", { key: "email", can: ({ has }) => has(Permission.customersEmail) || Hidden }],
     })
-    const reader = createSession({ user: { id: "u" }, can: (operation) => operation !== "customers.email" })
+    const reader = createSession({ user: { id: "u" } })
     expect(exporter.columns({ session: reader }).map((column) => column.key)).toEqual(["name"])
-    const keys = exporter.columns({ keys: ["email", "name", "missing"] }).map((column) => column.key)
+    const writer = createSession({ user: { id: "w" }, permissions: [Permission.customersEmail] })
+    const keys = exporter.columns({ keys: ["email", "name", "missing"], session: writer }).map((column) => column.key)
     expect(keys).toEqual(["email", "name"])
   })
 
@@ -154,7 +154,7 @@ describe("an export the backend makes", () => {
     )
     const service: ResourceService<Customer, number> = restService<Customer, number>("/api/customers", {
       fetch: fetched,
-      headers: () => ({ authorization: "Bearer t" }),
+      headers: () => ({ "x-office": "north" }),
     })
     const bound = defineExport({ ...customers, service }, { formats: [ExportFormat.csv], server: true })
     const made = await bound.run(
@@ -166,7 +166,7 @@ describe("an export the backend makes", () => {
     expect(made.filename).toMatch(/\.csv$/u)
     const [url, init] = fetched.mock.lastCall!
     expect(url).toBe("/api/customers?status=blocked&sort=email%2Cdesc&export=csv&columns=email%2Cname")
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer t")
+    expect(new Headers(init?.headers).get("x-office")).toBe("north")
     expect(new Headers(init?.headers).get("accept")).toBe("text/csv;charset=utf-8")
   })
 

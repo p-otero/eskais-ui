@@ -11,6 +11,7 @@ import { codeFrom, safeDial } from "@/components/ui/safe-dial-primitive"
 import { parseActionRefusal } from "@/lib/action-refusal"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -134,9 +135,7 @@ test("it has no axe violations", async () => {
 test("an agent finds the dial and enters a combination, and a wrong one fails with why", async () => {
   const onComplete = vi.fn()
   render(<SafeDial label="Vault" onComplete={onComplete} />)
-  const entries = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const entries = agent.snapshot().filter(isOnPage)
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   expect(entries.find((entry) => entry.label === "Vault")?.actions).toContain("enter")
   expect(entries.map((entry) => entry.label)).toEqual(expect.arrayContaining(["Dial", "Combination"]))

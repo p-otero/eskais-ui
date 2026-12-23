@@ -1,5 +1,5 @@
 import { isFunction, isRecord } from "../core/guards.ts"
-import { extendFollowing } from "../i18n/app-locale.ts"
+import { extendFollowing } from "../i18n/current-locale.ts"
 import type { AnyResource, ResolvedScope, Resource, ResourceScope } from "./resource-types.ts"
 
 const scopedByKey = new Map<string, AnyResource>()
@@ -47,7 +47,9 @@ export function boundResource<T, Id, F, Key extends string>(
       chosen === undefined
         ? from.columns().filter((column) => notParent(column.key) && column.relation?.key !== scope.key)
         : from.columns(chosen),
-    fields: (stage) => from.fields(stage).filter((field) => notParent(field.key)),
+    recordColumns: () =>
+      from.recordColumns().filter((column) => notParent(column.key) && column.relation?.key !== scope.key),
+    formFields: (stage) => from.formFields(stage).filter((field) => notParent(field.key)),
     filters: () => from.filters().filter((filter) => notParent(filter.key)),
     paths: {
       list: () => prefix,

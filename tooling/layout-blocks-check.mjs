@@ -306,6 +306,16 @@ async function dashboardGrid(page, check, shot, width, scheme) {
   check(`${tag}: rows shorter than a card's content grow`, squeezed.length === 0, squeezed.join(", "))
 }
 
+async function holds(page, state, arg, timeout) {
+  try {
+    await page.waitForFunction(state, arg, { timeout, polling: "raf" })
+    return true
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") return false
+    throw error
+  }
+}
+
 const box = (locator) => locator.evaluate((element) => element.getBoundingClientRect().toJSON())
 
 async function settingsPage(page, check, shot, width, scheme) {
@@ -337,6 +347,12 @@ async function settingsPage(page, check, shot, width, scheme) {
   )
 
   const bar = await box(page.getByTestId("app-bar"))
+  await page.evaluate(() => {
+    globalThis.settingsScrollEnds = 0
+    document.addEventListener("scrollend", (event) => {
+      if (event.target === document) globalThis.settingsScrollEnds += 1
+    })
+  })
   if (wide) {
     await nav.getByRole("link", { name: "Danger zone" }).click()
   } else {
@@ -344,26 +360,21 @@ async function settingsPage(page, check, shot, width, scheme) {
     await page.getByRole("option", { name: "Danger zone" }).click()
   }
   const heading = page.getByRole("heading", { name: "Danger zone" })
-  await page
-    .waitForFunction(
-      ([barBottom]) => {
-        const active = document.activeElement?.textContent?.trim()
-        const node = [...document.querySelectorAll("h1, h2, h3")].find((el) => el.textContent?.trim() === "Danger zone")
-        if (active !== "Danger zone" || !node) return false
-        const rect = node.getBoundingClientRect()
-        const y = Math.round(scrollY)
-        const state = globalThis.settingsScroll ?? { y: -1, frames: 0 }
-        if (state.y !== y) {
-          globalThis.settingsScroll = { y, frames: 0 }
-          return false
-        }
-        state.frames += 1
-        return rect.top >= barBottom && state.frames >= 2
-      },
-      [bar.bottom],
-      { timeout: 3000, polling: "raf" },
-    )
-    .catch(() => {})
+  const ended = await holds(
+    page,
+    () => {
+      const title = document.activeElement
+      const section = title?.closest('[data-slot="settings-section"]')
+      if (title?.textContent?.trim() !== "Danger zone" || !section || globalThis.settingsScrollEnds === 0) return false
+      const margin = Number.parseFloat(getComputedStyle(section).scrollMarginTop)
+      const toSection = section.getBoundingClientRect().top - margin
+      const toPageEnd = document.documentElement.scrollHeight - innerHeight - scrollY
+      return Math.min(toSection, toPageEnd) <= 1
+    },
+    undefined,
+    3000,
+  )
+  check(`${tag}: the scroll to a section ends at it or at the page's end`, ended)
   const landed = await box(heading)
   check(
     `${tag}: going to a section lands it below the sticky bars`,
@@ -381,30 +392,20 @@ async function settingsPage(page, check, shot, width, scheme) {
   )
   if (scheme === "light") await shot(page, `settings-page-${width}-scrolled.png`)
 
-  await page.mouse.wheel(0, -1)
   await page.locator("#security").evaluate((element) => element.scrollIntoView({ block: "start", behavior: "instant" }))
-  await page
-    .waitForFunction(
-      (isWide) => {
-        if (isWide) {
-          return (
-            document
-              .querySelector('nav[aria-label="Settings sections"] [aria-current="location"]')
-              ?.textContent?.includes("Security") ?? false
-          )
-        }
-        return (
-          document
-            .querySelector('button[aria-label="Settings sections"], [role="combobox"][aria-label="Settings sections"]')
-            ?.textContent?.includes("Security") ?? false
-        )
-      },
-      wide,
-      { timeout: 2000, polling: "raf" },
-    )
-    .catch(() => {})
+  const reads = await holds(
+    page,
+    (isWide) => {
+      const mark = isWide
+        ? 'nav[aria-label="Settings sections"] [aria-current="location"]'
+        : '[role="combobox"][aria-label="Go to section"]'
+      return document.querySelector(mark)?.textContent?.includes("Security") ?? false
+    },
+    wide,
+    2000,
+  )
   const marked = wide ? await nav.locator('[aria-current="location"]').textContent() : await picker.textContent()
-  check(`${tag}: scrolling marks the section being read`, marked?.includes("Security"), marked)
+  check(`${tag}: scrolling marks the section being read`, reads, marked)
 
   if (width !== 1440 || scheme !== "light") return
   const forget = page.getByRole("button", { name: "Forget device" })

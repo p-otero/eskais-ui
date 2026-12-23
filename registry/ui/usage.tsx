@@ -1,13 +1,14 @@
 import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
 
 import type { UsageSummary } from "@/lib/agent-task-types"
-import { formatQuantity, type Quantity, type QuantityLabels } from "@/lib/quantity"
+import { formatQuantity, type Quantity, type QuantityLabels, Quality } from "@/lib/quantity"
 import { cn } from "@/lib/utils"
 import { QuantityValue } from "@/components/ui/quantity-value"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 
 type UsageMetric = keyof UsageSummary
-type UsageKind = "tokens" | "duration" | "cost"
+export const UsageKind = { tokens: "tokens", duration: "duration", cost: "cost" } as const
+export type UsageKind = (typeof UsageKind)[keyof typeof UsageKind]
 
 const usageMetrics: UsageMetric[] = [
   "inputTokens",
@@ -103,16 +104,16 @@ function formatterOf(format: Intl.NumberFormat) {
 }
 
 function usageFormatter(kind: UsageKind, { locale, formatCurrency }: UsageFormatOptions) {
-  if (kind === "cost")
+  if (kind === UsageKind.cost)
     return formatCurrency ?? formatterOf(numberFormat(locale, { style: "currency", currency: "USD" }))
-  if (kind === "duration") return (ms: number) => formatDuration(ms, locale)
+  if (kind === UsageKind.duration) return (ms: number) => formatDuration(ms, locale)
   return formatterOf(numberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }))
 }
 
 function exactFormatter(kind: UsageKind, locale?: string) {
-  if (kind === "duration")
+  if (kind === UsageKind.duration)
     return formatterOf(numberFormat(locale, { style: "unit", unit: "millisecond", unitDisplay: "long" }))
-  return kind === "tokens" ? formatterOf(numberFormat(locale)) : undefined
+  return kind === UsageKind.tokens ? formatterOf(numberFormat(locale)) : undefined
 }
 
 type UsageQuantityProps = Omit<PartProps<"span">, "children"> &
@@ -121,7 +122,7 @@ type UsageQuantityProps = Omit<PartProps<"span">, "children"> &
 function UsageQuantity({ value = UNKNOWN, kind, locale, formatCurrency, labels, ...props }: UsageQuantityProps) {
   const exact = exactFormatter(kind, locale)
   const quality = formatQuantity(value, { locale, labels }).title
-  const exactText = exact && value.value !== null && value.quality !== "unknown" ? exact(value.value) : undefined
+  const exactText = exact && value.value !== null && value.quality !== Quality.unknown ? exact(value.value) : undefined
   const title = [exactText, quality].filter(Boolean).join(" · ") || undefined
   return (
     <QuantityValue
@@ -228,4 +229,4 @@ function UsageTable({ usage, columns, labels, locale, formatCurrency, className,
 }
 
 export { UsageQuantity, UsageStat, UsageTable, usageFormatter, usageLabels, usageLabelsEs, usageMetrics }
-export type { UsageColumn, UsageKind, UsageLabels, UsageMetric, UsageQuantityProps, UsageStatProps, UsageTableProps }
+export type { UsageColumn, UsageLabels, UsageMetric, UsageQuantityProps, UsageStatProps, UsageTableProps }

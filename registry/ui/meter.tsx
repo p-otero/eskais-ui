@@ -17,8 +17,10 @@ import {
   type GaugeValueFormatProps,
 } from "@/components/ui/progress"
 import { cnState } from "@/lib/utils"
+import type { Size } from "@/lib/size"
 
-type MeterVariant = "bar" | "ring"
+export const MeterVariant = { bar: "bar", ring: "ring" } as const
+export type MeterVariant = (typeof MeterVariant)[keyof typeof MeterVariant]
 
 const meterVariants = cva("", {
   variants: {
@@ -83,7 +85,7 @@ function MeterIndicator({ className, ...props }: ComponentProps<typeof MeterIndi
   return <MeterIndicatorPrimitive className={cnState(gaugeClassNames.indicator, className)} {...props} />
 }
 
-type MeterRingSize = "sm" | "md" | "lg"
+export type MeterRingSize = Size
 
 const ringVariants = cva("relative inline-grid shrink-0 place-items-center", {
   variants: {
@@ -152,5 +154,5 @@ function MeterRing({ size = "md", className, children, ...props }: MeterRingProp
 }
 
 export { Meter, MeterIndicator, MeterLabel, MeterRing, MeterTrack, MeterValue }
-export type { MeterProps, MeterRingProps, MeterRingSize, MeterVariant }
+export type { MeterProps, MeterRingProps }
 export type { MeterState } from "@ui-sdk/react/meter"

@@ -1,4 +1,4 @@
-import { notifyManager, QueryObserver, type QueryKey, type QueryObserverResult } from "@tanstack/react-query"
+import { notifyManager, QueryObserver, type QueryKey, type QueryObserverResult } from "@tanstack/query-core"
 
 import { defineController, type ControllerContext } from "../controller/controller.ts"
 import type { Page } from "../core/contracts.ts"
@@ -183,7 +183,10 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
       const batched = notifyManager.batchCalls(ctx.notify)
       batchedNotify = batched
 
-      ctx.isBusy(() => pageObserver.getCurrentResult().isFetching)
+      ctx.isBusy(
+        () => pageObserver.getCurrentResult().isFetching,
+        () => pageObserver.getCurrentQuery().queryHash,
+      )
 
       ctx.effect(() => {
         const stopPage = pageObserver.subscribe(batched)
@@ -204,11 +207,10 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
       })
 
       ctx.onReset(() => {
-        const fresh = initialViewState(resource)
         if (view !== undefined) {
-          view.setState(fresh)
+          view.setState({ ...view.initialState(), columns: undefined, view: undefined })
         } else {
-          own = fresh
+          own = initialViewState(resource)
         }
         refreshQueryOptions()
       })
@@ -259,7 +261,13 @@ export function createResourceListBinding<T, Id, F, S = undefined>(
         actions: { setState, refetch, showNewRows },
       }
     },
-    { autoStart: options.autoStart, equal: sameSnapshot, scope: options.scope },
+    {
+      autoStart: options.autoStart,
+      equal: sameSnapshot,
+      scope: options.scope,
+      name: "list",
+      resource: initialResource.key,
+    },
   )
 
   function sync(inputs: ResourceListBindingInputs<T, Id, F, S>): void {

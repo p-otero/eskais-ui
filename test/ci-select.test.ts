@@ -5,11 +5,20 @@ import { describe, expect, it } from "vitest"
 
 import { checks } from "../tooling/ci/checks.mjs"
 import { buildGraph, root } from "../tooling/ci/graph.mjs"
-import { derivedGlobals, registryItems, select } from "../tooling/ci/select.mjs"
+import { partsOf, perfParts } from "../tooling/perf/parts.mjs"
+import { checkCoverage, derivedGlobals, registryItems, select } from "../tooling/ci/select.mjs"
 
 const graph = buildGraph()
-const read = (file: string) => readFileSync(resolve(root, file), "utf8")
-const modified = (...paths: string[]) => select({ graph, changed: paths.map((path) => ({ status: "M", path })) })
+// Perf: every selection reads the same few hundred files; the tests read each once.
+const contents = new Map<string, string>()
+const read = (file: string) => {
+  const known = contents.get(file)
+  if (known !== undefined) return known
+  const text = readFileSync(resolve(root, file), "utf8")
+  contents.set(file, text)
+  return text
+}
+const modified = (...paths: string[]) => select({ graph, read, changed: paths.map((path) => ({ status: "M", path })) })
 const allChecks = (suite: "showcase" | "compiler") =>
   checks.filter((check) => check.suites.includes(suite)).map((check) => check.id)
 
@@ -39,6 +48,11 @@ describe("CI selection", () => {
     expect(modified(path).full).toBe(true)
   })
 
+  it("runs a check for the demo its script opens on a hash route", () => {
+    const { coverage } = checkCoverage(graph, read)
+    expect(coverage.get("page-copilot")?.demos).toContain("page-copilot")
+  })
+
   it("runs everything for a module most items import, found from the graph", () => {
     const registry = registryItems(read)
     const shared = derivedGlobals(graph, registry).map((entry) => entry.file)
@@ -49,8 +63,8 @@ describe("CI selection", () => {
   })
 
   it("runs everything when asked, for a deleted file and for a file no rule covers", () => {
-    expect(select({ graph, changed: [], full: "a push to main" }).full).toBe(true)
-    expect(select({ graph, changed: [{ status: "D", path: "registry/ui/kbd.tsx" }] }).full).toBe(true)
+    expect(select({ graph, read, changed: [], full: "a push to main" }).full).toBe(true)
+    expect(select({ graph, read, changed: [{ status: "D", path: "registry/ui/kbd.tsx" }] }).full).toBe(true)
     expect(modified("tooling/some-new-script.mjs").reasons).toEqual(["no rule covers tooling/some-new-script.mjs"])
   })
 
@@ -90,6 +104,7 @@ describe("CI selection", () => {
       mockup: false,
       site: true,
       next: false,
+      adoption: false,
       perf: false,
       screenshots: false,
     })
@@ -99,6 +114,13 @@ describe("CI selection", () => {
     expect(modified("packages/mockup/src/cli.ts").jobs).toMatchObject({ mockup: true, consumer: true })
     expect(modified("packages/app-sdk/src/index.ts").jobs).toMatchObject({ mockup: true, next: true })
     expect(modified("registry/ui/prism-picker.tsx").jobs.mockup).toBe(false)
+  })
+
+  it("runs the adoption benchmark for App SDK, the registry's modules and the benchmark", () => {
+    expect(modified("packages/app-sdk/src/index.ts").jobs.adoption).toBe(true)
+    expect(modified("registry/ui/prism-picker.tsx").jobs.adoption).toBe(true)
+    expect(modified("tooling/app-sdk-adoption/lib/report.mjs").jobs.adoption).toBe(true)
+    expect(modified("apps/site/src/guides/app-sdk.tsx").jobs.adoption).toBe(false)
   })
 
   it("runs a changed test and the tests that read the repository's files", () => {
@@ -111,8 +133,41 @@ describe("CI selection", () => {
   it("adds the items whose registry.json entry changed", () => {
     const current = read("registry.json")
     const before = current.replace('"name": "prism-picker"', '"name": "prism-picker", "title": "Before"')
-    const plan = select({ graph, changed: [{ status: "M", path: "registry.json" }], base: () => before })
+    const plan = select({ graph, read, changed: [{ status: "M", path: "registry.json" }], base: () => before })
     expect(plan.items).toContain("prism-picker")
     expect(plan.perf).toMatchObject({ bundles: expect.arrayContaining(["prism-picker"]) })
+  })
+
+  it("runs the perf budgets in parts that add up to the whole", () => {
+    const kinds = Object.values(perfParts).flat()
+    expect(new Set(kinds).size).toBe(kinds.length)
+    const sections: Record<string, unknown> = JSON.parse(read("tooling/perf/budgets.json"))
+    const kindOf: Record<string, string> = { keys: "labels", lazyBundles: "bundles" }
+    const budgeted = Object.keys(sections)
+      .filter((section) => typeof sections[section] === "object")
+      .map((section) => kindOf[section] ?? section)
+    expect(new Set(budgeted)).toEqual(new Set(kinds))
+    const { perf } = modified("registry/ui/prism-picker.tsx")
+    const selected = Object.entries(perf).flatMap(([kind, names]) => (Array.isArray(names) ? [kind] : []))
+    expect(new Set(selected)).toEqual(new Set(kinds))
+    expect(modified("registry/styles/theme.css").perfParts).toEqual(["keys", "loads", "sizes"])
+    expect(modified("tooling/perf/scenarios.mjs").perfParts).toEqual(["keys", "loads", "sizes"])
+  })
+
+  it("starts only the perf parts with something to measure", () => {
+    expect(modified("registry/ui/prism-picker.tsx").perfParts).toEqual(["keys", "sizes"])
+    const docs = modified("docs/testing.md")
+    expect(docs.perfParts).toEqual([])
+    expect(docs.jobs.perf).toBe(false)
+    expect(partsOf({ labels: [], vitals: ["shell"], bundles: [] })).toEqual(["loads"])
+    expect(() => partsOf({ frames: ["board"] })).toThrow("No part of perf:ci measures frames")
+  })
+
+  it("has a job per perf part, which the required check waits for", () => {
+    const workflow = read(".github/workflows/ci.yml")
+    expect(workflow).toContain("part: ${{ fromJSON(needs.plan.outputs.perf-parts) }}")
+    expect(workflow).toContain("name: perf-ci-${{ matrix.part }}")
+    expect(workflow).toMatch(/needs: \[plan,[^\]]*\bperf\b[^\]]*\]/)
+    expect(workflow).toContain('if [ -n "$PERF_PLANNED" ] && [ "$PERF" != success ]; then exit 1; fi')
   })
 })

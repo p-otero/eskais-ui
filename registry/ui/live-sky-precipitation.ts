@@ -1,11 +1,15 @@
 import type { SkyCamera, Vec3 } from "@/components/ui/live-sky-camera"
-import type { SkyConditions } from "@/components/ui/live-sky-conditions"
+import { RainKind, type SkyConditions } from "@/components/ui/live-sky-conditions"
 import type { SkyLight } from "@/components/ui/live-sky-light"
 import { mix, scale, type Rgb, type SkyPalette } from "@/components/ui/live-sky-palette"
 
+/** What a falling layer is made of. */
+export const FallKind = { rain: "rain", snow: "snow" } as const
+export type FallKind = (typeof FallKind)[keyof typeof FallKind]
+
 /** One falling layer, rain or snow, as the particle shader and the canvas fallback both draw it. */
 type Fall = {
-  kind: "rain" | "snow"
+  kind: FallKind
   count: number
   /** Velocity in camera space, m/s: x right, y up the screen, z away from the viewer. */
   velocity: Vec3
@@ -29,7 +33,8 @@ type Fall = {
  * How the camera meets the rain: looking up from the street, drops come down toward it; looking out over a place, as
  * a photo does, they fall past the view and only the wind across it slants them.
  */
-type Framing = "overhead" | "facing"
+export const Framing = { overhead: "overhead", facing: "facing" } as const
+export type Framing = (typeof Framing)[keyof typeof Framing]
 
 /** The air between the viewer and the sky: a veil of rain or fog, and sheets of rain the wind drags across it. */
 type Atmosphere = {
@@ -82,7 +87,7 @@ const sheetsByRain = { none: 0, drizzle: 0, rain: 0.35, downpour: 1 }
 function toCameraVelocity(camera: SkyCamera, world: Vec3, framing: Framing): Vec3 {
   const dot = (axis: Vec3) => world.x * axis.x + world.y * axis.y + world.z * axis.z
   const across = { x: dot(camera.right), y: dot(camera.up) }
-  if (framing === "facing") return { ...across, z: 0 }
+  if (framing === Framing.facing) return { ...across, z: 0 }
   const cap = towardViewerCap * Math.hypot(across.x, across.y)
   const toward = dot(camera.forward)
   return { ...across, z: Math.max(-cap, Math.min(cap, toward)) }
@@ -91,7 +96,11 @@ function toCameraVelocity(camera: SkyCamera, world: Vec3, framing: Framing): Vec
 function litColour(light: SkyLight, palette: SkyPalette, base: Rgb, conditions: SkyConditions): Rgb {
   const night = 1 - Math.min(1, light.ambient * 3)
   const daylit = scale(base, 0.3 + Math.pow(light.ambient, 0.6) * 0.95)
-  return mix(daylit, mix(palette["street-light"], base, 0.45), night * (conditions.rainKind === "none" ? 0.3 : 0.55))
+  return mix(
+    daylit,
+    mix(palette["street-light"], base, 0.45),
+    night * (conditions.rainKind === RainKind.none ? 0.3 : 0.55),
+  )
 }
 
 /** The falling layers to draw for some weather, scaled down by `budget` (0 to 1) on a slow renderer. */
@@ -104,11 +113,11 @@ function fallsFor(
   framing: Framing = "overhead",
 ): Fall[] {
   const falls: Fall[] = []
-  const curtain = framing === "facing"
+  const curtain = framing === Framing.facing
   const deeper = (depth: number) => (curtain ? depth * curtainDepthScale : depth)
   const more = (count: number) => (curtain ? count * curtainCountScale : count)
   const wind = conditions.wind
-  if (conditions.rainKind !== "none") {
+  if (conditions.rainKind !== RainKind.none) {
     const look = rainLooks[conditions.rainKind]
     const follow = windFollow.rain
     falls.push({
@@ -153,10 +162,10 @@ function atmosphereFor(conditions: SkyConditions, light: SkyLight, framing: Fram
   return {
     veil: Math.min(0.75, veilByRain[conditions.rainKind] + conditions.fog * 0.55 + conditions.snowRate * 0.04),
     sheets: sheetsByRain[conditions.rainKind],
-    sheetScale: framing === "facing" ? [0.9, 0.06] : [0.7, 0.35],
+    sheetScale: framing === Framing.facing ? [0.9, 0.06] : [0.7, 0.35],
     colour: light.haze,
   }
 }
 
 export { atmosphereFor, fallsFor, maxParticles }
-export type { Atmosphere, Fall, Framing }
+export type { Atmosphere, Fall }

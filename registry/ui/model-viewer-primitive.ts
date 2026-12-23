@@ -10,24 +10,21 @@ import {
 import {
   clampPitch,
   clampZoom,
+  clipReason,
+  ModelViewerMotion,
+  ModelViewerStatus,
   modelViewerViews,
   nearestAngle,
+  refusalReason,
   viewAngles,
   wrapDegrees,
-  type ModelViewerView,
 } from "@/components/ui/model-viewer-math"
+import type { ModelViewerCamera, ModelViewerChangeReason, ModelViewerView } from "@/components/ui/model-viewer-math"
 import { supportsWebGL } from "@/components/ui/model-viewer-webgl"
-
-/** `unsupported`: the browser has no WebGL, so the poster and a message stand in. */
-type ModelViewerStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
-
-/** A press on a control, a choice in the clip list, a key on the stage, a drag or pinch, or a call (an agent, a controller). */
-type ModelViewerChangeReason = "trigger-press" | "input-change" | "keyboard" | "drag" | "imperative"
-
-type ModelViewerMotion = "tween" | "jump"
+import { PointerType } from "@/lib/change-reason"
 
 type ModelViewerInitialState = Omit<ModelViewerControlsState, "playing"> &
-  Record<"yaw" | "pitch" | "zoom" | "turn", number> &
+  ModelViewerCamera &
   Record<"dragging" | "reducedMotion" | "inView" | "pageHidden" | "seen" | "interactive" | "load", boolean> & {
     motion: ModelViewerMotion
     playing: boolean | null
@@ -63,9 +60,6 @@ type ModelViewerControlsState = {
   clip: string | null
   playing: boolean
 }
-
-const refusalReason = (event: Event | undefined, fallback: ModelViewerChangeReason): ModelViewerChangeReason =>
-  event ? fallback : "imperative"
 
 const zoomKeys: Record<string, number> = { "+": 1, "=": 1, "-": -1, _: -1 }
 
@@ -133,7 +127,7 @@ const modelViewer = definePrimitive({
     }
     const aim = (view: ModelViewerView, motion: ModelViewerMotion = "tween") => {
       const angles = viewAngles[view]
-      const zoom = motion === "jump" ? { zoom: 1 } : {}
+      const zoom = motion === ModelViewerMotion.jump ? { zoom: 1 } : {}
       move({ yaw: nearestAngle(store.get().yaw, angles.yaw), pitch: angles.pitch, ...zoom }, motion)
     }
 
@@ -146,15 +140,16 @@ const modelViewer = definePrimitive({
     })
     context.onDestroy(unsubscribe)
 
-    const loadedClips = (action: string) => {
-      const { clips, status } = store.get()
-      if (status !== "ready") throw new Error(`${action} works once the model has loaded (status: ${status}).`)
-      if (clips.length === 0) throw new Error(`${action} needs an animation clip, and this model has none.`)
-      return clips
-    }
     const ready = (action: string) => {
       const { status } = store.get()
-      if (status !== "ready") throw new Error(`${action} works once the model has loaded (status: ${status}).`)
+      if (status !== ModelViewerStatus.ready)
+        throw new Error(`${action} works once the model has loaded (status: ${status}).`)
+    }
+    const loadedClips = (action: string) => {
+      ready(action)
+      const { clips } = store.get()
+      if (clips.length === 0) throw new Error(`${action} needs an animation clip, and this model has none.`)
+      return clips
     }
     const freeView = (reason: ModelViewerChangeReason, event?: Event) => {
       if (store.get().view !== null) change("view", null, { reason, event })
@@ -205,7 +200,7 @@ const modelViewer = definePrimitive({
         const match =
           clips.find((name) => name === clip) ?? clips.find((name) => name.toLowerCase() === clip.toLowerCase())
         if (match === undefined) throw new Error(`No clip "${clip}". Clips: ${clips.join(", ")}.`)
-        const reason = refusalReason(event, event?.type === "change" ? "input-change" : "trigger-press")
+        const reason = clipReason(event)
         return change("clip", match, { reason, event })
       },
       /** Whether the clip plays now: the choice made, or by default unless motion is reduced. */
@@ -249,7 +244,7 @@ const modelViewer = definePrimitive({
       role: "group",
       attrs: (state) => ({
         "data-status": state.status,
-        "aria-busy": state.status === "loading" ? "true" : undefined,
+        "aria-busy": state.status === ModelViewerStatus.loading ? "true" : undefined,
       }),
       bind: (el, part) => {
         const doc = el.ownerDocument
@@ -261,7 +256,7 @@ const modelViewer = definePrimitive({
           part.store.set({ reducedMotion: motion?.matches ?? false })
         }
         const readHidden = () => {
-          part.store.set({ pageHidden: doc.visibilityState === "hidden" })
+          part.store.set({ pageHidden: doc.hidden })
         }
         readMotion()
         readHidden()
@@ -286,7 +281,7 @@ const modelViewer = definePrimitive({
           if (state.status === status) return
           status = state.status
           const message = part.api.errorMessage()
-          if (status === "error" && message) announce(message, { doc, priority: "assertive" })
+          if (status === ModelViewerStatus.error && message) announce(message, { doc, priority: "assertive" })
         })
         return () => {
           unsubscribe()
@@ -302,15 +297,15 @@ const modelViewer = definePrimitive({
       attrs: (state, part) => ({
         "aria-label": part.props.label,
         "aria-describedby": part.props.describedBy,
-        tabindex: state.interactive && state.status === "ready" ? "0" : undefined,
-        "data-interactive": state.interactive && state.status === "ready" ? "" : undefined,
+        tabindex: state.interactive && state.status === ModelViewerStatus.ready ? "0" : undefined,
+        "data-interactive": state.interactive && state.status === ModelViewerStatus.ready ? "" : undefined,
         "data-status": state.status,
       }),
       on: {
         keydown: (event, { api, store }) => {
           const { interactive, status } = store.get()
           const key = event
-          if (!interactive || status !== "ready" || key.altKey || key.ctrlKey || key.metaKey) return
+          if (!interactive || status !== ModelViewerStatus.ready || key.altKey || key.ctrlKey || key.metaKey) return
           const turns: Record<string, [number, number]> = {
             ArrowLeft: [-keyStepDegrees, 0],
             ArrowRight: [keyStepDegrees, 0],
@@ -334,10 +329,10 @@ const modelViewer = definePrimitive({
         }
         const active = () => {
           const { interactive, status } = part.store.get()
-          return interactive && status === "ready"
+          return interactive && status === ModelViewerStatus.ready
         }
         const down = (event: PointerEvent) => {
-          if (!active() || (event.pointerType === "mouse" && event.button !== 0)) return
+          if (!active() || (event.pointerType === PointerType.mouse && event.button !== 0)) return
           if (typeof el.setPointerCapture === "function") el.setPointerCapture(event.pointerId)
           pointers.set(event.pointerId, { x: event.clientX, y: event.clientY })
           spread = distance()
@@ -385,12 +380,12 @@ const modelViewer = definePrimitive({
       attrs: (state) => ({ "aria-hidden": "true", "data-status": state.status }),
     }),
     canvas: slot({
-      present: (state) => state.status !== "unsupported" && state.load && state.seen,
+      present: (state) => state.status !== ModelViewerStatus.unsupported && state.load && state.seen,
       attrs: (state) => ({ "aria-hidden": "true", "data-status": state.status }),
     }),
     message: slot<{}, { status: ModelViewerStatus }>({
       state: (state) => ({ status: state.status }),
-      present: (state) => state.status === "unsupported" || state.status === "error",
+      present: (state) => state.status === ModelViewerStatus.unsupported || state.status === ModelViewerStatus.error,
       attrs: (state) => ({ "data-status": state.status }),
     }),
     controls: slot<{ label?: string }, ModelViewerControlsState>({
@@ -403,7 +398,7 @@ const modelViewer = definePrimitive({
         clip: state.clip !== null && state.clips.includes(state.clip) ? state.clip : (state.clips[0] ?? null),
         playing: state.playing ?? !state.reducedMotion,
       }),
-      present: (state) => state.interactive && state.status !== "unsupported",
+      present: (state) => state.interactive && state.status !== ModelViewerStatus.unsupported,
       attrs: (state, part) => ({
         "aria-label": part.props.label,
         "data-status": state.status,
@@ -425,13 +420,11 @@ type ModelViewerHandle = {
   api: TypesOf<typeof modelViewer>["api"]
 }
 
-export { modelViewer }
+export { modelViewer, ModelViewerMotion, ModelViewerStatus }
 export type {
   ModelViewerHandle,
   ModelViewerState,
   ModelViewerChangeReason,
   ModelViewerControlsState,
-  ModelViewerMotion,
   ModelViewerOptions,
-  ModelViewerStatus,
 }

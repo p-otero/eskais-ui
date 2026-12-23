@@ -1,11 +1,15 @@
 import { assumeType } from "../core/assume.ts"
 import { JsonType } from "../core/constants.ts"
 import { isBoolean, isRecord, isString } from "../core/guards.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { notificationsScreenEn } from "../i18n/catalog-en-parts.ts"
 import type { Text } from "../i18n/locale.ts"
 import type { PreferencesStore } from "../preferences/stores.ts"
 import type { StandardIssue, StandardResult, StandardSchema } from "../resource/schema.ts"
-import { defineSettings, type Settings } from "../settings/settings.ts"
+import { createSettings, type Settings } from "../settings/settings-core.ts"
+import { settingsKit } from "../settings/settings-kit.ts"
+
+const english = { notificationsScreen: notificationsScreenEn }
 
 /** Toasts on or off, the kinds muted everywhere, and per channel (`email`, `push`) the kinds it delivers. */
 export type NotificationPreferenceValues<Kind extends string = string, Channel extends string = never> = {
@@ -47,13 +51,13 @@ function kindList<Kind extends string>(
   issues: StandardIssue[],
 ): Kind[] {
   if (!Array.isArray(value)) {
-    issues.push({ message: packageText("notificationsScreen.preferences.notKinds"), path: [key] })
+    issues.push({ message: ownText(english, "notificationsScreen.preferences.notKinds"), path: [key] })
     return []
   }
   const list: readonly unknown[] = value
   const kinds = list.filter((entry): entry is Kind => isString(entry) && known.has(entry))
   if (kinds.length !== list.length)
-    issues.push({ message: packageText("notificationsScreen.preferences.notKinds"), path: [key] })
+    issues.push({ message: ownText(english, "notificationsScreen.preferences.notKinds"), path: [key] })
   return [...new Set(kinds)]
 }
 
@@ -86,11 +90,11 @@ export function defineNotificationPreferences<Kind extends string, Channel exten
   })
 
   function validate(value: unknown): StandardResult<NotificationPreferenceValues<Kind, Channel>> {
-    if (!isRecord(value)) return { issues: [{ message: packageText("notificationsScreen.preferences.notKinds") }] }
+    if (!isRecord(value)) return { issues: [{ message: ownText(english, "notificationsScreen.preferences.notKinds") }] }
     const issues: StandardIssue[] = []
     const toasts = value.toasts
     if (!isBoolean(toasts))
-      issues.push({ message: packageText("notificationsScreen.preferences.notBoolean"), path: ["toasts"] })
+      issues.push({ message: ownText(english, "notificationsScreen.preferences.notBoolean"), path: ["toasts"] })
     const muted = kindList<Kind>(value.muted, "muted", known, issues)
     const perChannel = Object.fromEntries(
       channels.map((channel) => [channel, kindList<Kind>(value[channel], channel, known, issues)]),
@@ -110,8 +114,8 @@ export function defineNotificationPreferences<Kind extends string, Channel exten
         input: () => ({
           type: JsonType.object,
           properties: {
-            toasts: { type: JsonType.boolean, title: packageText("notificationsScreen.preferences.toasts") },
-            muted: kindsProperty(packageText("notificationsScreen.preferences.muted")),
+            toasts: { type: JsonType.boolean, title: ownText(english, "notificationsScreen.preferences.toasts") },
+            muted: kindsProperty(ownText(english, "notificationsScreen.preferences.muted")),
             ...Object.fromEntries(channels.map((channel) => [channel, kindsProperty(undefined)])),
           },
           required: ["toasts", "muted", ...channels],
@@ -126,11 +130,14 @@ export function defineNotificationPreferences<Kind extends string, Channel exten
     [],
   )
 
-  return defineSettings({
-    id: options.id,
-    schema,
-    defaults,
-    ...(options.storage === undefined ? {} : { storage: options.storage }),
-    ...(options.label === undefined ? {} : { label: options.label }),
-  })
+  return createSettings<NotificationPreferenceValues<Kind, Channel>>(
+    {
+      id: options.id,
+      schema,
+      defaults,
+      ...(options.storage === undefined ? {} : { storage: options.storage }),
+      ...(options.label === undefined ? {} : { label: options.label }),
+    },
+    settingsKit,
+  )
 }

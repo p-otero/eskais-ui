@@ -2,22 +2,24 @@ import type { StandardSchemaV1 } from "@standard-schema/spec"
 
 import { isRecord, stringOf } from "@/lib/narrow"
 
-type FormIssueCode =
-  | "required"
-  | "minLength"
-  | "maxLength"
-  | "minItems"
-  | "maxItems"
-  | "min"
-  | "max"
-  | "multipleOf"
-  | "decimals"
-  | "email"
-  | "url"
-  | "pattern"
-  | "invalid"
-  | "server"
-  | (string & {})
+export const FormIssueCode = {
+  required: "required",
+  minLength: "minLength",
+  maxLength: "maxLength",
+  minItems: "minItems",
+  maxItems: "maxItems",
+  min: "min",
+  max: "max",
+  multipleOf: "multipleOf",
+  decimals: "decimals",
+  email: "email",
+  url: "url",
+  pattern: "pattern",
+  invalid: "invalid",
+  currency: "currency",
+  server: "server",
+} as const
+export type FormIssueCode = (typeof FormIssueCode)[keyof typeof FormIssueCode] | (string & {})
 
 type FormIssue = {
   code: FormIssueCode
@@ -55,8 +57,10 @@ const formMessagesEn: FormMessageDictionary = {
   maxLength: ({ params }) => `Use at most ${String(params.max)} ${plural(params.max, "character", "characters")}.`,
   minItems: "Choose at least {min}.",
   maxItems: "Choose at most {max}.",
-  min: "Enter {min} or more.",
-  max: "Enter {max} or less.",
+  min: ({ params }) =>
+    params.inclusive === false ? `Enter more than ${String(params.min)}.` : `Enter ${String(params.min)} or more.`,
+  max: ({ params }) =>
+    params.inclusive === false ? `Enter less than ${String(params.max)}.` : `Enter ${String(params.max)} or less.`,
   multipleOf: "Enter a multiple of {multipleOf}.",
   decimals: ({ params }) =>
     params.max === 0
@@ -66,6 +70,7 @@ const formMessagesEn: FormMessageDictionary = {
   url: "Enter a valid URL.",
   pattern: "Use the expected format.",
   invalid: "Enter a valid value.",
+  currency: "Its currency isn't known: {field} is missing.",
 }
 
 const formMessagesEs: FormMessageDictionary = {
@@ -75,8 +80,12 @@ const formMessagesEs: FormMessageDictionary = {
     `Escribe como máximo ${String(params.max)} ${plural(params.max, "carácter", "caracteres")}.`,
   minItems: "Elige al menos {min}.",
   maxItems: "Elige como máximo {max}.",
-  min: "Introduce {min} o más.",
-  max: "Introduce {max} o menos.",
+  min: ({ params }) =>
+    params.inclusive === false ? `Introduce más de ${String(params.min)}.` : `Introduce ${String(params.min)} o más.`,
+  max: ({ params }) =>
+    params.inclusive === false
+      ? `Introduce menos de ${String(params.max)}.`
+      : `Introduce ${String(params.max)} o menos.`,
   multipleOf: "Introduce un múltiplo de {multipleOf}.",
   decimals: ({ params }) =>
     params.max === 0
@@ -86,6 +95,7 @@ const formMessagesEs: FormMessageDictionary = {
   url: "Introduce una URL válida.",
   pattern: "Usa el formato indicado.",
   invalid: "Introduce un valor válido.",
+  currency: "No se conoce su moneda: falta {field}.",
 }
 
 function interpolate(template: string, issue: FormIssue) {
@@ -172,27 +182,33 @@ function bound(value: unknown) {
   return typeof value === "bigint" ? Number(value) : value
 }
 
+const listKinds = new Set<unknown>(["array", "set"])
+const TEXT_KIND = "string"
+
 function vendorCode(issue: Record<string, unknown>, value: unknown): Pick<FormIssue, "code" | "params"> | undefined {
   const code = issue.code
   const kind = issue.origin ?? issue.type
-  const many = Array.isArray(value) || kind === "array" || kind === "set"
-  const text = typeof value === "string" || kind === "string"
+  const many = Array.isArray(value) || listKinds.has(kind)
+  const text = typeof value === "string" || kind === TEXT_KIND
   if (code === "too_small") {
     const min = bound(issue.minimum)
     if (text && min === 1) return { code: "required", params: {} }
-    return { code: many ? "minItems" : text ? "minLength" : "min", params: { min } }
+    if (many || text) return { code: many ? "minItems" : "minLength", params: { min } }
+    return { code: "min", params: { min, inclusive: issue.inclusive !== false } }
   }
   if (code === "too_big") {
     const max = bound(issue.maximum)
-    return { code: many ? "maxItems" : text ? "maxLength" : "max", params: { max } }
+    if (many || text) return { code: many ? "maxItems" : "maxLength", params: { max } }
+    return { code: "max", params: { max, inclusive: issue.inclusive !== false } }
   }
   if (code === "not_multiple_of") {
     const multipleOf = bound(issue.divisor ?? issue.multipleOf)
     return { code: "multipleOf", params: { multipleOf } }
   }
-  if (code === "decimals") return { code, params: { max: issue.maximum } }
+  if (code === FormIssueCode.currency) return { code, params: { field: issue.field } }
+  if (code === FormIssueCode.decimals) return { code, params: { max: issue.maximum } }
   const format = code === "invalid_format" ? issue.format : code === "invalid_string" ? issue.validation : undefined
-  if (format === "email" || format === "url") return { code: format, params: {} }
+  if (format === FormIssueCode.email || format === FormIssueCode.url) return { code: format, params: {} }
   if (format !== undefined) return { code: "pattern", params: { pattern: stringOf(issue.pattern ?? format) } }
 
   switch (issue.type) {
@@ -241,12 +257,13 @@ const uncodedTexts = [/^Invalid [^:]+: (Expected|Received) /u, /^Expected /u, / 
 function isValidatorText(issue: StandardSchemaV1.Issue, value: unknown) {
   const { message } = issue
   if (uncodedTexts.some((text) => text.test(message))) return true
+  if (isRecord(issue) && issue.validator === true) return true
   if (!isRecord(issue) || typeof issue.code !== "string") return false
   return zodTexts.some((text) => text.test(message)) || message === zodLocaleText(issue, value)
 }
 
 function issuePath(issue: StandardSchemaV1.Issue) {
-  if (!issue.path?.length) return "root"
+  if (!issue.path?.length) return FORM_ROOT
   return issue.path.map((segment) => String(typeof segment === "object" ? segment.key : segment)).join(".")
 }
 
@@ -266,9 +283,9 @@ function issueFromSchema(issue: StandardSchemaV1.Issue, values?: unknown): FormI
   const field = issuePath(issue)
   const coded = codedMessage(issue.message)
   if (coded) return { ...coded, field, message: undefined }
-  const value = field === "root" ? values : valueAt(values, field)
+  const value = field === FORM_ROOT ? values : valueAt(values, field)
   const known =
-    values !== undefined && isEmptyValue(value) && field !== "root"
+    values !== undefined && isEmptyValue(value) && field !== FORM_ROOT
       ? { code: "required", params: {} }
       : isRecord(issue)
         ? vendorCode(issue, value)
@@ -340,7 +357,7 @@ function toFormErrors(error: unknown): FormErrors | undefined {
     const result: FormErrors = { fieldErrors: {} }
     for (const issue of issues) {
       const parsed = issueFromSchema(issue)
-      if (parsed.field === "root") result.message ??= toIssueInput(parsed)
+      if (parsed.field === FORM_ROOT) result.message ??= toIssueInput(parsed)
       else result.fieldErrors![parsed.field] ??= toIssueInput(parsed)
     }
     return result
@@ -352,7 +369,11 @@ function toFormErrors(error: unknown): FormErrors | undefined {
   return { fieldErrors, message }
 }
 
+/** react-hook-form's name for an error on the whole form rather than on one field. */
+const FORM_ROOT = "root"
+
 export {
+  FORM_ROOT,
   FormServerError,
   createFormMessages,
   formIssueMessage,
@@ -365,4 +386,4 @@ export {
   resolveFormMessage,
   toFormErrors,
 }
-export type { FormErrorInput, FormErrors, FormIssue, FormIssueCode, FormMessage, FormMessageDictionary, FormMessages }
+export type { FormErrorInput, FormErrors, FormIssue, FormMessage, FormMessageDictionary, FormMessages }

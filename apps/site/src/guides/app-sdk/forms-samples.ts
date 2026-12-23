@@ -1,4 +1,4 @@
-export const draftGuard = `import { DraftPersist, FlushOn } from "@eskais/app-sdk"
+export const draftGuard = `import { DraftPersist, FlushOn } from "@eskais/app-sdk/features"
 
 // Asks before the edits are lost (the tab, and in-app navigation through the DataLayer's router, with
 // useDialogs' confirm in its words), keeps them in this browser, and saves at once when the person goes back,
@@ -19,7 +19,7 @@ draft?.change(values) // the latest values; DraftStatus.dirty
 await draft?.flush() // one save at a time, the latest one after it, and none when nothing changed
 status // DraftStatus.idle | dirty | saving | saved | error`
 
-export const flowCode = `import { defineConsent, defineFlow, DraftPersist, msg } from "@eskais/app-sdk"
+export const flowCode = `import { defineConsent, defineFlow, DraftPersist } from "@eskais/app-sdk/features"
 
 export const terms = defineConsent({ document: "terms", version: "2026-11", href: "/legal/terms" })
 
@@ -32,7 +32,7 @@ export const newCustomer = defineFlow<NewCustomer>({
       id: "details",
       fields: ["name", "email"],
       guard: async (values, { signal }) =>
-        (await emailIsFree(values.email, signal)) || { allowed: false, reason: msg("customers.emailTaken") },
+        (await emailIsFree(values.email, signal)) || { allowed: false, reason: "This email is already registered." },
     },
     { id: "company", fields: ["taxId"], skip: (values) => values.kind !== "company" },
     { id: "terms", consents: [terms] },
@@ -53,27 +53,24 @@ export const flowScreen = `import { ResourceFlow } from "@/components/ui/resourc
 const flow = useFlow(newCustomer)
 await flow.run.next() // true, or { allowed: false, reason, kind, issues }`
 
-export const capabilityCode = `import { defineAction, defineCapability, msg } from "@eskais/app-sdk"
-import { useCapability } from "@eskais/app-sdk/react"
+export const conditionCode = `import { defineAction } from "@eskais/app-sdk"
+import { useAction } from "@eskais/app-sdk/react"
 
-export const invoiceable = defineCapability<Customer>({
-  id: "customers.invoiceable",
-  can: (customer) => Boolean(customer.taxId),
-  reason: msg("customers.taxIdMissing"),
-  requires: Op.write, // asked first, through definePermissions
-})
-
-export const issueInvoice = defineAction<Customer>({
+export const issueInvoice = defineAction(customers, {
   id: "customers.issueInvoice",
-  resource: customers,
-  capabilities: [invoiceable], // off with the reason; an agent's call fails with it
-  run: (target, _input, context) => invoices.issue(target, context),
+  label: "Issue an invoice",
+  // who may, from GET /me, and whether this customer lets it happen now
+  can: ({ has, row }) =>
+    has(Permission.invoicesIssue) &&
+    (Boolean(row?.taxId) || { allowed: false, reason: "The customer has no tax ID." }),
+  run: (customer, _input, context) => invoices.issue(customer.id, context),
 })
 
 // Anywhere else: a button and its tooltip
-const { allowed, reason } = useCapability(invoiceable, customer)`
+const { decision } = useAction(issueInvoice, { on: customer })
+const refused = decision.kind === DecisionKind.denied ? decision.reason : undefined`
 
-export const consentCode = `import { defineConsent, withConsents } from "@eskais/app-sdk"
+export const consentCode = `import { defineConsent, withConsents } from "@eskais/app-sdk/features"
 import { ConsentField } from "@/components/ui/resource-consent"
 
 const terms = defineConsent({ document: "terms", version: "2026-11", href: "/legal/terms" })
@@ -87,45 +84,43 @@ const terms = defineConsent({ document: "terms", version: "2026-11", href: "/leg
 // The catalog words it around the link, so no language glues a sentence together:
 // "consent": { "accept": "I accept the <link>{document}</link>", "required": "Accept the {document} to continue." }`
 
-export const linesCode = `import { defineResource, embeds, quantityTimes, restService } from "@eskais/app-sdk"
+export const linesCode = `import { data, defineResource, quantityTimes, restService } from "@eskais/app-sdk"
 
-type PurchaseOrderInput = { supplier: string; lines: { productId: number; quantity: number; unitCost: number }[] }
+import { lines, money, number, relation, text } from "@/components/ui/fields"
 
-export const purchaseOrders = defineResource<PurchaseOrder>()({
-  key: "purchase-orders",
-  schema: purchaseOrder,
-  createSchema: purchaseOrderInput,
-  // The service's create and update take the nested body, so useResourceMutations and ResourceForm do too.
-  service: restService<PurchaseOrder, number, Filter, PurchaseOrderInput, PurchaseOrderInput>("/api/purchase-orders"),
-  relations: { lines: embeds(z.array(purchaseOrderLine)) },
-  fields: [
-    { key: "supplier" },
-    {
-      key: "lines", // a ResourceLines table in ResourceForm
-      fields: [{ key: "productId", resource: () => products }],
-      total: { amount: quantityTimes("unitCost"), currency: "EUR" },
-    },
-  ],
+export const purchaseOrders = defineResource("purchase-orders", {
+  one: "Purchase order",
+  other: "Purchase orders",
+  service: restService("/api/purchase-orders"),
+  title: (row) => row.supplier,
+  fields: {
+    id: number(),
+    supplier: text({ label: "Supplier", required: true }),
+    lines: lines(
+      {
+        productId: relation(() => products, { label: "Product", show: "name", load: true, required: true }),
+        quantity: number({ label: "Quantity", required: true, integer: true, min: 1 }),
+        unitCost: money({ label: "Unit cost", required: true }),
+      },
+      { label: "Lines", total: { amount: quantityTimes("unitCost") } }, // a running total under them
+    ),
+  },
 })
 
 const { create } = useResourceMutations(purchaseOrders)
-await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, unitCost: 0.3 }] })`
+await create({ supplier: "Greenhill", lines: [{ productId: 4, quantity: 300, unitCost: 30 }] })`
 
-export const minorUnitsCode = `import { defineResource, embeds, quantityTimes } from "@eskais/app-sdk"
+export const minorUnitsCode = `import { defineApp, MoneyUnits } from "@eskais/app-sdk"
+import { money } from "@/components/ui/fields"
 
-export const orders = defineResource<Order>()({
-  key: "orders",
-  schema: order, // total: z.int().min(100), in cents
-  service: orderService,
-  relations: { lines: embeds(z.array(orderLine)) },
-  columns: [{ key: "number" }, { key: "total", minorUnits: true, currency: (row) => row.currency }],
-  fields: [
-    { key: "currency" },
-    { key: "total" }, // its column's currency and cents
-    {
-      key: "lines",
-      fields: [{ key: "price", minorUnits: true, currency: (_line, record) => String(record.currency) }],
-      total: { amount: quantityTimes("price") },
-    },
-  ],
-})`
+// Once for the app: 1234 is 12.34 €. MoneyUnits.major when the backend sends 12.34.
+export const app = defineApp({
+  resources: [orders],
+  money: { currency: "EUR", units: MoneyUnits.minor },
+})
+
+export const amounts = {
+  total: money({ label: "Total", min: 100 }), // 1 € or more
+  paid: money({ label: "Paid", currencyField: "currency" }), // each order's own currency
+  fee: money({ label: "Fee", currency: "USD", units: MoneyUnits.major }), // a field that differs
+}`

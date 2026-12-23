@@ -1,132 +1,128 @@
 "use client"
 
 import {
-  refusalReason,
+  DecisionKind,
+  FormLayout,
   ResourceAction,
-  ResourceScreen,
-  ServiceErrorKind,
+  ScreenKind,
+  SessionStatus,
   type Resource,
   type ResourceScreens,
-  type ScreenComponent,
-  type ServiceError,
 } from "@eskais/app-sdk"
 import { useResource, useResourceLayer } from "@eskais/app-sdk/react"
-import type { ComponentType, ReactNode } from "react"
+import { useSyncExternalStore } from "react"
 
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { LoadingState } from "@/components/ui/loading-state"
-import { isScreen } from "@/components/ui/resource-kit"
+import { PageHeader } from "@/components/ui/page-header"
+import { ResourceDetail, type ResourceDetailProps } from "@/components/ui/resource-detail"
+import { LazyResourceForm } from "@/components/ui/resource-form-lazy"
+import {
+  hasRecordPage,
+  ResourceForbidden,
+  ResourceOwnScreen,
+  ResourceRecordMissing,
+  ScreenFrame,
+} from "@/components/ui/resource-own-screen"
 
-type ResourceRecordMissingProps<T, Id, F> = {
+type ResourceScreenProps<T, Id, F> = {
   resource: Resource<T, Id, F>
-  /** The session may not see the record, or the page. */
-  forbidden?: boolean
-  /** Why it may not, in place of nothing. */
-  reason?: string | undefined
-  error?: ServiceError | undefined
-}
-
-/** A record's page without its record: it doesn't exist, the session can't see it, or it couldn't be read. */
-function ResourceRecordMissing<T, Id, F>({
-  resource: resourceProp,
-  forbidden = false,
-  reason,
-  error,
-}: ResourceRecordMissingProps<T, Id, F>) {
-  const { labels, resource } = useResourceLayer(resourceProp)
-  const one = resource.label(1)
-  const refused = forbidden || error?.kind === ServiceErrorKind.forbidden
-  const why = refused || error?.kind === ServiceErrorKind.notFound ? reason : error?.message
-  return (
-    <Empty size="page" data-slot="resource-detail-missing">
-      <EmptyHeader>
-        <EmptyTitle>{refused ? labels.forbidden(one) : labels.notFound(one)}</EmptyTitle>
-        {why === undefined || why === "" ? null : <EmptyDescription>{why}</EmptyDescription>}
-      </EmptyHeader>
-    </Empty>
-  )
-}
-
-type OwnRecordScreenProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
-  id: Id
-  screen: typeof ResourceScreen.detail | typeof ResourceScreen.edit
-  component: ComponentType<{ resource: Resource<T, Id, F>; id: Id; row: T }>
-}
-
-function OwnRecordScreen<T, Id, F>({
-  resource: resourceProp,
-  id,
-  screen,
-  component: Own,
-}: OwnRecordScreenProps<T, Id, F>) {
-  const { labels, session, resource } = useResourceLayer(resourceProp)
-  const editing = screen === ResourceScreen.edit
-  const shown = resource.columns().flatMap((column) => (column.hidden ? [] : [column.key]))
-  const { row, isLoading, error } = useResource(
-    resource,
-    id,
-    editing ? {} : { paths: shown, refresh: { interval: resource.refresh.interval } },
-  )
-  if (isLoading) return <LoadingState label={labels.loading} />
-  if (row === undefined) return <ResourceRecordMissing resource={resource} error={error} />
-  if (resource.check(ResourceAction.get, row, { session }) !== true)
-    return <ResourceRecordMissing resource={resource} forbidden />
-  const refused = editing
-    ? refusalReason(resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed }))
-    : undefined
-  if (refused !== undefined) return <ResourceRecordMissing resource={resource} forbidden reason={refused} />
-  return <Own resource={resource} id={id} row={row} />
-}
-
-type OwnListScreenProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
-  component: ComponentType<{ resource: Resource<T, Id, F> }>
-}
-
-function OwnListScreen<T, Id, F>({ resource: resourceProp, component: Own }: OwnListScreenProps<T, Id, F>) {
-  const { resource } = useResourceLayer(resourceProp)
-  return <Own resource={resource} />
-}
-
-type ResourceOwnScreenProps<T, Id, F> = {
-  resource: Resource<T, Id, F>
-  screen: ResourceScreen
-  id?: Id | undefined
-  /** The app's components; the resource's `routes` by default. */
+  /** Which one, and its record's id: the router's path by default (`/customers/new`, `/customers/7`, `/customers/7/edit`). */
+  screen?: ScreenKind
+  id?: Id
+  /** The record's page, as `ResourceDetail` takes it. */
+  detail?: Omit<ResourceDetailProps<T, Id, F>, "resource" | "id">
+  /** After a create: the new record's page by default, or the list when the session can't open it. */
+  onCreated?: (row: T) => void
+  /** The app's components in place of these; the resource's `routes` by default. */
   screens?: ResourceScreens<T, Id, F>
-  /** The block's screen, where the app has none of its own. */
-  children: ReactNode
 }
 
-function isRecordScreen(screen: ResourceScreen): screen is typeof ResourceScreen.detail | typeof ResourceScreen.edit {
-  return screen === ResourceScreen.detail || screen === ResourceScreen.edit
+type CreateScreenProps<T, Id, F> = { resource: Resource<T, Id, F>; onCreated: ((row: T) => void) | undefined }
+
+function CreateScreen<T, Id, F>({ resource: resourceProp, onCreated }: CreateScreenProps<T, Id, F>) {
+  const { labels, router, session, resource } = useResourceLayer(resourceProp)
+  if (session?.status === SessionStatus.loading) return <LoadingState label={labels.loading} />
+  const allowed = resource.check(ResourceAction.create, undefined, { session, notAllowed: labels.notAllowed })
+  if (allowed.kind !== DecisionKind.allowed) return <ResourceForbidden reason={allowed.reason} />
+  return (
+    <ScreenFrame className="max-w-2xl gap-section">
+      <PageHeader title={resource.createLabel ?? labels.create(resource.label(1))} />
+      <LazyResourceForm
+        resource={resource}
+        layout={FormLayout.grid}
+        onSaved={(row) => {
+          if (onCreated) onCreated(row)
+          else
+            router?.navigate(
+              hasRecordPage(resource, row, session) ? resource.paths.detail(resource.idOf(row)) : resource.paths.list(),
+            )
+        }}
+        onCancel={() => router?.navigate(resource.paths.list())}
+      />
+    </ScreenFrame>
+  )
+}
+
+function EditScreen<T, Id, F>({ resource: resourceProp, id }: { resource: Resource<T, Id, F>; id: Id }) {
+  const { labels, router, session, resource } = useResourceLayer(resourceProp)
+  const { row, error, refetch } = useResource(resource, id)
+  if (row === undefined && error === undefined) return <LoadingState label={labels.loading} />
+  if (row === undefined) return <ResourceRecordMissing resource={resource} error={error} onRetry={refetch} />
+  const allowed = resource.check(ResourceAction.update, row, { session, notAllowed: labels.notAllowed })
+  if (allowed.kind !== DecisionKind.allowed) return <ResourceForbidden reason={allowed.reason} />
+  return (
+    <ScreenFrame className="max-w-2xl gap-section">
+      <PageHeader title={labels.editRecord(resource.title(row))} />
+      <LazyResourceForm
+        resource={resource}
+        id={id}
+        layout={FormLayout.grid}
+        onSaved={(saved) => router?.navigate(resource.paths.detail(resource.idOf(saved)))}
+        onCancel={() => router?.navigate(resource.paths.detail(id))}
+      />
+    </ScreenFrame>
+  )
 }
 
 /**
- * The app's own component for one of a resource's screens, with what the block's screen gives: for a record, it
- * mounts once the record is read and the session may see it (or edit it), with the record in `row`.
+ * A resource's screens beside its list: the record's page, its edit form and the form for a new one, each at its own
+ * path. A form the session may not use (`can` refuses it, or answers `Hidden`) is the forbidden page, with why.
  */
-function ResourceOwnScreen<T, Id, F>({
-  resource,
-  screen,
-  id,
-  screens: given,
-  children,
-}: ResourceOwnScreenProps<T, Id, F>) {
-  const screens = given ?? resource.screens
-  if (isRecordScreen(screen)) {
-    const own: ScreenComponent<{ resource: Resource<T, Id, F>; id: Id; row: T }> | undefined = screens[screen]
-    if (id === undefined || !isScreen<{ resource: Resource<T, Id, F>; id: Id; row: T }>(own)) return children
-    return <OwnRecordScreen key={resource.idKey(id)} resource={resource} id={id} screen={screen} component={own} />
-  }
-  const own: ScreenComponent<{ resource: Resource<T, Id, F> }> | undefined = screens[screen]
-  return isScreen<{ resource: Resource<T, Id, F> }>(own) ? (
-    <OwnListScreen resource={resource} component={own} />
-  ) : (
-    children
+function ResourceScreen<T, Id, F>({
+  resource: resourceProp,
+  screen: screenProp,
+  id: idProp,
+  detail,
+  onCreated,
+  screens,
+}: ResourceScreenProps<T, Id, F>) {
+  const { router, resource } = useResourceLayer(resourceProp)
+  const path = () => router?.location().pathname
+  const pathname = useSyncExternalStore((listener) => router?.subscribe(listener) ?? (() => {}), path, path)
+  const match = pathname === undefined ? undefined : resource.match(pathname)
+  const screen = screenProp ?? match?.screen
+  const id = idProp ?? (match?.id === undefined ? undefined : resource.parseId(match.id))
+  if (screen === undefined || screen === ScreenKind.list) return null
+  const own = { resource, screen, id, ...(screens === undefined ? {} : { screens }) }
+  if (screen === ScreenKind.create)
+    return (
+      <ResourceOwnScreen {...own}>
+        <CreateScreen resource={resource} onCreated={onCreated} />
+      </ResourceOwnScreen>
+    )
+  if (id === undefined) return null
+  return (
+    <ResourceOwnScreen {...own}>
+      {screen === ScreenKind.edit ? (
+        <EditScreen key={resource.idKey(id)} resource={resource} id={id} />
+      ) : (
+        <ScreenFrame>
+          <ResourceDetail resource={resource} id={id} {...detail} />
+        </ScreenFrame>
+      )}
+    </ResourceOwnScreen>
   )
 }
 
-export { ResourceOwnScreen, ResourceRecordMissing }
-export type { ResourceOwnScreenProps, ResourceRecordMissingProps }
+export { ResourceScreen }
+export type { ResourceScreenProps }

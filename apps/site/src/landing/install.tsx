@@ -13,8 +13,17 @@ function Install() {
   return (
     <div className="flex flex-col gap-group">
       <p className="max-w-2xl text-body text-pretty text-muted-foreground">
-        Three steps. shadcn copies each component into your project, so you own the code. Pick your package manager
-        once; every install command on the site follows it.
+        Three steps after <Code>shadcn init</Code>, once the package manager saves exact versions and tsconfig.json has
+        an <Code>@/</Code> alias (the{" "}
+        <Link
+          variant="plain"
+          className="text-foreground underline decoration-border hover:decoration-foreground"
+          {...linkTo("/docs/installation#exact-pins")}
+        >
+          installation guide
+        </Link>{" "}
+        has both, and the appearance setup). shadcn copies each component into your project, so you own the code. Pick
+        your package manager once; every install command on the site follows it.
       </p>
       <Steps aria-label="Install steps">
         <Step

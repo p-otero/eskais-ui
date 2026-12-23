@@ -11,11 +11,15 @@ import { cn } from "@/lib/utils"
 
 type CollapsibleProps = ComponentProps<typeof Collapsible>
 
+/** How a group's items read: in the foreground, or quieter. */
+export const SidebarItemTone = { default: "default", muted: "muted" } as const
+export type SidebarItemTone = (typeof SidebarItemTone)[keyof typeof SidebarItemTone]
+
 type SidebarGroupProps = Omit<ComponentProps<"div">, "children"> & {
   /** Shown above the items and names their list. Leave it out for items that need no heading, like the first ones. */
   label?: string
   /** `muted` quiets the group's items, like sections on their way out; the current page keeps its fill. */
-  tone?: "default" | "muted"
+  tone?: SidebarItemTone
   /**
    * Folds the items under the label, which becomes a button with a chevron, like a docs section. Needs a `label`. In
    * the icon rail the items always show, since the rail has no labels to press.
@@ -51,7 +55,7 @@ function SidebarGroup({
 }: SidebarGroupProps) {
   const labelId = useId()
   const rail = use(SidebarRailContext)
-  const tonal = tone === "muted" ? "muted" : undefined
+  const tonal = tone === SidebarItemTone.muted ? SidebarItemTone.muted : undefined
 
   if (collapsible && label !== undefined && !rail) {
     return (

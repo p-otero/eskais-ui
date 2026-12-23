@@ -1,192 +1,205 @@
 import {
-  ActionScope,
-  ActionTargetKind,
   Align,
-  belongsTo,
-  ColumnKind,
-  createSession,
-  defineAction,
-  defineBoard,
-  defineImport,
+  data,
+  defineBulkAction,
   defineResource,
-  embeds,
-  FilterKind,
+  Filter,
   hasMany,
-  ImportMode,
-  manyToMany,
-  memoryService,
+  Hidden,
   MobileSlot,
   msg,
-  ResourceAction,
   RowsMode,
   SortDirection,
+  TextFormat,
 } from "@eskais/app-sdk"
+import { defineBoard } from "@eskais/app-sdk/features"
+import { defineImport, ImportMode } from "@eskais/app-sdk/files"
 import { GlobeIcon, PackageIcon, ShoppingCartIcon, TagIcon, UsersIcon } from "lucide-react"
+import { z } from "zod"
 
+import { choice, date, datetime, group, money, number, relation, text } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
 
-import { locale } from "./locale"
-import * as s from "./schemas"
-import { cities, seedCountries, seedProducts, seedTags } from "./seed"
+import { customerStatus, orderStatus } from "./schemas"
+import {
+  countryService,
+  customerCountry,
+  customerService,
+  orderLineService,
+  orderService,
+  productPrice,
+  productService,
+  tagService,
+} from "./services"
 
-const readOnly = (action: ResourceAction) => action === ResourceAction.list || action === ResourceAction.get
-
-export const countries = defineResource<s.Country>()({
-  key: "countries",
+export const countries = defineResource("countries", {
+  one: "País",
+  other: "Países",
   icon: GlobeIcon,
-  schema: s.country,
-  service: memoryService(s.country, { rows: seedCountries }),
-  title: (c) => c.name,
-  description: (c) => c.code,
-  can: readOnly,
-})
-
-export const tags = defineResource<s.Tag>()({
-  key: "tags",
-  icon: TagIcon,
-  schema: s.tag,
-  service: memoryService(s.tag, { rows: seedTags }),
-  title: (t) => t.name,
-})
-
-export const products = defineResource<s.Product>()({
-  key: "products",
-  icon: PackageIcon,
-  schema: s.product,
-  service: memoryService(s.product, { rows: seedProducts }),
-  title: (p) => p.name,
-  columns: [
-    { key: "name", sortable: true },
-    { key: "price", as: ColumnKind.currency, align: Align.end },
-  ],
-})
-
-export const customers = defineResource<s.Customer>()({
-  key: "customers",
-  icon: UsersIcon,
-  schema: s.customer,
-  service: memoryService(s.customer, {
-    seed: 7,
-    count: 120,
-    latency: [80, 300],
-    generate: { countryId: (rng) => rng.pick(seedCountries).id },
-  }),
-  title: (c) => c.name,
-  description: (c) => c.email,
-  relations: {
-    country: belongsTo(() => countries, { key: "countryId" }),
-    orders: hasMany("orders", { foreignKey: "customerId" }),
+  service: countryService,
+  title: (row) => row.name,
+  description: (row) => row.code,
+  fields: {
+    id: number(),
+    code: text({ label: "Código" }),
+    name: text({ label: "Nombre" }),
   },
-  columns: [
-    { key: "name", sortable: true, mobile: MobileSlot.title },
-    { key: "email", mobile: MobileSlot.description },
-    { key: "country.name", mobile: MobileSlot.meta },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: { active: Tone.success, blocked: Tone.destructive },
-    },
-  ],
-  filters: [{ key: "status" }, { key: "country" }],
+  can: { create: Hidden, update: Hidden, remove: Hidden },
+})
+
+export const tags = defineResource("tags", {
+  one: "Etiqueta",
+  other: "Etiquetas",
+  icon: TagIcon,
+  service: tagService,
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Nombre", required: true, minLength: 2, maxLength: 30 }),
+  },
+})
+
+export const products = defineResource("products", {
+  one: "Producto",
+  other: "Productos",
+  icon: PackageIcon,
+  service: productService,
+  title: (row) => row.name,
+  fields: {
+    id: number(),
+    name: text({ label: "Producto", required: true, sortable: true }),
+    price: money({ label: "Precio", required: true, min: 0, column: { align: Align.end } }),
+  },
+})
+
+export const customers = defineResource("customers", {
+  one: "Cliente",
+  other: "Clientes",
+  icon: UsersIcon,
+  service: customerService,
+  title: (row) => row.name,
+  description: (row) => row.email,
+  fields: {
+    id: number(),
+    name: text({
+      label: "Nombre",
+      required: true,
+      maxLength: 120,
+      sortable: true,
+      column: { mobile: MobileSlot.title },
+    }),
+    email: text({
+      label: "Email",
+      required: true,
+      format: TextFormat.email,
+      column: { mobile: MobileSlot.description },
+    }),
+    countryId: relation(() => countries, {
+      label: "País",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.meta },
+    }),
+    status: choice(customerStatus, { label: "Estado", required: true, filter: true }),
+    createdAt: data(z.iso.datetime()),
+  },
+  related: { orders: hasMany("orders", { foreignKey: "customerId" }) },
+  can: {
+    remove: ({ row }) =>
+      row?.status === customerStatus.values.active ? { allowed: false, reason: msg("customers.blockFirst") } : true,
+  },
   audit: { createdAt: "createdAt" },
   shortcuts: { list: "g c", create: "n" },
-  can: (action, c) =>
-    action === ResourceAction.remove && c?.status === s.CustomerStatus.active
-      ? { allowed: false, reason: msg("customers.blockFirst") }
-      : true,
 })
 
-export const orderLines = defineResource<s.OrderLine>()({
-  key: "order-lines",
-  schema: s.orderLine,
-  service: memoryService(s.orderLine, {
-    seed: 7,
-    count: 900,
-    generate: {
-      orderId: (rng) => rng.int(1, 300),
-      productId: (rng) => rng.pick(seedProducts).id,
-      quantity: (rng) => rng.int(1, 6),
-    },
-  }),
-  title: (l) => `#${String(l.id)}`,
-  relations: { product: belongsTo(() => products, { key: "productId" }) },
-  columns: [{ key: "product" }, { key: "product.price" }, { key: "quantity", align: Align.end }],
-})
-
-export const orders = defineResource<s.Order>()({
-  key: "orders",
-  icon: ShoppingCartIcon,
-  schema: s.order,
-  service: memoryService(s.order, {
-    seed: 7,
-    count: 300,
-    latency: [80, 300],
-    generate: {
-      number: (_rng, index) => `PO-${String(1001 + index)}`,
-      customerId: (_rng, index) => (index % 120) + 1,
-      tagIds: (rng) => rng.pick([[], [1], [2], [1, 3], [4]]),
-      shipping: (rng) => ({
-        street: `Calle Mayor ${String(rng.int(1, 90))}`,
-        city: rng.pick(cities),
-        postcode: "28013",
-      }),
-    },
-  }),
-  title: (o) => o.number,
-  relations: {
-    customer: belongsTo(() => customers, { key: "customerId" }),
-    tags: manyToMany(() => tags, { key: "tagIds" }),
-    lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }),
-    shipping: embeds(s.address),
+export const orderLines = defineResource("order-lines", {
+  one: "Línea",
+  other: "Líneas",
+  service: orderLineService,
+  title: (row) => `#${String(row.id)}`,
+  fields: {
+    id: number(),
+    orderId: number({ label: "Pedido", required: true, column: false }),
+    productId: relation(() => products, { label: "Producto", required: true, show: "name", load: true }),
+    quantity: number({
+      label: "Cantidad",
+      required: true,
+      integer: true,
+      min: 1,
+      max: 99,
+      column: { align: Align.end },
+    }),
+    price: money({ label: "Precio", nullable: true, column: { align: Align.end }, computed: true }),
   },
-  columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
-    { key: "customer", mobile: MobileSlot.description, editable: true },
-    { key: "customer.country.name" },
-    { key: "tags" },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      editable: true,
-      tones: { pending: Tone.warning, paid: Tone.info, shipped: Tone.success, cancelled: Tone.neutral },
-    },
-    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    { key: "deliverOn", as: ColumnKind.date, editable: true },
-    { key: "placedAt", as: ColumnKind.relativeTime, sortable: true },
-  ],
-  fields: [
-    { key: "number" },
-    { key: "customer" },
-    { key: "status" },
-    { key: "deliverOn" },
-    { key: "tags" },
-    { key: "lines" },
-    { key: "shipping" },
-  ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
+  computed: { price: ({ productId }) => productPrice(productId) },
+})
+
+export const orders = defineResource("orders", {
+  one: "Pedido",
+  other: "Pedidos",
+  icon: ShoppingCartIcon,
+  service: orderService,
+  title: (row) => row.number,
+  fields: {
+    id: number(),
+    number: text({ label: "Número", required: true, sortable: true, column: { mobile: MobileSlot.title } }),
+    customerId: relation(() => customers, {
+      label: "Cliente",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.description, editable: true },
+    }),
+    tagIds: relation(() => tags, { label: "Etiquetas", show: "name", load: true, multiple: true }),
+    status: choice(orderStatus, {
+      label: "Estado",
+      required: true,
+      filter: Filter.multiple,
+      column: { editable: true },
+    }),
+    total: money({
+      label: "Total",
+      readOnly: true,
+      sortable: true,
+      column: { align: Align.end, mobile: MobileSlot.meta },
+    }),
+    deliverOn: date({ label: "Entrega", column: { editable: true } }),
+    placedAt: datetime({ label: "Fecha", readOnly: true, relative: true, sortable: true }),
+    country: text({ label: "País", nullable: true, computed: true }),
+    shipping: group(
+      {
+        street: text({ label: "Calle", required: true }),
+        city: text({ label: "Ciudad", required: true }),
+        postcode: text({ label: "Código postal", required: true }),
+      },
+      { label: "Envío", required: true, column: false },
+    ),
+  },
+  computed: { country: ({ customerId }) => customerCountry(customerId) },
+  related: { lines: hasMany(() => orderLines, { foreignKey: "orderId", mode: RowsMode.inline }) },
   defaultSort: [{ field: "placedAt", direction: SortDirection.desc }],
   shortcuts: { list: "g o", create: "n" },
 })
 
 export const orderBoard = defineBoard(orders, {
   groupBy: "status",
-  card: ["customer", "total"],
+  card: ["customerId", "total"],
   limit: 60,
   wipLimits: { paid: 40 },
   move: { allowed: { pending: ["paid", "cancelled"], paid: ["shipped", "pending"], shipped: [], cancelled: [] } },
 })
 
-export const cancelOrder = defineAction<s.Order>({
+export const cancelOrder = defineBulkAction(orders, {
   id: "orders.cancel",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
+  label: "Cancelar pedido",
   shortcut: "x",
   confirm: { tone: Tone.destructive, title: msg("orders.cancelTitle"), description: msg("orders.cancelDescription") },
-  can: (o) => (o && o.status !== s.OrderStatus.pending ? { allowed: false, reason: msg("orders.onlyPending") } : true),
-  run: async (target, _input, { signal }) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(rows.map((o) => orders.service.update(o.id, { status: s.OrderStatus.cancelled }, { signal })))
+  can: ({ row }) => row?.status === orderStatus.values.pending || { allowed: false, reason: msg("orders.onlyPending") },
+  batch: async (rows, _input, { signal }) => {
+    await Promise.all(rows.map((o) => orderService.update(o.id, { status: orderStatus.values.cancelled }, { signal })))
   },
   success: msg("orders.cancelled"),
 })
@@ -197,7 +210,4 @@ export const customerImport = defineImport(customers, {
   key: "email",
 })
 
-export const session = createSession({
-  user: { name: "Ana Ruiz" },
-  can: (action) => (action === "settings.read" ? { allowed: false, reason: locale.t("app.adminOnly") } : true),
-})
+export const user = { name: "Ana Ruiz", permissions: [] }

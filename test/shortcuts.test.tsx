@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import { useState } from "react"
+import { renderToString } from "react-dom/server"
 import { expect, test, vi } from "vitest"
 
 import { Button } from "@/components/ui/button"
@@ -106,6 +107,28 @@ test("a ShortcutScope runs its shortcuts only while focus is inside", async () =
   await user.click(screen.getByRole("button", { name: "Outside" }))
   await user.keyboard("e")
   expect(run).toHaveBeenCalledTimes(1)
+})
+
+test("a ShortcutScope that hydrates around the focused element starts active", async () => {
+  const user = userEvent.setup({ delay: null })
+  const run = vi.fn()
+  function Region() {
+    useShortcut("e", run, { description: "Edit" })
+    return <button type="button">Inside</button>
+  }
+  const page = (
+    <ShortcutScope name="editor" label="Editor">
+      <Region />
+    </ShortcutScope>
+  )
+  const container = document.createElement("div")
+  container.innerHTML = renderToString(page)
+  document.body.append(container)
+  container.querySelector("button")?.focus()
+  render(page, { container, hydrate: true })
+  await user.keyboard("e")
+  expect(run).toHaveBeenCalledTimes(1)
+  container.remove()
 })
 
 test("an always-active scope runs while mounted", async () => {

@@ -3,7 +3,8 @@ import { CheckIcon } from "lucide-react"
 
 import { cn } from "@/lib/utils"
 
-type StepState = "complete" | "current" | "upcoming"
+export const StepState = { complete: "complete", current: "current", upcoming: "upcoming" } as const
+export type StepState = (typeof StepState)[keyof typeof StepState]
 
 const markerClassName: Record<StepState, string> = {
   complete: "border-primary bg-primary text-primary-foreground",
@@ -39,7 +40,7 @@ function StepFormProgress({ steps, current, label, className }: StepFormProgress
           <li
             key={step.id}
             data-state={state}
-            aria-current={state === "current" ? "step" : undefined}
+            aria-current={state === StepState.current ? "step" : undefined}
             className="flex min-w-0 items-center gap-inline"
           >
             {index === 0 ? null : <span aria-hidden="true" className="h-px w-4 shrink-0 bg-border" />}
@@ -50,7 +51,7 @@ function StepFormProgress({ steps, current, label, className }: StepFormProgress
                 markerClassName[state],
               )}
             >
-              {state === "complete" ? <CheckIcon strokeWidth={2.5} className="size-3.5" /> : index + 1}
+              {state === StepState.complete ? <CheckIcon strokeWidth={2.5} className="size-3.5" /> : index + 1}
             </span>
             <span className={cn("truncate", titleClassName[state])}>{step.title}</span>
           </li>

@@ -1,7 +1,9 @@
 import type { NetworkMode } from "@tanstack/react-query"
 
+const REFETCH_ALWAYS = "always"
+
 /** `true` reloads a stale query on the event, `"always"` a fresh one too, `false` never. */
-type RefetchTrigger = boolean | "always"
+type RefetchTrigger = boolean | typeof REFETCH_ALWAYS
 
 /**
  * When a query reloads on its own, per hook; otherwise the client's (`createDataClient`: no reload on focus, reload a

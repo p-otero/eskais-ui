@@ -49,15 +49,19 @@ function readExports(source: string) {
     }
   }
   for (const match of source.matchAll(/export\s+(?:async\s+)?(function|const|type)\s+([A-Za-z0-9_]+)/g)) {
-    ;(match[1] === "type" ? types : values).push(match[2]!)
+    ;(match[1] === TYPE_KEYWORD ? types : values).push(match[2]!)
   }
   return { values: [...new Set(values)], types: [...new Set(types)] }
 }
 
 function readTypeAliases(source: string) {
   const aliases = new Map<string, string>()
-  for (const match of source.matchAll(/(?:^|\n)(?:export\s+)?type\s+([A-Za-z0-9_]+)\s*(<[^=]*>)?\s*=/g)) {
+  for (const match of source.matchAll(/(?:^|\n)(?:export\s+)?type\s+([A-Za-z0-9_]+)\s*(?=[<=])/g)) {
     let index = match.index! + match[0].length
+    if (source[index] === "<") index = indexAfterClosingBracket(source, index)
+    const equals = /^\s*=/.exec(source.slice(index))
+    if (!equals) continue
+    index += equals[0].length
     const start = index
     for (; index < source.length; index++) {
       const char = source[index]!
@@ -71,12 +75,42 @@ function readTypeAliases(source: string) {
       }
       if (char === "\n") {
         const rest = source.slice(index + 1).trimStart()
-        if (!rest.startsWith("&") && !rest.startsWith("|")) break
+        const continued = /[&|]\s*$/.test(source.slice(start, index))
+        if (!continued && !rest.startsWith("&") && !rest.startsWith("|")) break
       }
     }
     aliases.set(match[1]!, source.slice(start, index).trim())
   }
+  for (const match of source.matchAll(
+    /(?:^|\n)(?:export\s+)?interface\s+([A-Za-z0-9_]+)\s*(?:<[^{]*>)?\s*(?:extends\s+([^{]+))?\{/g,
+  )) {
+    const open = match.index! + match[0].length - 1
+    const body = source.slice(open, indexAfterClosingBracket(source, open))
+    const bases = match[2] ? splitTopLevel(match[2].trim(), ",").map((base) => base.trim()) : []
+    if (!aliases.has(match[1]!)) aliases.set(match[1]!, [...bases, body].join(" & "))
+  }
   return aliases
+}
+
+function readAliasParams(source: string) {
+  const params = new Map<string, string[]>()
+  for (const match of source.matchAll(/(?:^|\n)(?:export\s+)?(?:type|interface)\s+([A-Za-z0-9_]+)\s*</g)) {
+    const open = match.index! + match[0].length - 1
+    const list = source.slice(open + 1, indexAfterClosingBracket(source, open) - 1)
+    params.set(
+      match[1]!,
+      splitTopLevel(list, ",").map((param) => /^\s*([A-Za-z0-9_]+)/.exec(param)?.[1] ?? ""),
+    )
+  }
+  return params
+}
+
+function substitute(body: string, params: readonly string[], args: readonly string[]) {
+  return params.reduce(
+    (text, param, index) =>
+      param && args[index] !== undefined ? text.replaceAll(new RegExp(`\\b${param}\\b`, "g"), args[index]!) : text,
+    body,
+  )
 }
 
 function readMembers(body: string) {
@@ -127,7 +161,7 @@ function readMembers(body: string) {
         cursor = skipString(inner, cursor)
         continue
       }
-      if (char === ";" || char === ",") break
+      if (char === ";" || char === COMMA) break
       if (char === "\n") {
         const next = inner.slice(cursor + 1).trimStart()
         if (!next.startsWith("|") && !next.startsWith("&")) break
@@ -183,6 +217,8 @@ function readVariants(source: string, name: string) {
   return props
 }
 
+const TYPE_KEYWORD = "type"
+const COMMA = ","
 const uiSdkEntry = (source: string) => /^@ui-sdk\/react\/([a-z-]+)$/.exec(source)?.[1]
 
 function describeTypeof(local: string, imports: Map<string, ImportInfo>): ApiInherit {
@@ -201,11 +237,15 @@ function describeTypeof(local: string, imports: Map<string, ImportInfo>): ApiInh
 
 type Resolved = { props: ApiProp[]; inherits: ApiInherit[] }
 
-function resolveType(
-  expression: string,
-  context: { source: string; aliases: Map<string, string>; imports: Map<string, ImportInfo>; siblings?: string },
-  seen = new Set<string>(),
-): Resolved {
+type ResolveContext = {
+  source: string
+  aliases: Map<string, string>
+  params?: Map<string, string[]>
+  imports: Map<string, ImportInfo>
+  siblings?: string
+}
+
+function resolveType(expression: string, context: ResolveContext, seen = new Set<string>()): Resolved {
   const text = stripParens(expression)
   const union = splitTopLevel(text, "|")
   if (union.length > 1) return mergeAll(union.map((part) => resolveType(part, context, seen)))
@@ -213,6 +253,9 @@ function resolveType(
   if (intersection.length > 1) return mergeAll(intersection.map((part) => resolveType(part, context, seen)))
 
   if (text.startsWith("{")) return { props: readMembers(text), inherits: [] }
+
+  const distributive = /^[\s\S]+?\s+extends\s+unknown\s*\?\s*([\s\S]+?)\s*:\s*never$/.exec(text)
+  if (distributive) return resolveType(distributive[1]!, context, seen)
 
   const omit = /^Omit<([\s\S]+),\s*("[^"]*"(?:\s*\|\s*"[^"]*")*)\s*>$/.exec(text)
   if (omit) {
@@ -230,9 +273,11 @@ function resolveType(
     return { ...inner, props: inner.props.map((prop) => ({ ...prop, optional: true })) }
   }
 
-  const componentProps = /^ComponentProps(?:WithoutRef)?<\s*(?:typeof\s+([A-Za-z0-9_<>]+)|"([a-z]+)")\s*>$/.exec(text)
+  const componentProps = /^ComponentProps(?:WithoutRef)?<\s*(?:typeof\s+([A-Za-z0-9_<>.]+)|"([a-z]+)")\s*>$/.exec(text)
   if (componentProps) {
     if (componentProps[2]) return { props: [], inherits: [{ label: `<${componentProps[2]}> attributes` }] }
+    if (componentProps[1]!.startsWith("parts."))
+      return { props: [], inherits: [{ label: "its element's attributes and render" }] }
     return { props: [], inherits: [describeTypeof(componentProps[1]!, context.imports)] }
   }
 
@@ -243,12 +288,24 @@ function resolveType(
   if (variantProps)
     return { props: readVariants(`${context.source}\n${context.siblings ?? ""}`, variantProps[1]!), inherits: [] }
 
-  const named = /^([A-Za-z0-9_]+)(?:<[\s\S]*>)?(?:\[[^\]]*\])?$/.exec(text)
+  const named = /^([A-Za-z0-9_]+)(<[\s\S]*>)?(?:\[[^\]]*\])?$/.exec(text)
   if (named && context.aliases.has(named[1]!) && !seen.has(named[1]!)) {
-    return resolveType(context.aliases.get(named[1]!)!, context, new Set([...seen, named[1]!]))
+    const args = named[2] ? splitTopLevel(named[2].slice(1, -1), ",").map((arg) => arg.trim()) : []
+    const body = substitute(context.aliases.get(named[1]!)!, context.params?.get(named[1]!) ?? [], args)
+    return resolveType(body, context, new Set([...seen, named[1]!]))
   }
   const imported = named && context.imports.get(named[1]!)
-  if (imported) return { props: [], inherits: [{ label: imported.imported }] }
+  if (imported) {
+    const entry = uiSdkEntry(imported.source)
+    return {
+      props: [],
+      inherits: [
+        entry
+          ? { label: `UI SDK ${imported.imported}`, href: `https://ui-sdk.dev/docs/react/components/${entry}` }
+          : { label: imported.imported },
+      ],
+    }
+  }
   return { props: [], inherits: [{ label: squash(text) }] }
 }
 
@@ -283,10 +340,7 @@ function readDefaults(pattern: string) {
   return defaults
 }
 
-function indexedAccess(
-  prop: ApiProp,
-  context: { source: string; aliases: Map<string, string>; imports: Map<string, ImportInfo>; siblings?: string },
-): ApiProp {
+function indexedAccess(prop: ApiProp, context: ResolveContext): ApiProp {
   const replaced = prop.type.replaceAll(
     /([A-Za-z0-9_]+)\["([A-Za-z0-9_]+)"\]/g,
     (whole, alias: string, key: string) => {
@@ -320,9 +374,10 @@ function indexedAccess(
 }
 
 function readComponents(source: string, exported: string[], siblings: string) {
-  const imports = readImports(source)
-  const aliases = readTypeAliases(source)
-  const context = { source, aliases, imports, siblings }
+  const imports = new Map([...readImports(siblings), ...readImports(source)])
+  const aliases = new Map([...readTypeAliases(siblings), ...readTypeAliases(source)])
+  const aliasParams = new Map([...readAliasParams(siblings), ...readAliasParams(source)])
+  const context = { source, aliases, params: aliasParams, imports, siblings }
   const components: ApiComponent[] = []
   for (const match of source.matchAll(/(?:^|\n)(?:export\s+)?function\s+([A-Z][A-Za-z0-9]*)\s*(<[^(]*>)?\s*\(/g)) {
     const name = match[1]!
@@ -353,7 +408,10 @@ function readComponents(source: string, exported: string[], siblings: string) {
   return components
 }
 
-/** `siblings`: the item's other files, where a `cva` the module imports (a server-safe `button-variants`) is read. */
+/**
+ * `siblings`: the item's other files, where a `cva` the module imports (a server-safe `button-variants`) and a props
+ * type it imports from them are read.
+ */
 function extractApi(source: string, siblings = ""): ApiModule {
   const { values, types } = readExports(source)
   return { exports: values, types, components: readComponents(source, values, siblings) }

@@ -1,13 +1,17 @@
 import type { ModelScanDrawnGroup } from "@/components/ui/model-scan-points"
 
+export const MaskSource = { face: "face", body: "body" } as const
+export type MaskSource = (typeof MaskSource)[keyof typeof MaskSource]
+
 /**
  * An engine's person mask: 0–255 confidence that a pixel is the person, row-major from the top left, `width` ×
  * `height`, with its photo's aspect. `source` names the photo it was made from.
  */
-type ModelScanMask = { source?: "face" | "body"; width: number; height: number; data: Uint8Array }
+type ModelScanMask = { source?: MaskSource; width: number; height: number; data: Uint8Array }
 
 /** Where the person came from: the engine's mask, a hull around the body's landmarks, or neither yet. */
-type ModelScanPersonSource = "mask" | "landmarks" | "none"
+export const ModelScanPersonSource = { mask: "mask", landmarks: "landmarks", none: "none" } as const
+export type ModelScanPersonSource = (typeof ModelScanPersonSource)[keyof typeof ModelScanPersonSource]
 
 const smoothstep = (from: number, to: number, value: number) => {
   const t = Math.min(1, Math.max(0, (value - from) / (to - from)))
@@ -131,10 +135,10 @@ function personMask({
     (mask) => mask.width > 0 && mask.height > 0 && mask.data.length >= mask.width * mask.height,
   )
   const mask =
-    usable?.find((item) => item.source === "body") ??
+    usable?.find((item) => item.source === MaskSource.body) ??
     usable?.find((item) => Math.abs(item.width / item.height / ratio - 1) < 0.02)
   if (mask) return { mask, from: "mask" }
-  const body = groups.find((group) => group.source === "body")
+  const body = groups.find((group) => group.source === MaskSource.body)
   const hull = body ? hullMask(body, ratio) : null
   return hull ? { mask: hull, from: "landmarks" } : { mask: null, from: "none" }
 }
@@ -178,4 +182,4 @@ function maskImages(mask: ModelScanMask | null) {
 }
 
 export { landmarkHull, maskImages, personCells, personMask, sampleMask }
-export type { ModelScanMask, ModelScanPersonSource }
+export type { ModelScanMask }

@@ -1,8 +1,10 @@
-import { defineAction, type Action } from "../action/action.ts"
-import { ActionScope, ActionTargetKind } from "../core/constants.ts"
+import { defineAction, defineBulkAction, type Action } from "../action/action.ts"
+import type { BulkResult } from "../action/bulk.ts"
+import { ActionScope } from "../core/constants.ts"
 import type { CallContext } from "../core/contracts.ts"
-import { refuse, unavailableError } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { unavailableError } from "../core/decision.ts"
+import { ownText, registerEnglish } from "../i18n/current-locale.ts"
+import { notificationsScreenEn } from "../i18n/catalog-en-parts.ts"
 import { msg, type Locale } from "../i18n/locale.ts"
 import type { AnyResource } from "../resource/resource-types.ts"
 import {
@@ -15,6 +17,8 @@ import {
   type NotificationUntil,
   type NotificationsBackend,
 } from "./notification-types.ts"
+
+const english = { notificationsScreen: notificationsScreenEn }
 
 /** The acts on notifications, each a `defineAction` whose id is `<notifications id>.<act>`. */
 export const NotificationAct = {
@@ -34,13 +38,13 @@ type Row<Kind extends string> = Notification<Kind>
 
 export type NotificationActions<Kind extends string> = {
   readonly markSeen: Action<Row<Kind>, NotificationUntil, void>
-  readonly markRead: Action<Row<Kind>, void, void>
-  readonly markUnread: Action<Row<Kind>, void, void>
+  readonly markRead: Action<Row<Kind>, void, BulkResult<Row<Kind>>>
+  readonly markUnread: Action<Row<Kind>, void, BulkResult<Row<Kind>>>
   readonly markAllRead: Action<Row<Kind>, NotificationUntil, void>
-  readonly archive: Action<Row<Kind>, void, void>
-  readonly unarchive: Action<Row<Kind>, void, void>
-  readonly snooze: Action<Row<Kind>, NotificationUntil, void>
-  readonly remove: Action<Row<Kind>, void, void>
+  readonly archive: Action<Row<Kind>, void, BulkResult<Row<Kind>>>
+  readonly unarchive: Action<Row<Kind>, void, BulkResult<Row<Kind>>>
+  readonly snooze: Action<Row<Kind>, NotificationUntil, BulkResult<Row<Kind>>>
+  readonly remove: Action<Row<Kind>, void, BulkResult<Row<Kind>>>
   readonly removeAll: Action<Row<Kind>, NotificationRemoveAll, void>
 }
 
@@ -48,20 +52,15 @@ const isoNow = () => new Date().toISOString()
 
 const idsOf = <Kind extends string>(rows: readonly Row<Kind>[]): NotificationIds => ({ ids: rows.map((row) => row.id) })
 
-function rowsOfTarget<Kind extends string>(target: { kind: string; row?: Row<Kind>; rows?: readonly Row<Kind>[] }) {
-  if (target.kind === ActionTargetKind.row && target.row) return [target.row]
-  if (target.kind === ActionTargetKind.rows && target.rows) return target.rows
-  return []
-}
-
 const actText =
   (act: NotificationAct) =>
   (_row: unknown, locale: Locale): string =>
-    packageText(`notificationsScreen.${act}`, undefined, locale)
+    ownText(english, `notificationsScreen.${act}`, undefined, locale)
 
 type Run<Input> = ((input: Input, context: CallContext) => Promise<void>) | undefined
 
-export const unsupportedReason = (locale?: Locale) => packageText("notificationsScreen.unsupported", undefined, locale)
+export const unsupportedReason = (locale?: Locale) =>
+  ownText(english, "notificationsScreen.unsupported", undefined, locale)
 
 function actOf<Input>(act: NotificationAct, run: Run<Input>): (input: Input, context: CallContext) => Promise<void> {
   return run ?? (() => Promise.reject(unavailableError(act, unsupportedReason())))
@@ -72,37 +71,43 @@ export function supportsAct<Kind extends string>(backend: NotificationsBackend<K
   return backend[act] !== undefined
 }
 
-export function defineActions<Kind extends string>(
+export function notificationActionsOf<Kind extends string>(
   id: string,
   resource: AnyResource,
   backend: NotificationsBackend<Kind>,
 ): NotificationActions<Kind> {
-  const can = (act: NotificationAct) => (supportsAct(backend, act) ? {} : { can: () => refuse(unsupportedReason()) })
+  registerEnglish(english)
+  const can = (act: NotificationAct) =>
+    supportsAct(backend, act)
+      ? {}
+      : {
+          can: () => ({
+            allowed: false,
+            reason: (_t: unknown, locale: Locale | undefined) => unsupportedReason(locale),
+          }),
+        }
   const rowAct = (act: NotificationAct, run: Run<NotificationIds>, optimistic?: (row: Row<Kind>) => Row<Kind>) => {
     const call = actOf(act, run)
-    return defineAction<Row<Kind>, void, void>({
+    return defineBulkAction<Row<Kind>>(resource, {
       id: `${id}.${act}`,
       label: actText(act),
-      resource,
-      requires: false,
-      scope: [ActionScope.row, ActionScope.bulk],
       success: false,
       ...can(act),
       ...(optimistic ? { optimistic } : {}),
-      run: (target, _input, context) => call(idsOf(rowsOfTarget(target)), context),
+      batch: async (rows, _input, context) => {
+        await call(idsOf(rows), context)
+      },
     })
   }
-  const global = <Input extends NotificationUntil>(act: NotificationAct, run: Run<Input>) => {
+  const global = (act: NotificationAct, run: Run<NotificationUntil>) => {
     const call = actOf(act, run)
-    return defineAction<Row<Kind>, Input, void>({
+    return defineAction<Row<Kind>, NotificationUntil, void, never, typeof ActionScope.global>(resource, {
       id: `${id}.${act}`,
       label: actText(act),
-      resource,
-      requires: false,
       scope: ActionScope.global,
       success: false,
       ...can(act),
-      run: (_target, input, context) => call(input, context),
+      run: (input, context) => call(input, context),
     })
   }
   const snooze = actOf(NotificationAct.snooze, backend.snooze)
@@ -114,31 +119,25 @@ export function defineActions<Kind extends string>(
       (row) => ({ ...row, readAt: row.readAt ?? isoNow(), seenAt: row.seenAt ?? isoNow() }),
     ),
     markUnread: rowAct(NotificationAct.markUnread, backend.markUnread, (row) => ({ ...row, readAt: null })),
-    markAllRead: global<NotificationUntil>(NotificationAct.markAllRead, (input, context) =>
-      backend.markRead(input, context),
-    ),
+    markAllRead: global(NotificationAct.markAllRead, (input, context) => backend.markRead(input, context)),
     archive: rowAct(NotificationAct.archive, backend.archive, (row) => ({
       ...row,
       archivedAt: row.archivedAt ?? isoNow(),
     })),
     unarchive: rowAct(NotificationAct.unarchive, backend.unarchive, (row) => ({ ...row, archivedAt: null })),
-    snooze: defineAction<Row<Kind>, NotificationUntil, void>({
+    snooze: defineBulkAction<Row<Kind>, NotificationUntil>(resource, {
       id: `${id}.${NotificationAct.snooze}`,
       label: actText(NotificationAct.snooze),
-      resource,
-      requires: false,
-      scope: [ActionScope.row, ActionScope.bulk],
       success: false,
       ...can(NotificationAct.snooze),
       optimistic: (row, input) => ({ ...row, snoozedUntil: input.until }),
-      run: (target, input, context) => snooze({ ...idsOf(rowsOfTarget(target)), until: input.until }, context),
+      batch: async (rows, input, context) => {
+        await snooze({ ...idsOf(rows), until: input.until }, context)
+      },
     }),
-    remove: defineAction<Row<Kind>, void, void>({
+    remove: defineBulkAction<Row<Kind>>(resource, {
       id: `${id}.${NotificationAct.remove}`,
       label: actText(NotificationAct.remove),
-      resource,
-      requires: false,
-      scope: [ActionScope.row, ActionScope.bulk],
       success: false,
       confirm: {
         tone: "destructive",
@@ -146,10 +145,11 @@ export function defineActions<Kind extends string>(
         description: msg("notificationsScreen.removeWarning"),
       },
       ...can(NotificationAct.remove),
-      run: (target, _input, context) =>
-        actOf(NotificationAct.remove, backend.remove)(idsOf(rowsOfTarget(target)), context),
+      batch: async (rows, _input, context) => {
+        await actOf(NotificationAct.remove, backend.remove)(idsOf(rows), context)
+      },
     }),
-    removeAll: global<NotificationRemoveAll>(NotificationAct.removeAll, backend.removeAll),
+    removeAll: global(NotificationAct.removeAll, backend.removeAll),
   }
 }
 

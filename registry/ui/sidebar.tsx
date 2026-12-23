@@ -3,10 +3,12 @@
 import type { ChangeDetails } from "@ui-sdk/core"
 import { createParts } from "@ui-sdk/react/primitive"
 import { useState, type ReactNode } from "react"
-import { PanelLeftIcon, XIcon } from "lucide-react"
+import { PanelLeftIcon } from "lucide-react"
 
-import { buttonVariants } from "@/components/ui/button"
-import { Drawer, DrawerBackdrop, DrawerClose, DrawerContent, DrawerTitle, DrawerTrigger } from "@/components/ui/drawer"
+import { Button, buttonVariants } from "@/components/ui/button"
+import type { SidebarDrawerProps } from "@/components/ui/sidebar-drawer"
+import { askFor, LoadStart, lazyModule } from "@/components/ui/use-lazy-module"
+import { useLazyTrigger } from "@/components/ui/use-lazy-trigger"
 import {
   createSidebarController,
   sidebar,
@@ -44,7 +46,11 @@ import { useSidebarState, type SidebarState, type SidebarStateOptions } from "@/
 
 const { Root: SidebarRoot, Trigger: SidebarToggle } = createParts(sidebar, { root: "nav", trigger: "button" })
 
-type SidebarDensity = "default" | "compact"
+/** What a collapsed sidebar leaves: a rail of icons, or nothing. */
+export const SidebarCollapse = { rail: "rail", hide: "hide" } as const
+export type SidebarCollapse = (typeof SidebarCollapse)[keyof typeof SidebarCollapse]
+export const SidebarDensity = { default: "default", compact: "compact" } as const
+export type SidebarDensity = (typeof SidebarDensity)[keyof typeof SidebarDensity]
 
 /** `"default"`, `"compact"`, or any CSS length or `var()`, like `"var(--gap-items)"` or `"0.25rem"`. */
 type SidebarGroupSpacing = SidebarDensity | (string & {})
@@ -76,7 +82,7 @@ type SidebarProps = {
    * away, for items without icons, like a docs sidebar. Hidden, it has no toggle of its own, so pair it with a
    * SidebarTrigger elsewhere.
    */
-  collapse?: "rail" | "hide"
+  collapse?: SidebarCollapse
   /**
    * `false` when a SidebarTrigger elsewhere, like in a Topbar's `leading`, takes the place of the sidebar's own
    * buttons: the collapse toggle in its header and, on narrow screens, the drawer button.
@@ -104,6 +110,40 @@ type SidebarProps = {
   children: ReactNode
 }
 
+// Perf: the drawer the sidebar becomes on narrow screens loads there, and only there.
+const inlineSidebar = { SidebarDrawer: ({ children }: SidebarDrawerProps) => children }
+
+// Spec: a drawer whose chunk failed to load leaves the sidebar in the page, so a narrow screen can still navigate.
+const drawerPart = lazyModule(() => import("@/components/ui/sidebar-drawer").catch(() => inlineSidebar), {
+  start: LoadStart.used,
+})
+
+// Spec: closed, a drawer is only its button, which is there from the first render; pressed before the drawer is here,
+// it opens as it arrives.
+function SidebarDrawer(props: SidebarDrawerProps) {
+  const { loaded, trigger } = useLazyTrigger(drawerPart, {
+    onPress: () => {
+      props.onOpenChange(true)
+    },
+  })
+  askFor(drawerPart)
+  if (loaded !== undefined) return <loaded.SidebarDrawer {...props} />
+  if (!props.narrowTrigger) return null
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={props.labels.open}
+      aria-haspopup="dialog"
+      aria-expanded={false}
+      className={props.className}
+      {...trigger}
+    >
+      <PanelLeftIcon />
+    </Button>
+  )
+}
+
 const surfaceClassName = "group/sidebar flex min-h-0 flex-col gap-group text-foreground"
 
 const railFooterClassName = cn(
@@ -112,7 +152,9 @@ const railFooterClassName = cn(
 )
 
 function exactValue(spacing: SidebarGroupSpacing | undefined) {
-  return spacing === undefined || spacing === "default" || spacing === "compact" ? undefined : spacing
+  return spacing === undefined || spacing === SidebarDensity.default || spacing === SidebarDensity.compact
+    ? undefined
+    : spacing
 }
 
 function sidebarScale(
@@ -122,8 +164,8 @@ function sidebarScale(
 ) {
   return {
     "data-density": density,
-    "data-group-gap": groupGap === "compact" ? groupGap : undefined,
-    "data-group-header": groupHeaderHeight === "compact" ? groupHeaderHeight : undefined,
+    "data-group-gap": groupGap === SidebarDensity.compact ? groupGap : undefined,
+    "data-group-header": groupHeaderHeight === SidebarDensity.compact ? groupHeaderHeight : undefined,
     style: cssVars({
       "--sidebar-group-gap": exactValue(groupGap),
       "--sidebar-group-header-height": exactValue(groupHeaderHeight),
@@ -163,7 +205,7 @@ function Sidebar({
     else setOwnDrawerOpen(open)
   }
   const collapsed = collapsible && !narrow && (collapsedProp ?? ownCollapsed)
-  const rail = collapsed && collapse === "rail"
+  const rail = collapsed && collapse === SidebarCollapse.rail
   const scale = sidebarScale(density, groupGap, groupHeaderHeight)
   const toggle = collapsible && trigger && (
     <ControlTooltip label={collapsed ? labels.expand : labels.collapse}>
@@ -189,44 +231,25 @@ function Sidebar({
     </ScrollArea>
   )
 
-  if (narrow) {
+  if (narrow)
     return (
-      <Drawer side="start" open={drawerOpen} onOpenChange={setDrawerOpen}>
-        {narrowTrigger && (
-          <DrawerTrigger variant="ghost" size="icon" aria-label={labels.open} className={className}>
-            <PanelLeftIcon />
-          </DrawerTrigger>
-        )}
-        <DrawerBackdrop />
-        <DrawerContent
-          data-density={density}
-          className="gap-group p-items"
-          onClickCapture={(event) => {
-            if (event.target instanceof Element && event.target.closest("a[href]")) setDrawerOpen(false)
-          }}
-        >
-          <div className="flex items-center gap-inline">
-            {brand !== undefined && (
-              <div data-slot="sidebar-header" className="min-w-0 flex-1">
-                {brand}
-              </div>
-            )}
-            <DrawerTitle className={cn("flex-1 truncate px-inset-item text-base", brand !== undefined && "sr-only")}>
-              {label}
-            </DrawerTitle>
-            <DrawerClose variant="ghost" size="icon" aria-label={labels.close}>
-              <XIcon />
-            </DrawerClose>
-          </div>
-          <SidebarRoot aria-label={label} collapsed={false} {...scale} className={cn(surfaceClassName, "flex-1")}>
-            {header}
-            {body}
-            {footer}
-          </SidebarRoot>
-        </DrawerContent>
-      </Drawer>
+      <SidebarDrawer
+        open={drawerOpen}
+        onOpenChange={setDrawerOpen}
+        narrowTrigger={narrowTrigger}
+        labels={labels}
+        className={className}
+        density={density}
+        brand={brand}
+        label={label}
+      >
+        <SidebarRoot aria-label={label} collapsed={false} {...scale} className={cn(surfaceClassName, "flex-1")}>
+          {header}
+          {body}
+          {footer}
+        </SidebarRoot>
+      </SidebarDrawer>
     )
-  }
 
   return (
     <SidebarRoot
@@ -243,7 +266,7 @@ function Sidebar({
         surfaceClassName,
         // oxlint-disable-next-line shadcn/no-arbitrary-values, eskais/no-layout-transition -- the rail narrows on a press, and the main column follows it by design
         "h-full w-(--sidebar-width) shrink-0 overflow-hidden border-e bg-muted/(--glass-opacity) p-items backdrop-surface transition-[width] duration-panel ease-standard data-collapsed:w-(--sidebar-rail-width) motion-reduce:transition-none",
-        collapse === "hide" &&
+        collapse === SidebarCollapse.hide &&
           "data-collapsed:invisible data-collapsed:w-0 data-collapsed:border-e-0 data-collapsed:px-0",
         className,
       )}
@@ -294,6 +317,6 @@ export {
 }
 export type { SidebarBrandProps }
 export type { SidebarState, SidebarStateOptions }
-export type { SidebarController, SidebarDensity, SidebarGroupSpacing, SidebarLabels, SidebarProps }
+export type { SidebarController, SidebarGroupSpacing, SidebarLabels, SidebarProps }
 export type { SidebarTriggerProps }
 export type { SidebarGroupProps, SidebarItemProps }

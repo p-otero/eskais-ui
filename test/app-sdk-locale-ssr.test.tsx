@@ -1,15 +1,17 @@
+import { checkAction } from "@eskais/app-sdk/blocks"
 import {
-  ActionTargetKind,
+  TargetKind,
+  DecisionKind,
   defineAction,
   defineErrors,
   defineLocale,
-  defineLocales,
+  defineApp,
   defineResource,
   memoryService,
   msg,
   serviceError,
   ServiceErrorKind,
-  type AppLocales,
+  type AnyApp,
 } from "@eskais/app-sdk"
 import en from "@eskais/app-sdk/locales/en.json"
 import es from "@eskais/app-sdk/locales/es.json"
@@ -24,10 +26,9 @@ import { z } from "zod"
 
 import { NavLocale } from "@/components/ui/nav-locale"
 import { ResourceActionButton } from "@/components/ui/resource-actions"
+import { data as dataField, text } from "@/components/ui/fields"
 
 const line = z.object({ id: z.number(), sku: z.string() })
-type Line = z.infer<typeof line>
-
 const words = (code: string, ship: string, title: string, refused: string) =>
   defineLocale(code, {
     base: code === "es" ? es : en,
@@ -36,15 +37,18 @@ const words = (code: string, ship: string, title: string, refused: string) =>
 const english = words("en", "Ship", "Line", "Only open lines ship.")
 const spanish = words("es", "Enviar", "Línea", "Solo se envían las líneas abiertas.")
 
-const lines = defineResource<Line>()({
-  key: "lines",
-  schema: line,
+const lines = defineResource("lines", {
+  one: "Line",
+  other: "Lines",
   service: memoryService(line, { rows: [{ id: 1, sku: "A-1" }] }),
   title: (row) => row.sku,
+  fields: {
+    id: dataField(z.number()),
+    sku: text(),
+  },
 })
-const ship = defineAction<Line>({
+const ship = defineAction({
   id: "lines.ship",
-  resource: lines,
   label: msg("shipping.ship"),
   can: () => ({ allowed: false, reason: msg("shipping.refused") }),
   run: () => Promise.resolve(),
@@ -57,10 +61,11 @@ function Words() {
   const { locale } = useLocale()
   const action = useLocalized(ship)
   const resource = useLocalized(lines)
-  const refusal = action.check({ kind: ActionTargetKind.none })
+  const refusal = checkAction(action, { kind: TargetKind.none })
   return (
     <p data-testid="words">
-      {action.label} · {resource.label(1)} · {refusal === true ? "" : refusal.reason} · {errors.text(offline, locale)}
+      {action.label} · {resource.label(1)} · {refusal.kind === DecisionKind.allowed ? "" : refusal.reason} ·{" "}
+      {errors.text(offline, locale)}
     </p>
   )
 }
@@ -70,9 +75,9 @@ function Later({ wait }: { wait: Promise<void> }) {
   return <Words />
 }
 
-function Screen({ locales, code }: { locales: AppLocales; code?: string }) {
+function Screen({ app, code }: { app: AnyApp; code?: string }) {
   return (
-    <DataLayer client={new QueryClient()} locales={locales} {...(code === undefined ? {} : { locale: code })}>
+    <DataLayer client={new QueryClient()} app={app} {...(code === undefined ? {} : { locale: code })}>
       <Words />
       <ResourceActionButton action={ship} />
       <NavLocale />
@@ -80,8 +85,8 @@ function Screen({ locales, code }: { locales: AppLocales; code?: string }) {
   )
 }
 
-const appLocales = () =>
-  defineLocales({ locales: [english, spanish], default: "en", persist: { cookie: "lang" }, detect: false })
+const appOf = () =>
+  defineApp({ locales: [english, spanish], localeChoice: { persist: { cookie: "lang" }, detect: false } })
 
 function onServer<R>(render: () => R): R {
   vi.stubGlobal("document", undefined)
@@ -102,8 +107,8 @@ afterEach(() => {
 
 describe("a client component rendered on the server", () => {
   test("words in the request's language, and the browser hydrates to the same text", async () => {
-    const locales = appLocales()
-    const html = onServer(() => renderToString(<Screen locales={locales} code="es" />))
+    const app = appOf()
+    const html = onServer(() => renderToString(<Screen app={app} code="es" />))
     const server = document.createElement("div")
     server.innerHTML = html
     expect(server.querySelector("[data-testid=words]")?.textContent).toBe(spanishWords)
@@ -114,7 +119,7 @@ describe("a client component rendered on the server", () => {
     document.body.append(container)
     const recoverable: unknown[] = []
     const root = await act(() =>
-      hydrateRoot(container, <Screen locales={locales} code="es" />, {
+      hydrateRoot(container, <Screen app={app} code="es" />, {
         onRecoverableError: (error) => recoverable.push(error),
       }),
     )
@@ -124,7 +129,7 @@ describe("a client component rendered on the server", () => {
     const fresh = document.createElement("div")
     document.body.append(fresh)
     const client = createRoot(fresh)
-    await act(() => client.render(<Screen locales={locales} code="es" />))
+    await act(() => client.render(<Screen app={app} code="es" />))
     expect(fresh.textContent).toBe(container.textContent)
     act(() => {
       root.unmount()
@@ -133,8 +138,8 @@ describe("a client component rendered on the server", () => {
   })
 
   test("without the server's code, the browser hydrates the default it rendered, then takes the saved choice", async () => {
-    const locales = appLocales()
-    const html = onServer(() => renderToString(<Screen locales={locales} />))
+    const app = appOf()
+    const html = onServer(() => renderToString(<Screen app={app} />))
     document.cookie = "lang=es; Path=/"
     const container = document.createElement("div")
     container.innerHTML = html
@@ -142,7 +147,7 @@ describe("a client component rendered on the server", () => {
     expect(container.querySelector("[data-testid=words]")?.textContent).toBe(englishWords)
     const recoverable: unknown[] = []
     const root = await act(() =>
-      hydrateRoot(container, <Screen locales={locales} />, { onRecoverableError: (error) => recoverable.push(error) }),
+      hydrateRoot(container, <Screen app={app} />, { onRecoverableError: (error) => recoverable.push(error) }),
     )
     expect(recoverable).toEqual([])
     expect(container.querySelector("[role=combobox]")?.textContent).toContain("Español")
@@ -150,10 +155,10 @@ describe("a client component rendered on the server", () => {
   })
 
   test("requests rendering side by side each keep their language across a suspense boundary", async () => {
-    const locales = appLocales()
+    const app = appOf()
     const waits = { es: Promise.withResolvers<void>(), en: Promise.withResolvers<void>() }
     const page = (code: keyof typeof waits) => (
-      <DataLayer client={new QueryClient()} locales={locales} locale={code}>
+      <DataLayer client={new QueryClient()} app={app} locale={code}>
         <Suspense fallback={null}>
           <Later wait={waits[code].promise} />
         </Suspense>

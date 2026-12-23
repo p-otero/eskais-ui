@@ -1,4 +1,4 @@
-import { defineNav, defineResource, memoryRouter, navItem, ResourceAction, type RouterAdapter } from "@eskais/app-sdk"
+import { defineNav, defineResource, memoryRouter, navItem, type RouterAdapter } from "@eskais/app-sdk"
 import { DataLayer, useRoutedNav } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react"
@@ -7,15 +7,17 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 
 import { NavScreen } from "@/components/ui/nav-screen"
 
-import { backoffice, type Customer } from "./fixtures/backoffice"
+import { backoffice, Permission } from "./fixtures/backoffice"
 import { spanish } from "../packages/app-sdk/test/fixtures/locales"
 
 afterEach(cleanup)
 
+const writer = { name: "Ana", permissions: [Permission.customersWrite] }
+
 function Layer({ children, router }: { children: ReactNode; router: RouterAdapter }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return (
-    <DataLayer client={client} router={router} locale={spanish}>
+    <DataLayer client={client} router={router} user={writer} locale={spanish}>
       {children}
     </DataLayer>
   )
@@ -42,11 +44,14 @@ describe("NavScreen", () => {
 
   test("a record's path renders the resource's own detail component", async () => {
     const office = backoffice()
-    const { columns: _columns, ...countryOptions } = office.countries.options
-    const custom = defineResource<{ id: number; code: string; name: string }>()({
-      ...countryOptions,
-      key: "places",
-      routes: { detail: ({ id }: { id: unknown }) => <h1>Lugar {String(id)}</h1> },
+    const { service, fields } = office.countries
+    const custom = defineResource("places", {
+      one: "Lugar",
+      other: "Lugares",
+      service,
+      title: (row) => row.name,
+      fields,
+      routes: { detail: ({ id }) => <h1>Lugar {id}</h1> },
     })
     const nav = defineNav({ items: [navItem(custom)] })
     render(
@@ -91,13 +96,14 @@ describe("NavScreen", () => {
 
   test("an own edit screen never mounts for a record the session may not change, and says why", async () => {
     const office = backoffice({ count: 1 })
-    const locked = defineResource<Customer>()({
-      key: "locked",
-      label: { one: "Cliente", other: "Clientes" },
-      service: office.customerService,
+    const { service, fields } = office.customers
+    const locked = defineResource("locked", {
+      one: "Cliente",
+      other: "Clientes",
+      service,
       title: (row) => row.name,
-      can: (action, row) =>
-        action === ResourceAction.update && row !== undefined ? { allowed: false, reason: "Está cerrado." } : true,
+      fields,
+      can: { update: ({ row }) => (row !== undefined ? { allowed: false, reason: "Está cerrado." } : true) },
     })
     const Edit = vi.fn(() => null)
     const nav = defineNav({ items: [navItem(locked, { screens: { edit: Edit } })] })

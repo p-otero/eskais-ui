@@ -21,19 +21,19 @@ Each command is safe at any point, including in an app that already has screens 
 
 | Step                                                                         | Command                                          | Files, about |
 | ---------------------------------------------------------------------------- | ------------------------------------------------ | ------------ |
-| Sign-in against a backend that owns the session                              | `npx shadcn@latest add @eskais/nav-sign-in`      | 45           |
-| The app shell (sidebar, ⌘K, dialogs)                                         | `npx shadcn@latest add @eskais/nav-shell`        | 215          |
-| The first list with its forms and record page                                | `npx shadcn@latest add @eskais/resource-page`    | 275          |
-| A form on its own                                                            | `npx shadcn@latest add @eskais/resource-form`    | 170          |
-| Next.js: sign-in, shell and the first list against a backend you don't write | `npx shadcn@latest add @eskais/app-next-backend` | 325          |
+| Sign-in against a backend that owns the session                              | `npx shadcn@4.23.0 add @eskais/nav-sign-in`      | 45           |
+| The app shell (sidebar, ⌘K, dialogs)                                         | `npx shadcn@4.23.0 add @eskais/nav-shell`        | 215          |
+| The first list with its forms and record page                                | `npx shadcn@4.23.0 add @eskais/resource-page`    | 275          |
+| A form on its own                                                            | `npx shadcn@4.23.0 add @eskais/resource-form`    | 170          |
+| Next.js: sign-in, shell and the first list against a backend you don't write | `npx shadcn@4.23.0 add @eskais/app-next-backend` | 325          |
 
 In a React app, `nav-sign-in`, `nav-shell`, `nav-screen`, `nav-breadcrumb` and `resource-page` are the whole back office, and `references/react.md` has every file around them. The blocks share most of their files: `nav-sign-in`, `nav-shell` and `resource-page` together add about 305.
 
-In a Next.js App Router app against a backend you don't write, add `app-next-backend` first: it writes the whole wiring of "Recipe: an external backend with a cookie session" (`references/nextjs.md`) as files you own. Then set `BACKEND_URL` and edit `admin/resources.ts`: rename `projects`, give it the backend's record schema and path, and its words in `admin/messages/en.json`. Everyone signed in may read and write until you give `admin/permissions.ts` your roles. Every other file (session, sign-in page, shell, catch-all page, `/api` proxy) already works.
+In a Next.js App Router app against a backend you don't write, add `app-next-backend` first: it writes the whole wiring of "Recipe: an external backend with a cookie session" (`references/nextjs.md`) as files you own. Then set `BACKEND_URL` and edit `admin/resources.ts`: rename `projects`, give it the backend's path and its fields, with their labels. Everyone signed in may read and write until you give `admin/app.ts` the `permissions` `GET /me` sends and a resource or action a `can: ({ has }) => has(Permission.x)`. Every other file (session, sign-in page, shell, catch-all page, `/api` proxy) already works.
 
 Then add `zod` (`npm install zod`), or any Standard Schema library; `app-next-backend` adds it.
 
-Add more as the app needs them: `resource-actions`, `resource-approvals`, `resource-audit-log`, `resource-board`, `resource-dashboard`, `resource-history`, `resource-import`, `resource-flow`, `resource-upload`, `resource-thread`, `nav-breadcrumb`, `nav-screen`, `nav-command`, `nav-jobs`, `nav-locale`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance`, `nav-tenant-switcher` and `resource-routes` (TanStack Router). `npx shadcn@latest search @eskais -q "resource"` lists them.
+Add more as the app needs them: `resource-actions`, `resource-audit-log`, `resource-board`, `resource-dashboard`, `resource-history`, `resource-import`, `resource-flow`, `resource-upload`, `resource-thread`, `nav-breadcrumb`, `nav-screen`, `nav-command`, `nav-jobs`, `nav-locale`, `nav-notifications`, `nav-idle-timeout`, `nav-settings`, `nav-appearance`, `nav-tenant-switcher` and `resource-routes` (TanStack Router). `npx shadcn@4.23.0 search @eskais -q "resource"` lists them.
 
 ## What it brings
 
@@ -41,7 +41,7 @@ Add more as the app needs them: `resource-actions`, `resource-approvals`, `resou
 - `@tanstack/react-query`: the query cache, pinned by the blocks too (`server-data` uses it already);
 - the blocks' source files, and this skill.
 
-**The number of files is expected; keep them.** It includes this skill's own (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field kind can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
+**The number of files is expected; keep them.** It includes this skill's own (`.agents/skills/eskais-app-sdk/`), and the rest is component source you own: the form controls a field can need (date, number, file, color, lines), the table, filters and their agent tools. Nothing is generated, and a file no screen imports adds nothing to the bundle. Don't revert the install to hand-write a session, a table or a form instead.
 
 ## Wait for it
 
@@ -51,7 +51,7 @@ Never kill an install you started (the `shadcn` process or the `npm install`, `p
 
 ## When it fails
 
-1. Check the registry answers: `npx shadcn@latest view @eskais/<name>` prints the item's JSON.
+1. Check the registry answers: `npx shadcn@4.23.0 view @eskais/<name>` prints the item's JSON.
 2. Install the item's npm dependencies yourself, at the versions that JSON lists (`npm install -E @eskais/app-sdk@<version> @tanstack/react-query@<version>`), to see the package manager's own error. A release-age refusal (`ERR_PNPM_NO_MATURE_MATCHING_VERSION`, a `minimumReleaseAge` or `min-release-age` hold) is the user's policy: stop and ask before changing it. A network error is retried.
 3. Run the same `shadcn add` once more. It skips what is already installed.
 
@@ -68,23 +68,16 @@ import { defineLocale, hashRouter } from "@eskais/app-sdk"
 import { DataLayer } from "@eskais/app-sdk/react"
 
 import { ResourcePage } from "@/components/ui/resource-page"
-import { createDataClient } from "@/components/ui/server-data"
 import { ToastStack } from "@/components/ui/toast"
 
 import { customers } from "@/admin/resources"
 
-const locale = defineLocale("en", {
-  base: en,
-  messages: {
-    resources: { customers: { one: "Customer", other: "Customers" } },
-  },
-})
-const client = createDataClient()
+const locale = defineLocale("en", { base: en })
 const router = hashRouter()
 
 export function App() {
   return (
-    <DataLayer client={client} router={router} locale={locale}>
+    <DataLayer router={router} locale={locale}>
       <ResourcePage resource={customers} />
       <ToastStack />
     </DataLayer>
@@ -92,4 +85,4 @@ export function App() {
 }
 ```
 
-`hashRouter()` needs no server setup. Use `historyRouter()` for clean URLs, but then the server must answer every path with `index.html`. `references/react.md` goes on from here: sign-in, the shell, every screen from one `NavScreen`, the other routers and the development proxy.
+A resource with a `money` field also needs the app to say its units, `app={app}` from `defineApp({ money })`. `hashRouter()` needs no server setup. Use `historyRouter()` for clean URLs, but then the server must answer every path with `index.html`. `references/react.md` goes on from here: sign-in, the shell, every screen from one `NavScreen`, the other routers and the development proxy.

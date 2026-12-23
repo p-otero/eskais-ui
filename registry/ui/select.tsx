@@ -31,7 +31,8 @@ const selectTriggerVariants = cva(triggerClassName, {
   defaultVariants: { size: "default" },
 })
 
-type SelectSize = "default" | "sm"
+export const SelectSize = { default: "default", sm: "sm" } as const
+export type SelectSize = (typeof SelectSize)[keyof typeof SelectSize]
 
 const listPopupClassName =
   // oxlint-disable-next-line eskais/scroll-area -- the floating list of Select, Combobox and Autocomplete, capped by UI SDK like dropdown-menu's; SelectList inside it can be a scroll area
@@ -271,4 +272,4 @@ export {
   selectTriggerVariants,
 }
 export type { ListData, SelectController, SelectItemState } from "@ui-sdk/react/select"
-export type { SelectOption, SelectOptionGroup, SelectOptions, SelectProps, SelectSize, SelectTriggerProps }
+export type { SelectOption, SelectOptionGroup, SelectOptions, SelectProps, SelectTriggerProps }

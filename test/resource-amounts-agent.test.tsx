@@ -1,10 +1,12 @@
-import { ActionTargetKind, defineView, memoryRouter } from "@eskais/app-sdk"
+import { defineAction, defineResource, defineView, memoryRouter, memoryService } from "@eskais/app-sdk"
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ComponentType } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import { z } from "zod"
 
+import { data, text } from "@/components/ui/fields"
 import { ActionForm } from "@/components/ui/resource-action-form"
 import { ResourceActionAgent } from "@/components/ui/resource-action-agent"
 import { ResourceDashboard } from "@/components/ui/resource-dashboard"
@@ -13,6 +15,12 @@ import { ResourceImportAgent } from "@/components/ui/resource-import-agent"
 import { ResourceTable } from "@/components/ui/resource-table"
 
 import { AmountLayer, amountShop } from "./fixtures/amounts"
+import { PaymentLayer, paymentShop } from "./fixtures/payments"
+
+const cancelled = "cancelled"
+const other = "other"
+
+const PENDING = "pending"
 
 type RootProps = { handle?: object }
 
@@ -65,7 +73,7 @@ async function act(label: string, action: string, ...args: unknown[]) {
   return {
     ok: result.ok,
     error: result.error?.message,
-    result: given === "pending" ? await (calls.last as Promise<unknown> | undefined) : given,
+    result: given === PENDING ? await (calls.last as Promise<unknown> | undefined) : given,
   }
 }
 
@@ -75,7 +83,7 @@ async function table() {
   const view = defineView(shop.orders)
   render(
     <AmountLayer router={router}>
-      <ResourceTable resource={shop.orders} view={view} actions={false} />
+      <ResourceTable resource={shop.orders} view={view} rowActions={false} />
     </AmountLayer>,
   )
   await screen.findByText("A-1")
@@ -190,23 +198,17 @@ describe("agents give and read amounts in minor units as people do", () => {
     expect((await act("Total", "setValue", 8.2)).ok).toBe(true)
     const added = await act("Lines", "add", { id: 9, product: "Washer", price: 0.29, quantity: 1 })
     expect(added.error).toBeUndefined()
-    await userEvent.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(rowOf(1)).toMatchObject({ total: 820, lines: [{ price: 250 }, { price: 29 }] }))
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }))
+    await waitFor(() => expect(rowOf(1)).toMatchObject({ total: 820, lines: [{ id: 1, price: 250 }, { price: 29 }] }))
   })
 
-  test("an action's run and preview", async () => {
+  test("an action's run", async () => {
     const { refund, refunds, orders } = amountShop()
     render(
       <AmountLayer>
         <ResourceActionAgent action={refund} resource={orders} />
       </AmountLayer>,
     )
-    const previewed = await act(refund.id, "preview", { target: { id: 1 }, input: { total: 2.34 } })
-    expect(previewed.error).toBeUndefined()
-    await waitFor(() => {
-      const entry = agent.snapshot().find((item) => item.label === refund.id)
-      expect(JSON.stringify(entry)).toContain('"after":10')
-    })
     const ran = await act(refund.id, "run", { target: { id: 1 }, input: { total: 2.34 } })
     expect(ran.error).toBeUndefined()
     expect(refunds).toEqual([{ total: 234 }])
@@ -219,7 +221,7 @@ describe("agents give and read amounts in minor units as people do", () => {
     const { refund, refunds, rowOf } = amountShop()
     render(
       <AmountLayer>
-        <ActionForm action={refund} target={{ kind: ActionTargetKind.row, row: rowOf(3)! }} />
+        <ActionForm action={refund} on={rowOf(3)!} />
       </AmountLayer>,
     )
     await screen.findByRole("textbox", { name: /^Total/u })
@@ -242,5 +244,117 @@ describe("agents give and read amounts in minor units as people do", () => {
     expect(read.result).toMatchObject({ value: 12.34, formatted: "€12.34", target: 50 })
     const groups = await act("Sales metrics", "value", "By order")
     expect(groups.result).toMatchObject({ value: 12.34, groups: [{ group: "A-1", value: 12.34 }] })
+  })
+})
+
+describe("agents are told of an amount whose currency nothing says", () => {
+  const unknown = "1,234 in minor units, unknown currency"
+
+  test("list, get, export and a refused cell", async () => {
+    const { payments, rowOf } = paymentShop()
+    render(
+      <PaymentLayer>
+        <ResourceTable resource={payments} rowActions={false} />
+      </PaymentLayer>,
+    )
+    await screen.findByText("P-1")
+    const listed = await act("Payments records", "list", {})
+    expect(listed.result).toMatchObject({ rows: [{ amount: 1234 }, { amount: unknown }] })
+    expect((await act("Payments records", "get", { id: 2 })).result).toMatchObject({ amount: unknown })
+    const file = await act("Payments records", "export", { format: "csv" })
+    expect(file.result).toMatchObject({ content: expect.stringContaining(unknown) })
+    expect(JSON.stringify(file.result)).not.toMatch(/12\.34/u)
+    const edited = await act("Payments list", "editCell", "2", "amount", 20)
+    expect(edited.error).toContain("Its currency isn't known: ")
+    expect(rowOf(2).amount).toBe(1234)
+  })
+
+  test("an action's run", async () => {
+    const { refund, refunds, payments } = paymentShop()
+    render(
+      <PaymentLayer>
+        <ResourceActionAgent action={refund} resource={payments} />
+      </PaymentLayer>,
+    )
+    const refused = await act(refund.id, "run", { target: { id: 2 }, input: { amount: 5 } })
+    expect(refused).toMatchObject({ ok: false, error: expect.stringContaining("Its currency isn't known: ") })
+    expect(refunds).toEqual([])
+  })
+})
+
+const asked = () => {
+  const ticket = z.object({ id: z.number(), status: z.string(), reason: z.nullish(z.string()) })
+  const service = memoryService(ticket, {
+    rows: [
+      { id: 1, status: "open" },
+      { id: 2, status: "cancelled", reason: "Late" },
+    ],
+  })
+  const tickets = defineResource("asked-tickets", {
+    one: "Ticket",
+    other: "Tickets",
+    service,
+    title: (row) => String(row.id),
+    fields: {
+      id: data(z.number()),
+      status: text({ label: "Status", required: true, column: { editable: true } }),
+      reason: text({ label: "Reason", required: true, nullable: true, column: { editable: true } }),
+    },
+    hidden: { reason: (values) => values.status !== cancelled },
+  })
+  return { tickets, service }
+}
+
+describe("agents are asked for a field while its rule shows it", () => {
+  const required = "This field is required."
+  const hidden = "reason: the field isn't asked for with these values"
+
+  test("create, update and a cell", async () => {
+    const { tickets, service } = asked()
+    render(
+      <AmountLayer>
+        <ResourceTable resource={tickets} rowActions={false} />
+      </AmountLayer>,
+    )
+    await screen.findByText("cancelled")
+    const create = (values: unknown) => act("Tickets records", "create", { values })
+    expect((await create({ status: "cancelled" })).error).toContain(`reason: ${required}`)
+    expect((await create({ status: "open", reason: "x" })).error).toContain(hidden)
+    expect(service.rows()).toHaveLength(2)
+    expect((await create({ status: "open" })).error).toBeUndefined()
+    const update = (id: number, values: unknown) => act("Tickets records", "update", { id, values })
+    expect((await update(1, { status: "cancelled" })).error).toContain(`reason: ${required}`)
+    expect((await update(1, { reason: "x" })).error).toContain(hidden)
+    expect((await update(2, { status: "open" })).error).toBeUndefined()
+    expect(service.rows()[1]).toEqual({ id: 2, status: "open", reason: "Late" })
+    expect((await act("Tickets list", "editCell", "1", "status", "cancelled")).error).toContain(`Reason: ${required}`)
+    expect((await act("Tickets list", "editCell", "1", "reason", "x")).error).toContain("isn't asked for")
+    expect(service.rows()[0]).toEqual({ id: 1, status: "open" })
+  })
+
+  test("an action's run", async () => {
+    const { tickets } = asked()
+    const sent: unknown[] = []
+    const close = defineAction(tickets, {
+      id: "asked-tickets.close",
+      label: "Close",
+      input: { kind: text({ required: true }), reason: text({ required: true }) },
+      hidden: { reason: (values, { row }) => values.kind !== other || row.id === 2 },
+      run: (_row, input) => {
+        sent.push(input)
+        return Promise.resolve()
+      },
+    })
+    render(
+      <AmountLayer>
+        <ResourceActionAgent action={close} resource={tickets} />
+      </AmountLayer>,
+    )
+    const run = (id: number, input: unknown) => act(close.id, "run", { target: { id }, input })
+    expect((await run(1, { kind: "other" })).error).toContain(required)
+    expect((await run(1, { kind: "late", reason: "x" })).error).toContain(hidden)
+    expect(sent).toEqual([])
+    expect((await run(2, { kind: "other" })).error).toBeUndefined()
+    expect(sent).toEqual([{ kind: "other" }])
   })
 })

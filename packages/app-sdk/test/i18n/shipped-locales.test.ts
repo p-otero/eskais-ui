@@ -5,7 +5,11 @@ import en from "../../locales/en.json"
 import es from "../../locales/es.json"
 import fr from "../../locales/fr.json"
 import pt from "../../locales/pt.json"
-import { checkMessage, dataLabelsOf, defineLocale, flattenCatalog, Gender, type Messages } from "../../src/index.ts"
+import { checkMessage } from "../../src/i18n/format.ts"
+import { dataLabelsOf } from "../../src/index.ts"
+import { defineLocale, type Messages } from "../../src/index.ts"
+import { flattenCatalog } from "../../src/i18n/define-locale.ts"
+import { Gender } from "../../src/i18n/messages.ts"
 
 const translations: Record<string, Messages> = { es, fr, de, pt }
 
@@ -104,6 +108,17 @@ describe.each(Object.entries(translations))("the %s catalog", (code, catalog) =>
     expect(labels.range({ from: 1, to: 20, total: 312, estimate: true })).toMatch(/312/)
     expect(labels.removed(2, "Items")).toMatch(/2/)
   })
+})
+
+test.each([
+  { code: "en", messages: en, words: ["Create product", "Save changes"] },
+  { code: "es", messages: es, words: ["Crear product", "Guardar cambios"] },
+  { code: "fr", messages: fr, words: ["Créer product", "Enregistrer les modifications"] },
+  { code: "de", messages: de, words: ["Product anlegen", "Änderungen speichern"] },
+  { code: "pt", messages: pt, words: ["Criar product", "Guardar alterações"] },
+])("a form's submit button in $code", ({ code, messages, words }) => {
+  const labels = dataLabelsOf(defineLocale(code, { messages }))
+  expect([labels.createRecord("Product"), labels.saveChanges]).toEqual(words)
 })
 
 describe("gender", () => {

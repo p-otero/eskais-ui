@@ -1,4 +1,11 @@
-type DiffLineKind = "context" | "added" | "removed"
+import { SequenceAlgorithm } from "@/lib/diff-sequence"
+
+export const DiffLineKind = {
+  context: "context",
+  added: "added",
+  removed: "removed",
+} as const
+export type DiffLineKind = (typeof DiffLineKind)[keyof typeof DiffLineKind]
 
 /** One line of a diff. `oldLine` and `newLine` count from 1; a removed line has no `newLine`, an added one no `oldLine`. */
 type DiffLine = {
@@ -25,10 +32,17 @@ type DiffHunk = {
  *   by accident; the most readable for code. Falls back to Myers where nothing is rare.
  * - `myers`: the shortest edit script, as `diff` and `git diff --minimal` give.
  */
-type DiffAlgorithm = "histogram" | "myers"
+export const DiffAlgorithm = SequenceAlgorithm
+export type DiffAlgorithm = SequenceAlgorithm
 
 /** `all` ignores every space and tab, `change` treats runs of whitespace as one, `trailing` ignores it at line ends. */
-type IgnoreWhitespace = "none" | "all" | "change" | "trailing"
+export const IgnoreWhitespace = {
+  none: "none",
+  all: "all",
+  change: "change",
+  trailing: "trailing",
+} as const
+export type IgnoreWhitespace = (typeof IgnoreWhitespace)[keyof typeof IgnoreWhitespace]
 
 type DiffOptions = {
   algorithm?: DiffAlgorithm
@@ -46,7 +60,12 @@ type DiffOptions = {
   maxCost?: number
 }
 
-type DiffStatus = "ok" | "binary" | "too-large"
+export const DiffStatus = {
+  ok: "ok",
+  binary: "binary",
+  tooLarge: "too-large",
+} as const
+export type DiffStatus = (typeof DiffStatus)[keyof typeof DiffStatus]
 
 type TextDiff = {
   status: DiffStatus
@@ -57,7 +76,14 @@ type TextDiff = {
   newLineCount: number
 }
 
-type FileStatus = "added" | "deleted" | "modified" | "renamed" | "copied"
+export const FileStatus = {
+  added: "added",
+  deleted: "deleted",
+  modified: "modified",
+  renamed: "renamed",
+  copied: "copied",
+} as const
+export type FileStatus = (typeof FileStatus)[keyof typeof FileStatus]
 
 type FileDiff = {
   /** `null` for a new file. */
@@ -83,19 +109,10 @@ type FileDiff = {
 /** Character ranges `[start, end)` of a line that changed against its counterpart. */
 type IntralineRanges = readonly (readonly [number, number])[]
 
-type IntralineMode = "word" | "char"
+export const IntralineMode = {
+  word: "word",
+  char: "char",
+} as const
+export type IntralineMode = (typeof IntralineMode)[keyof typeof IntralineMode]
 
-export type {
-  DiffAlgorithm,
-  DiffHunk,
-  DiffLine,
-  DiffLineKind,
-  DiffOptions,
-  DiffStatus,
-  FileDiff,
-  FileStatus,
-  IgnoreWhitespace,
-  IntralineMode,
-  IntralineRanges,
-  TextDiff,
-}
+export type { DiffHunk, DiffLine, DiffOptions, FileDiff, IntralineRanges, TextDiff }

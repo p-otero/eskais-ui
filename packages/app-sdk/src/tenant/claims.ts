@@ -7,9 +7,8 @@ function claimsOf(session: Session | undefined): unknown {
 }
 
 /**
- * Tenants from the session's claims (`permissions.session({ claims })`, a JWT's payload): `list` and `member` read
- * them, so a server checks membership without a request. Pair it with `definePermissions`' `roles(claims, tenant)`
- * for the roles each tenant gives.
+ * Tenants from the session's claims (a JWT's payload): `list` and `member` read them, so a server checks membership
+ * without a request. Pair it with `defineApp`'s `roles(user, tenant)` for the roles each tenant gives.
  */
 export function claimTenants<Claims, T extends TenantRecord = TenantRecord>(
   read: (claims: Claims) => readonly T[] | undefined,

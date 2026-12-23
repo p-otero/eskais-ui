@@ -1,4 +1,4 @@
-import { valuesOf, type FilterLeaf, type FilterNode, type FilterScalar } from "@/lib/filter-ast"
+import { type FilterLeaf, type FilterNode, FilterOp, type FilterScalar, valuesOf } from "@/lib/filter-ast"
 import { checked, jsonAst, type JsonScalar, type SerializeOptions } from "@/lib/filter-serializers"
 
 type GraphqlWhereOptions = SerializeOptions & {
@@ -53,26 +53,27 @@ function scalar(leaf: FilterLeaf, value: FilterScalar, options: GraphqlWhereOpti
 }
 
 function hasuraLeaf(leaf: FilterLeaf, options: GraphqlWhereOptions): GraphqlWhere {
-  if (leaf.op === "isNull") return nest(leaf.field, { _is_null: leaf.value === true })
-  if (leaf.op === "contains" || leaf.op === "startsWith" || leaf.op === "endsWith") {
+  if (leaf.op === FilterOp.isNull) return nest(leaf.field, { _is_null: leaf.value === true })
+  if (leaf.op === FilterOp.contains || leaf.op === FilterOp.startsWith || leaf.op === FilterOp.endsWith) {
     const text = likeText(String(leaf.value))
-    const pattern = leaf.op === "contains" ? `%${text}%` : leaf.op === "startsWith" ? `${text}%` : `%${text}`
+    const pattern =
+      leaf.op === FilterOp.contains ? `%${text}%` : leaf.op === FilterOp.startsWith ? `${text}%` : `%${text}`
     return nest(leaf.field, { [options.caseInsensitive === false ? "_like" : "_ilike"]: pattern })
   }
   const value =
-    leaf.op === "in" || leaf.op === "nin"
+    leaf.op === FilterOp.in || leaf.op === FilterOp.nin
       ? valuesOf(leaf).map((item) => scalar(leaf, item, options))
       : scalar(leaf, leaf.value, options)
   return nest(leaf.field, { [hasuraOps[leaf.op]]: value })
 }
 
 function prismaLeaf(leaf: FilterLeaf, options: GraphqlWhereOptions): GraphqlWhere {
-  if (leaf.op === "isNull") return nest(leaf.field, leaf.value === true ? { equals: null } : { not: null })
+  if (leaf.op === FilterOp.isNull) return nest(leaf.field, leaf.value === true ? { equals: null } : { not: null })
   const value =
-    leaf.op === "in" || leaf.op === "nin"
+    leaf.op === FilterOp.in || leaf.op === FilterOp.nin
       ? valuesOf(leaf).map((item) => scalar(leaf, item, options))
       : scalar(leaf, leaf.value, options)
-  const text = leaf.op === "contains" || leaf.op === "startsWith" || leaf.op === "endsWith"
+  const text = leaf.op === FilterOp.contains || leaf.op === FilterOp.startsWith || leaf.op === FilterOp.endsWith
   const condition: GraphqlWhere = { [prismaOps[leaf.op]]: value }
   if (text && options.caseInsensitive !== false) condition.mode = "insensitive"
   return nest(leaf.field, condition)

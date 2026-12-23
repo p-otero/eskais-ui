@@ -1,8 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react"
 import { createAgent } from "@ui-sdk/react/agent"
 import type { ReactNode } from "react"
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
-import type { LegendPayload, TooltipPayloadEntry } from "recharts"
+import { Bar, BarChart, CartesianGrid, type LegendPayload, type TooltipPayloadEntry, XAxis } from "recharts"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
 import { chartStyleSheet, chartSwatchColor, formatChartValue, type ChartConfig } from "@/lib/chart-config"
@@ -18,6 +17,7 @@ import { ChartContext } from "@/components/ui/chart-context"
 
 import { ChartsSection } from "../apps/showcase/src/sections/charts"
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -297,9 +297,7 @@ describe("a full chart", () => {
 
   test("agents see the data table by name and no unnamed entries", async () => {
     await renderChart()
-    const entries = agent
-      .snapshot()
-      .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")
+    const entries = agent.snapshot().filter(isOnPage)
     for (const item of entries) expect(item.label, `${item.component} ${item.ref} has no name`).toBeTruthy()
     expect(entries.map((item) => item.label)).toContain("Visitors by month")
   })
@@ -314,9 +312,7 @@ describe("the showcase charts", () => {
     }
     expect(await axeViolations(container)).toEqual([])
 
-    const entries = agent
-      .snapshot()
-      .filter((item) => !item.offPage && item.component !== "more" && item.component !== "closed")
+    const entries = agent.snapshot().filter(isOnPage)
     for (const item of entries) expect(item.label, `${item.component} ${item.ref} has no name`).toBeTruthy()
     const labels = entries.map((item) => item.label)
     for (const label of ["Device", "Show data", "Visitors by device and month", "Visitors by browser in June"]) {

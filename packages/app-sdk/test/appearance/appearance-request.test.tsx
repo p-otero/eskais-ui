@@ -11,16 +11,11 @@ vi.mock("next/headers", () => ({
 }))
 
 const { readAppearance } = await import("../../src/next/server/index.ts")
-const { SettingsHydration, useAppearance } = await import("../../src/react/index.ts")
-const {
-  AppearanceColorScheme,
-  AppearanceDensity,
-  AppearanceRadius,
-  AppearanceTheme,
-  cookiePreferences,
-  defineAppearance,
-  memoryPreferences,
-} = await import("../../src/index.ts")
+const { SettingsHydration, useAppearance } = await import("../../src/react/entry/settings.ts")
+const { AppearanceColorScheme, AppearanceDensity, AppearanceTheme, defineAppearance } =
+  await import("../../src/appearance/appearance.ts")
+const { cookiePreferences, memoryPreferences } = await import("../../src/entry/settings.ts")
+const { AppearanceRadius } = await import("../../src/appearance/appearance-core.ts")
 
 const cookieOf = (value: unknown) => ({ name: "", value: encodeURIComponent(JSON.stringify(value)) })
 

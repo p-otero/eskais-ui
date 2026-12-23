@@ -2,20 +2,26 @@ import { assumeType } from "@/lib/narrow"
 import {
   capPageSize,
   capPageSizes,
-  pageRange,
-  pageStatusLabels,
-  resolveNavigation,
-  totalOf,
   type Navigation,
   type NavigationMode,
+  pageRange,
   type PageRequest,
   type PageResult,
   type PageSource,
+  pageStatusLabels,
   type PageStatusLabels,
+  resolveNavigation,
+  SortDirection,
   type SortSpec,
+  SourcePosition,
+  totalOf,
 } from "@/lib/page-source"
 
 /** The shape of `url-state`'s adapters; any object with these three methods works. */
+/** `multi` lets Shift+click add a field to the sort; `single` replaces it. */
+export const SortMode = { single: "single", multi: "multi" } as const
+export type SortMode = (typeof SortMode)[keyof typeof SortMode]
+
 type UrlAdapterLike = {
   read(): URLSearchParams
   write(params: URLSearchParams, options: { replace: boolean }): void
@@ -31,13 +37,18 @@ type PageCodecLike<F> = {
   owns(name: string): boolean
 }
 
-type UrlHistory = "replace" | "push" | "push-page"
+export const UrlHistory = {
+  replace: "replace",
+  push: "push",
+  pushPage: "push-page",
+} as const
+export type UrlHistory = (typeof UrlHistory)[keyof typeof UrlHistory]
 
 type PageControllerOptions<F> = {
   filter?: F
   sort?: readonly SortSpec[]
   /** `"multi"` lets `toggleSort(field, { additive: true })` (Shift+click) add a field. Default `"single"`. */
-  sortMode?: "single" | "multi"
+  sortMode?: SortMode
   pageSize?: number
   pageSizes?: readonly number[]
   navigation?: NavigationMode
@@ -111,7 +122,7 @@ function createPageController<T, F>(
   options: PageControllerOptions<F> = {},
 ): PageController<F> {
   const { capabilities } = source
-  const cursorMode = capabilities.position === "cursor"
+  const cursorMode = capabilities.position === SourcePosition.cursor
   const labels = { ...pageStatusLabels, ...options.labels }
   const pageSizes = capPageSizes(options.pageSizes ?? [10, 25, 50, 100], capabilities)
   // Workaround: a controller without `filter` starts unfiltered; filters are records of optional fields, which `F` doesn't state.
@@ -161,7 +172,7 @@ function createPageController<T, F>(
     const paged =
       (previous.page !== state.page || previous.cursor !== state.cursor) &&
       same([previous.filter, previous.sort, previous.size], [state.filter, state.sort, state.size])
-    url.adapter.write(next, { replace: history === "replace" || (history === "push-page" && !paged) })
+    url.adapter.write(next, { replace: history === UrlHistory.replace || (history === UrlHistory.pushPage && !paged) })
   }
 
   const set = (patch: Partial<Omit<PageControllerState<F>, "request">>, { url = true } = {}) => {
@@ -234,8 +245,8 @@ function createPageController<T, F>(
     },
     toggleSort(field, { additive = false, direction } = {}) {
       const current = state.sort.find((spec) => spec.field === field)
-      const flipped = direction ?? (current?.direction === "asc" ? "desc" : "asc")
-      if (options.sortMode === "multi" && additive) {
+      const flipped = direction ?? (current?.direction === SortDirection.asc ? "desc" : "asc")
+      if (options.sortMode === SortMode.multi && additive) {
         const sort = current
           ? state.sort.map((spec) => (spec.field === field ? { field, direction: flipped } : spec))
           : [...state.sort, { field, direction: direction ?? "asc" }]
@@ -313,4 +324,4 @@ function createPageController<T, F>(
 }
 
 export { createPageController }
-export type { PageCodecLike, PageController, PageControllerOptions, PageControllerState, UrlAdapterLike, UrlHistory }
+export type { PageCodecLike, PageController, PageControllerOptions, PageControllerState, UrlAdapterLike }

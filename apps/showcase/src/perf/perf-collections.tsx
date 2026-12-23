@@ -13,6 +13,9 @@ import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
 import { generateTasks } from "../../../../test/fixtures/agent-tasks"
 import { simulatedLines } from "../sections/log-fixtures"
+import type { DataTableNavigation } from "@/components/ui/data-table-parts"
+import type { Virtualize } from "@/components/ui/virtual-rows"
+import { BoardView } from "@/lib/agent-task-board-model"
 
 type Row = { id: string; title: string; from: string }
 
@@ -24,7 +27,7 @@ function makeRows(count: number): Row[] {
   }))
 }
 
-function ListScenario({ count, virtualize }: { count: number; virtualize: "auto" | false }) {
+function ListScenario({ count, virtualize }: { count: number; virtualize: Virtualize }) {
   const rows = makeRows(count)
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -66,7 +69,7 @@ const columns: DataTableColumn<Deployment>[] = [
   { id: "minutes", header: "Build minutes", cell: (row) => row.minutes, sortValue: (row) => row.minutes, align: "end" },
 ]
 
-function TableScenario({ navigation }: { navigation?: "rows" | "cells" }) {
+function TableScenario({ navigation }: { navigation?: DataTableNavigation }) {
   return (
     <DataTable
       label="Deployments"
@@ -137,7 +140,7 @@ function SidebarScenario() {
 
 const boardTasks = generateTasks(200)
 
-function BoardScenario({ view }: { view: "board" | "table" }) {
+function BoardScenario({ view }: { view: typeof BoardView.board | typeof BoardView.table }) {
   return <AgentTaskBoard mode="live" tasks={boardTasks} timeZone="UTC" defaultView={view} detailPresentation="dialog" />
 }
 

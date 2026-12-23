@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { EmptyTitle } from "@/components/ui/empty"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -230,9 +231,7 @@ test("the board has no axe violations, expanded or collapsed", async () => {
 test("an agent can find every column and toggle, and collapse and expand a column by name", async () => {
   render(<Sprint />)
   await tick()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

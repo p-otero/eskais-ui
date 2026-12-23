@@ -1,31 +1,27 @@
 import { QueryClient } from "@tanstack/react-query"
 import { act, render, renderHook, screen, waitFor } from "@testing-library/react"
-import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useState, useSyncExternalStore, type ReactNode } from "react"
 import { describe, expect, test, vi } from "vitest"
 import { z } from "zod"
 
 import {
-  createSession,
-  defineLive,
+  data,
+  defineApp,
   defineResource,
-  defineTenant,
   HttpMethod,
-  LiveEventType,
   memoryRouter,
   restService,
-  TenantLocation,
-  tenantOf,
-  type LiveSink,
+  textField,
   type Session,
 } from "../../src/index.ts"
-import {
-  DataLayer,
-  useLive,
-  useResourceList,
-  useResourceMutations,
-  useSession,
-  useTenant,
-} from "../../src/react/index.ts"
+import { defineLive, LiveEventType, type LiveSink } from "../../src/entry/live.ts"
+import { defineTenant, TenantLocation } from "../../src/entry/settings.ts"
+import { tenantOf } from "../../src/session/scope.ts"
+import { DataLayer, useResourceList, useResourceMutations } from "../../src/react/index.ts"
+import { useLive } from "../../src/react/entry/live.ts"
+import { useSession } from "../../src/react/data-layer.tsx"
+import { useTenant } from "../../src/react/entry/settings.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const order = z.object({ id: z.number(), tenant: z.string(), title: z.string() })
 type Order = z.infer<typeof order>
@@ -65,22 +61,26 @@ const rowsOf = (tenant: string) => [
   { id: 2, tenant, title: `${tenant} order 2` },
 ]
 
-function liveSession(initial: string) {
+const app = defineApp()
+const member = { id: "u1" }
+
+function liveTenant(initial: string) {
   let tenant = initial
   const listeners = new Set<() => void>()
-  const session: Session = {
-    user: { id: "u1" },
-    get tenant() {
-      return tenant
-    },
-    can: () => true,
-    subscribe(listener) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
+  const subscribe = (listener: () => void) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  }
+  function Layer({ client, children }: { client: QueryClient; children: ReactNode }) {
+    const active = useSyncExternalStore(subscribe, () => tenant)
+    return (
+      <DataLayer client={client} app={app} user={member} tenant={active}>
+        {children}
+      </DataLayer>
+    )
   }
   return {
-    session,
+    Layer,
     switchTo(next: string) {
       tenant = next
       for (const listener of listeners) listener()
@@ -99,12 +99,16 @@ const tenants = defineTenant({
 
 function setup() {
   const server = backend()
-  const orders = defineResource<Order>()({
-    key: "orders",
-    label: { one: "Order", other: "Orders" },
-    schema: order,
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service: restService<Order, number>("/api/orders", { fetch: server.fetch, tenant: tenants }),
     title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      tenant: textField(),
+      title: textField(),
+    },
   })
   const frames: { tenant: string | undefined; rows: string[] }[] = []
   function Orders() {
@@ -131,12 +135,12 @@ function expectNoLeak(frames: readonly { tenant: string | undefined; rows: reado
 describe("switching tenants mid-request never shows the other tenant's rows", () => {
   test("a list in flight is cancelled, its late answer dropped, and no frame mixes tenants", async () => {
     const { server, frames, Orders } = setup()
-    const live = liveSession("acme")
+    const live = liveTenant("acme")
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <DataLayer client={client} session={live.session}>
+      <live.Layer client={client}>
         <Orders />
-      </DataLayer>,
+      </live.Layer>,
     )
     await waitFor(() => expect(server.pending).toHaveLength(1))
     act(() => server.take("acme").answer(rowsOf("acme")))
@@ -162,12 +166,12 @@ describe("switching tenants mid-request never shows the other tenant's rows", ()
 
   test("switching back reads again instead of showing what the tenant read before", async () => {
     const { server, frames, Orders } = setup()
-    const live = liveSession("acme")
+    const live = liveTenant("acme")
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     render(
-      <DataLayer client={client} session={live.session}>
+      <live.Layer client={client}>
         <Orders />
-      </DataLayer>,
+      </live.Layer>,
     )
     await waitFor(() => expect(server.pending).toHaveLength(1))
     act(() => server.take("acme").answer(rowsOf("acme")))
@@ -186,7 +190,7 @@ describe("switching tenants mid-request never shows the other tenant's rows", ()
 
   test("a save that answers after the switch never writes into the new tenant's rows", async () => {
     const { server, orders, frames, Orders } = setup()
-    const live = liveSession("acme")
+    const live = liveTenant("acme")
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     let save: ReturnType<typeof useResourceMutations<Order, number, Record<string, unknown>>> | undefined
     function Saver() {
@@ -194,10 +198,10 @@ describe("switching tenants mid-request never shows the other tenant's rows", ()
       return null
     }
     render(
-      <DataLayer client={client} session={live.session}>
+      <live.Layer client={client}>
         <Orders />
         <Saver />
-      </DataLayer>,
+      </live.Layer>,
     )
     await waitFor(() => expect(server.pending).toHaveLength(1))
     act(() => server.take("acme").answer(rowsOf("acme")))
@@ -230,13 +234,13 @@ describe("switching tenants mid-request never shows the other tenant's rows", ()
       useLive(live)
       return null
     }
-    const session = liveSession("acme")
+    const session = liveTenant("acme")
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } })
     render(
-      <DataLayer client={client} session={session.session}>
+      <session.Layer client={client}>
         <Orders />
         <Live />
-      </DataLayer>,
+      </session.Layer>,
     )
     await waitFor(() => expect(server.pending).toHaveLength(1))
     act(() => server.take("acme").answer(rowsOf("acme")))
@@ -279,28 +283,24 @@ describe("useTenant", () => {
     function Wrapper({ children }: { children: ReactNode }) {
       const path = useSyncExternalStore(router.subscribe, () => router.location().pathname)
       const tenant = pathTenants.fromUrl(path)
-      const session = useMemo(() => createSession({ user: { id: "u1" }, tenant }), [tenant])
       return (
-        <DataLayer client={client} session={session} router={router}>
+        <DataLayer client={client} app={app} user={member} tenant={tenant} router={router}>
           {children}
         </DataLayer>
       )
     }
     const { result } = renderHook(() => useTenant(pathTenants), { wrapper: Wrapper })
-    expect(result.current.checkSwitch("globex")).toEqual({ allowed: false, reason: "Loading workspaces…" })
+    expect(result.current.checkSwitch("globex")).toEqual(denied("Loading workspaces…"))
     await waitFor(() => expect(result.current.tenants).toHaveLength(3))
     expect(result.current.active).toEqual({ id: "acme", name: "Acme" })
-    expect(await result.current.switchTo("initech")).toEqual({ allowed: false, reason: "Initech is suspended." })
-    expect(await result.current.switchTo("umbrella")).toEqual({
-      allowed: false,
-      reason: "no workspace is named umbrella",
-    })
+    expect(await result.current.switchTo("initech")).toEqual(denied("Initech is suspended."))
+    expect(await result.current.switchTo("umbrella")).toEqual(denied("no workspace is named umbrella"))
     expect(change).not.toHaveBeenCalled()
-    expect(await result.current.switchTo("acme")).toBe(true)
+    expect(await result.current.switchTo("acme")).toEqual(allowed)
     expect(router.entries).toHaveLength(1)
 
     await act(async () => {
-      expect(await result.current.switchTo("Globex")).toBe(true)
+      expect(await result.current.switchTo("Globex")).toEqual(allowed)
     })
     expect(cancel).toHaveBeenCalledWith({ queryKey: ["app-sdk"] })
     expect(change.mock.calls.map(([id, context]) => [id, context.session?.tenant])).toEqual([["globex", "acme"]])
@@ -311,15 +311,14 @@ describe("useTenant", () => {
 
   test("create refuses without create, and adds the new tenant to the list", async () => {
     const client = new QueryClient()
-    const session = createSession({ user: { id: "u1" }, tenant: "acme" })
     const wrapper = ({ children }: { children: ReactNode }) => (
-      <DataLayer client={client} session={session} router={memoryRouter("/")}>
+      <DataLayer client={client} app={app} user={member} tenant="acme" router={memoryRouter("/")}>
         {children}
       </DataLayer>
     )
     const { result } = renderHook(() => useTenant(tenants), { wrapper })
     await waitFor(() => expect(result.current.tenants).toHaveLength(2))
-    expect(result.current.checkCreate()).toEqual({ allowed: false, reason: "this app doesn't create workspaces" })
+    expect(result.current.checkCreate()).toEqual(denied("this app doesn't create workspaces"))
     await expect(result.current.create({ name: "Initech" })).rejects.toThrow(
       "create isn't available: this app doesn't create workspaces.",
     )
@@ -352,7 +351,7 @@ describe("useTenant", () => {
     )
     const listing = defineTenant({ location: { kind: TenantLocation.session }, list })
     const client = new QueryClient()
-    const live = liveSession("acme")
+    const live = liveTenant("acme")
     function Probe() {
       const state = useTenant(listing)
       const [seen] = useState(() => new Set<number>())
@@ -360,9 +359,9 @@ describe("useTenant", () => {
       return <p>{`${state.activeId ?? ""}:${state.tenants?.length ?? "…"}`}</p>
     }
     render(
-      <DataLayer client={client} session={live.session}>
+      <live.Layer client={client}>
         <Probe />
-      </DataLayer>,
+      </live.Layer>,
     )
     await screen.findByText("acme:2")
     act(() => live.switchTo("globex"))

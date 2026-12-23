@@ -5,12 +5,13 @@ import { expect, test, vi } from "vitest"
 import { AgentTaskBoard } from "@/components/ui/agent-task-board"
 
 import { GENERATED_AT, sampleTasks } from "./fixtures/agent-tasks"
+import { isOnPage } from "./agent-snapshot"
+import { isComponent } from "./agent-snapshot"
 
 let approve = false
 const agent = createAgent({ allow: (step) => !step.confirm || approve })
 const tick = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-const onPage = () =>
-  agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+const onPage = () => agent.snapshot().filter(isOnPage)
 const detailId = () => document.querySelector("[data-task-detail]")?.getAttribute("data-task-id")
 
 test("with the detail dialog open, an agent reads it, opens a thread, uses board actions and closes it", async () => {
@@ -35,7 +36,7 @@ test("with the detail dialog open, an agent reads it, opens a thread, uses board
   for (const label of ["Search tasks", "Profile", "View", "Open T-015 Review the agent approval flow"]) {
     expect(labels).not.toContain(label)
   }
-  const dialog = components.find((entry) => entry.component === "dialog")
+  const dialog = components.find(isComponent("dialog"))
   expect(dialog?.buttons).toContain("Close task details")
 
   const read = await agent.act({

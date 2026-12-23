@@ -1,24 +1,35 @@
 import {
-  ActionScope,
-  ActionTargetKind,
   Align,
-  belongsTo,
-  ColumnKind,
+  data,
   defineAction,
+  defineBulkAction,
   defineLocale,
   defineNav,
   defineResource,
-  FilterKind,
+  defineValues,
+  Filter,
   MobileSlot,
+  MoneyUnits,
   navItem,
   restService,
   SortDirection,
+  TextFormat,
 } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { ShoppingCartIcon, UsersIcon } from "lucide-react"
 import { z } from "zod"
 
+import { choice, date, flag, money, relation, text } from "@/components/ui/fields"
 import { Tone } from "@/lib/tone"
+
+const euros = { currency: "EUR", units: MoneyUnits.major } as const
+
+const orderStatus = defineValues({
+  pending: { label: "Pending", tone: Tone.warning },
+  paid: { label: "Paid", tone: Tone.info },
+  shipped: { label: "Shipped", tone: Tone.success },
+  cancelled: { label: "Cancelled", tone: Tone.neutral },
+})
 
 const customer = z.object({ id: z.number(), name: z.string().min(1), email: z.email() })
 type Customer = z.infer<typeof customer>
@@ -27,7 +38,7 @@ const order = z.object({
   id: z.number(),
   number: z.string().min(1),
   customerId: z.number(),
-  status: z.enum(["pending", "paid", "shipped", "cancelled"]),
+  status: z.enum(orderStatus.values),
   total: z.number(),
   deliverOn: z.iso.date(),
   notes: z.string(),
@@ -35,61 +46,70 @@ const order = z.object({
 })
 export type Order = z.infer<typeof order>
 
-export const customers = defineResource<Customer>()({
-  key: "customers",
-  label: { one: "Customer", other: "Customers" },
-  icon: UsersIcon,
-  schema: customer,
+export const customers = defineResource("customers", {
+  one: "Customer",
+  other: "Customers",
   service: restService<Customer, number>("/api/customers"),
   title: (row) => row.name,
-  columns: [{ key: "name", sortable: true }, { key: "email" }],
+  fields: {
+    id: data(z.number()),
+    name: text({ label: "Name", required: true, sortable: true }),
+    email: text({ label: "Email", required: true, format: TextFormat.email }),
+  },
+  icon: UsersIcon,
 })
 
-export const orders = defineResource<Order>()({
-  key: "orders",
-  label: { one: "Order", other: "Orders" },
-  icon: ShoppingCartIcon,
-  schema: order,
+export const orders = defineResource("orders", {
+  one: "Order",
+  other: "Orders",
   service: restService<Order, number>("/api/orders"),
   title: (row) => row.number,
-  relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
-  columns: [
-    { key: "number", sortable: true, mobile: MobileSlot.title },
-    { key: "customer", mobile: MobileSlot.description },
-    {
-      key: "status",
-      as: ColumnKind.status,
-      tones: { pending: Tone.warning, paid: Tone.info, shipped: Tone.success, cancelled: Tone.neutral },
-    },
-    { key: "total", as: ColumnKind.currency, align: Align.end, sortable: true, mobile: MobileSlot.meta },
-    { key: "deliverOn", as: ColumnKind.date, sortable: true },
-  ],
-  filters: [{ key: "status", as: FilterKind.multiSelect }, { key: "customer" }],
+  fields: {
+    id: data(z.number()),
+    number: text({ label: "Number", required: true, sortable: true, column: { mobile: MobileSlot.title } }),
+    customerId: relation(() => customers, {
+      label: "Customer",
+      required: true,
+      show: "name",
+      load: true,
+      filter: true,
+      column: { mobile: MobileSlot.description },
+    }),
+    status: choice(orderStatus, { label: "Status", required: true, filter: Filter.multiple }),
+    total: money({
+      ...euros,
+      label: "Total",
+      required: true,
+      sortable: true,
+      column: { align: Align.end, mobile: MobileSlot.meta },
+    }),
+    deliverOn: date({ label: "Delivery", required: true, sortable: true }),
+    notes: text({ label: "Notes", column: false }),
+    gift: flag({ label: "Gift", column: false }),
+  },
   defaultSort: [{ field: "number", direction: SortDirection.desc }],
+  icon: ShoppingCartIcon,
   shortcuts: { create: "n" },
 })
 
-export const markPaid = defineAction<Order>({
+export const markPaid = defineBulkAction(orders, {
   id: "orders.markPaid",
   label: "Mark as paid",
-  resource: orders,
-  scope: [ActionScope.row, ActionScope.bulk],
   confirm: { title: "Mark as paid?" },
-  run: async (target, _input, { signal }) => {
-    const rows =
-      target.kind === ActionTargetKind.row ? [target.row] : target.kind === ActionTargetKind.rows ? target.rows : []
-    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: "paid" }, { signal })))
+  batch: async (rows, _input, { signal }) => {
+    await Promise.all(rows.map((row) => orders.service.update(row.id, { status: orderStatus.values.paid }, { signal })))
   },
 })
 
-export const refund = defineAction({
+export const refund = defineAction(orders, {
   id: "orders.refund",
   label: "Refund",
-  resource: orders,
-  scope: [ActionScope.row],
-  input: z.object({ amount: z.number().positive(), reason: z.string().min(1) }),
+  input: {
+    amount: money({ ...euros, label: "Amount", required: true, schema: z.number().positive() }),
+    reason: text({ label: "Reason", required: true }),
+  },
   run: () => Promise.resolve(),
 })
 
 export const nav = defineNav({ items: [navItem(orders), navItem(customers)] })
-export const locale = defineLocale("es", { base: es, currency: "EUR" })
+export const locale = defineLocale("es", { base: es })

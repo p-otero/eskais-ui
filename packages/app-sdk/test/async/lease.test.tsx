@@ -4,18 +4,11 @@ import { StrictMode, type ReactNode } from "react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 
 import es from "../../locales/es.json"
-import {
-  appError,
-  createLease,
-  createSession,
-  defineLocale,
-  ErrorReason,
-  LeaseStatus,
-  ServiceFailure,
-  type LeaseOptions,
-  type Session,
-} from "../../src/index.ts"
-import { DataLayer, useLease } from "../../src/react/index.ts"
+import { appError, defineApp, defineLocale, ErrorReason, ServiceFailure } from "../../src/index.ts"
+import { createLease } from "../../src/async/lease.ts"
+import { LeaseStatus, type LeaseOptions } from "../../src/entry/live.ts"
+import { DataLayer } from "../../src/react/index.ts"
+import { useLease } from "../../src/react/entry/live.ts"
 
 const failure = (reason: ErrorReason) => new ServiceFailure(appError(reason))
 
@@ -106,14 +99,15 @@ describe("createLease", () => {
 
 describe("useLease", () => {
   const locale = defineLocale("es", { base: es })
-  const signedIn = createSession({ user: { id: 1 } })
+  const signedIn = { id: 1 }
 
-  function wrapperWith(session: () => Session) {
+  function wrapperWith(user: () => unknown) {
     const client = new QueryClient()
+    const app = defineApp()
     return function Wrapper({ children }: { children: ReactNode }) {
       return (
         <StrictMode>
-          <DataLayer client={client} locale={locale} session={session()}>
+          <DataLayer client={client} locale={locale} app={app} user={user()}>
             {children}
           </DataLayer>
         </StrictMode>
@@ -139,9 +133,9 @@ describe("useLease", () => {
 
   test("a new key swaps the lock, and signing out gives it back", async () => {
     const calls = server()
-    let session: Session = signedIn
+    let user: unknown = signedIn
     const { result, rerender } = renderHook(({ id }) => useLease({ ...calls, key: id }), {
-      wrapper: wrapperWith(() => session),
+      wrapper: wrapperWith(() => user),
       initialProps: { id: 1 },
     })
     await act(() => vi.advanceTimersByTimeAsync(0))
@@ -149,7 +143,7 @@ describe("useLease", () => {
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(calls.start).toHaveBeenCalledTimes(2)
     expect(calls.end).toHaveBeenCalledTimes(1)
-    session = createSession({ user: null })
+    user = null
     rerender({ id: 2 })
     await act(() => vi.advanceTimersByTimeAsync(0))
     expect(calls.end).toHaveBeenCalledTimes(2)

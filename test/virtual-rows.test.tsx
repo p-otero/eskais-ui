@@ -4,6 +4,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 
 import { useVirtualRows } from "@/components/ui/virtual-rows"
 
+const SCROLL = "scroll"
+const GAP = "gap"
+
 const ROW = 50
 const VIEW = 500
 const keyAt = (index: number) => `row-${String(index)}`
@@ -66,7 +69,7 @@ function Rows({ count = 1000 }: { count?: number }) {
   })
   const run = (event: MouseEvent<HTMLButtonElement>) => {
     const index = Number(event.currentTarget.value)
-    if (event.currentTarget.name === "scroll") virtual.scrollToIndex(index)
+    if (event.currentTarget.name === SCROLL) virtual.scrollToIndex(index)
     else virtual.renderNow(index)
   }
   return (
@@ -81,7 +84,7 @@ function Rows({ count = 1000 }: { count?: number }) {
       </button>
       <ul ref={anchor}>
         {segments.map((segment) =>
-          segment.type === "gap" ? (
+          segment.type === GAP ? (
             <li key={segment.key} aria-hidden style={{ height: segment.size }} />
           ) : (
             <li key={segment.key} data-index={segment.index} ref={measureElement}>

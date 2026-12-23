@@ -40,7 +40,7 @@ let skyNow = Date.now()
 
 function subscribeSkyTime(changed: () => void) {
   const tick = () => {
-    if (document.visibilityState === "hidden") return
+    if (document.hidden) return
     skyNow = Date.now()
     changed()
   }

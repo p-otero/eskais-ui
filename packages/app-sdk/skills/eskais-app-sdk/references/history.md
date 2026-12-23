@@ -2,8 +2,9 @@
 
 App SDK never records history. The backend does: an audit table, a revision log, a third-party service. `audit.history` tells the front where to read one record's revisions, newest first, and the blocks show them:
 
-- `ResourceTable` rows get "View history", a dialog with the timeline;
+- a `ResourceTable` whose rows open no page gets "View history" in the row's menu, a dialog with the timeline; `ResourceAction.history` in `rowActions` adds it to any other;
 - `ResourceDetail` gets a History tab;
+- a `ResourceTable` whose rows open no page gets "View history" in the row's menu, a dialog with the timeline; `ResourceAction.history` in `rowActions` adds it to any other;
 - `ResourceHistory` is the timeline on its own, and `useResourceHistory` the feed for your own.
 
 Don't write a history table, a diff, a "changed by" list or an approval log by hand. Map the backend's answer to a `Revision` once, in the source. An entry is a change ("Ana Ruiz changed Status"), an action someone did ("Leo Gil rejected it") or both, and one timeline mixes them.
@@ -55,7 +56,7 @@ The timeline reads "Leo Gil rejected it", its step, when, and the comment under 
 - A backend that writes its own sentences ("cancelled shipment 7") needs only `message`. It shows in the backend's language.
 - An entry with no `actor` is by "Someone". When those are the system's, word it for the resource: `resources.contracts.history.someone: "System"`.
 - An action may carry `changes` or a `snapshot` too: it then opens to the fields. One with neither doesn't disturb the snapshots around it.
-- `definePermissions` decides on the history as a whole (`ResourceAction.history`). A comment shows to everyone who may read it, so the backend leaves out one they shouldn't.
+- The resource's `can` decides on the history as a whole (`verb === ResourceAction.history`). A comment shows to everyone who may read it, so the backend leaves out one they shouldn't.
 
 An action that runs through App SDK refreshes the open timeline, since it refreshes its resource.
 
@@ -65,15 +66,17 @@ A record that carries its last decision (`review: { verdict, by, at, reason }`) 
 // admin/contract-review.tsx
 "use client"
 
-import { historyWords, type RevisionActor } from "@eskais/app-sdk"
-import { useResourceLayer } from "@eskais/app-sdk/react"
+import { historyLabelsOf } from "@eskais/app-sdk"
+import { historyWords, type RevisionActor } from "@eskais/app-sdk/history"
+import { useLabels, useResourceLayer } from "@eskais/app-sdk/react"
 
 import { contracts } from "./contracts"
 
 type Review = { verdict: string; by: RevisionActor; reason?: string }
 
 export function ContractReview({ review }: { review: Review }) {
-  const { labels, resource } = useResourceLayer(contracts)
+  const { resource } = useResourceLayer(contracts)
+  const labels = useLabels(historyLabelsOf, contracts)
   const words = historyWords(resource, { labels })
   return <p>{words.summary({ action: review.verdict, actor: review.by, reason: review.reason })}</p>
 }
@@ -106,53 +109,62 @@ An entry may have `action`, `step` and `message` as well, and `comment` instead 
 
 ```ts
 // admin/contracts.ts
-import { defineResource, FieldKind, restHistory, restService } from "@eskais/app-sdk"
-import { z } from "zod"
+import { data, defineResource, defineValues, Loaded, restService, TextFormat, type Row } from "@eskais/app-sdk"
+import { restHistory } from "@eskais/app-sdk/history"
+import { z } from "zod/mini"
 
-export const ContractStatus = { draft: "draft", signed: "signed", ended: "ended" } as const
+import { choice, lines, money, number, relation, text } from "@/components/ui/fields"
 
-export const contractLine = z.object({ id: z.number(), product: z.string(), quantity: z.number().int().min(1) })
+import { customers } from "./resources"
 
-export const contract = z.object({
-  id: z.number(),
-  number: z.string(),
-  customerId: z.number(),
-  amount: z.number().min(0),
-  status: z.enum(ContractStatus),
-  signingCode: z.string().optional(),
-  lines: z.array(contractLine),
-  version: z.number(),
-  updatedAt: z.iso.datetime(),
-  updatedBy: z.string(),
-})
-export type Contract = z.infer<typeof contract>
+export const contractStatus = defineValues({ draft: "Draft", signed: "Signed", ended: "Ended" })
 
-export const contracts = defineResource<Contract>()({
-  key: "contracts",
-  schema: contract,
-  service: restService<Contract, number>("/api/contracts"),
+export const contracts = defineResource("contracts", {
+  one: "Contract",
+  other: "Contracts",
+  service: restService("/api/contracts"),
   title: (row) => row.number,
-  fields: [{ key: "number" }, { key: "amount" }, { key: "status" }, { key: "signingCode", as: FieldKind.password }],
+  fields: {
+    id: number(),
+    number: text({ label: "Number", required: true }),
+    customerId: relation(() => customers, { label: "Customer", show: "name", load: true, required: true }),
+    amount: money({ label: "Amount", required: true, min: 0 }),
+    status: choice(contractStatus, { label: "Status" }),
+    signingCode: text({ label: "Signing code", format: TextFormat.password, transient: true }),
+    lines: lines(
+      {
+        id: number(),
+        product: text({ label: "Product", required: true }),
+        quantity: number({ label: "Quantity", required: true, integer: true, min: 1 }),
+      },
+      { label: "Lines", loaded: Loaded.detail, column: false },
+    ),
+    version: data(z.number()),
+    updatedAt: data(z.iso.datetime()),
+    updatedBy: data(z.string()),
+  },
   audit: {
     updatedAt: "updatedAt",
     updatedBy: "updatedBy",
-    history: restHistory<Contract, number>({ url: (id) => `/api/contracts/${String(id)}/history` }),
+    history: restHistory({ url: (id) => `/api/contracts/${String(id)}/history` }),
   },
 })
+export type Contract = Row<typeof contracts>
 ```
 
 `restHistory` sends `GET url(id)?page=1&size=20` (`pageBase: 0` for pages from 0, `params` for other names) with the session's token as `Authorization: Bearer …`. Pass `backend` to read through the app's backend client instead (its base URL, cookies and error reading), and `headers` for more. A failed answer rejects with the same `ServiceError` a list's does.
 
 ## A revision log: `map`
 
-A backend that numbers each commit and keeps the entity as it was after it answers something like `{ content: [{ revision: { number, timestamp, author }, operation, entity }], totalElements }`, pages from 0. `map` turns one item into a `Revision`; parse it rather than cast it, and return `undefined` to drop one that doesn't read.
+A backend that numbers each commit and keeps the entity as it was after it answers something like `{ content: [{ revision: { number, timestamp, author }, operation, entity }], totalElements }`, pages from 0. `map` turns one item into a `Revision`; parse it rather than cast it, and return `undefined` to drop one that doesn't read. `rowOf` is in `references/async-and-live.md`.
 
 ```ts
 // admin/contract-revisions.ts
-import { restHistory, RevisionKind, type Revision } from "@eskais/app-sdk"
+import { restHistory, RevisionKind, type Revision } from "@eskais/app-sdk/history"
 import { z } from "zod"
 
-import { contract, type Contract } from "./contracts"
+import { contracts, type Contract } from "./contracts"
+import { rowOf } from "./row-of"
 
 const Operation = { insert: "insert", update: "update", delete: "delete" } as const
 
@@ -163,7 +175,7 @@ const revisionItem = z.object({
     author: z.object({ id: z.string(), displayName: z.string().optional() }).nullable(),
   }),
   operation: z.enum(Operation),
-  entity: contract.nullable(),
+  entity: z.unknown(),
 })
 
 const kinds = {
@@ -180,7 +192,7 @@ function revisionOf(raw: unknown): Revision<Contract> | undefined {
     id: revision.number,
     at: revision.timestamp,
     kind: kinds[operation],
-    snapshot: operation === Operation.delete ? null : entity,
+    snapshot: operation === Operation.delete ? null : (rowOf(contracts, entity) ?? null),
     ...(revision.author === null
       ? {}
       : {
@@ -208,7 +220,8 @@ An audit table with one row per changed column (`{ txId, changedAt, userId, user
 
 ```ts
 // admin/contract-change-log.ts
-import { restHistory, type Page } from "@eskais/app-sdk"
+import { restHistory } from "@eskais/app-sdk/history"
+import { type Page } from "@eskais/app-sdk"
 import { z } from "zod"
 
 import type { Contract } from "./contracts"
@@ -260,7 +273,7 @@ A source is any `{ list(id, query, context) }` that answers a `Page<Revision<T>>
 
 ```ts
 // admin/contract-history-source.ts
-import { isPagePosition, type HistorySource } from "@eskais/app-sdk"
+import { type HistorySource } from "@eskais/app-sdk/history"
 
 import type { Contract } from "./contracts"
 
@@ -275,7 +288,7 @@ type AuditClient = {
 export function contractHistory(client: AuditClient): HistorySource<Contract, number> {
   return {
     async list(id, query, context) {
-      const page = isPagePosition(query.position) ? query.position.page : 1
+      const page = "page" in query.position ? query.position.page : 1
       const answer = await client.revisions("contracts", id, {
         offset: (page - 1) * query.size,
         limit: query.size,
@@ -292,13 +305,13 @@ export function contractHistory(client: AuditClient): HistorySource<Contract, nu
 
 ## Who may read it
 
-History is a use like any other, `ResourceAction.history`. With `definePermissions` it's refused until `uses` maps it, and a resource's `can` may refuse it per record. A refused session doesn't see the row action or the tab; `ResourceHistory` shows the reason, and `readHistory` rejects with `AppActionRefusedError` without reading. A resource without `audit.history` refuses it with "this resource keeps no history", in the app's language.
+History is a verb like any other, `ResourceAction.history`, a verb of the resource's `can`, with the record as `row`: `can: { history: ({ has }) => has(Permission.ordersAudit) }`. A refused session doesn't see the row action or the tab; `ResourceHistory` shows the reason, and `useResourceHistory` reads nothing and answers `allowed: false`. A resource without `audit.history` refuses it with "this resource keeps no history", in the app's language.
 
-Why it doesn't fall back to reading: a revision holds the values a field had, including fields a role has since lost and fields the backend strips from its reads but not from its audit log. The front can't see the second kind, and turning history on for every role that reads would widen what an existing app shows on upgrade. So opting in is one line in `uses`: `[ResourceAction.history]: Op.read`. Map it to its own operation (`Op.audit`) when only some roles should see who changed what. Either way, the timeline hides the values of every field and column whose `requires` the session lacks: the change shows as "changed (hidden)", like a password, both from snapshots and from a change log. `historyEntries(resource, revisions, { complete, session })` does the same for your own feed. The backend's history endpoint still has to answer only what the caller may read.
+Why it doesn't fall back to reading: a revision holds the values a field had, including fields a person has since lost and fields the backend strips from its reads but not from its audit log. The front can't see the second kind, and turning history on for everyone who reads would widen what an existing app shows on upgrade. So it stays off until `audit.history` turns it on for the resource. When only some people should see who changed what, refuse it to the others in the resource's `can`, as above, from a permission the backend sends. Either way, the timeline hides the values of every field and column whose `can` answers `false` for the person: the change shows as "changed (hidden)", like a password, both from snapshots and from a change log. `useResourceHistory` does the same for your own feed. The backend's history endpoint still has to answer only what the caller may read.
 
 ## The blocks
 
-`ResourcePage`, `ResourceTable` and `ResourceDetail` add the row action and the tab on their own. `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out.
+`ResourcePage`, `ResourceTable` and `ResourceDetail` add the tab, or the row action where rows open no page, on their own. `history={false}` on `ResourcePage`, `ResourceTable`, `ResourceRowActions` or `ResourceDetail` leaves them out.
 
 The tab has its own path, `resource.paths.tab(id, ResourceTab.history)` (`/contracts/7/history`), like the `hasMany` and `detail.tabs` tabs: choosing it goes there through the router, so reload, back and links open it, and `resource.match` reads it as the record page with `tab: "history"`. A `hasMany` relation or a tab of your own named `history` keeps the path, and the built-in tab is left out. A session refused the history that opens the path gets the record's first tab.
 
@@ -325,18 +338,21 @@ It words every entry in the app's language: field labels, `defineValues` and opt
 // admin/last-change.tsx
 "use client"
 
-import { historyWords } from "@eskais/app-sdk"
-import { useFormat, useResourceHistory, useResourceLayer } from "@eskais/app-sdk/react"
+import { DecisionKind, historyLabelsOf } from "@eskais/app-sdk"
+import { historyWords } from "@eskais/app-sdk/history"
+import { useFormat, useLabels, useResourceLayer } from "@eskais/app-sdk/react"
+import { useResourceHistory } from "@eskais/app-sdk/history/react"
 
 import { contracts } from "./contracts"
 
 export function LastChange({ id }: { id: number }) {
-  const { labels, resource } = useResourceLayer(contracts)
+  const { resource, session } = useResourceLayer(contracts)
+  const labels = useLabels(historyLabelsOf, contracts)
   const fmt = useFormat()
   const history = useResourceHistory(contracts, id, { size: 1 })
   const latest = history.entries[0]
-  if (history.allowed !== true || latest === undefined) return null
-  const words = historyWords(resource, { labels, format: fmt })
+  if (history.decision.kind !== DecisionKind.allowed || latest === undefined) return null
+  const words = historyWords(resource, { labels, format: fmt, session })
   return (
     <p className="text-caption text-muted-foreground">
       {words.actor(latest)}: {latest.changes.map((change) => words.change(change)).join(", ")}
@@ -345,4 +361,4 @@ export function LastChange({ id }: { id: number }) {
 }
 ```
 
-`entries` are `HistoryEntry`s (`at` as a `Date`, `kind`, `actor`, `action`, `step`, `message`, `changes`, `reason`); `allowed` is the check's answer, `hasMore` and `loadMore()` page older ones, and `refetch()` reads again. `historyWords` gives `entry` ("Ana Ruiz changed Status and Total"), `summary` (with the step and the comment), `action`, `step`, `field`, `value`, `change`, `kind` and `actor` in the resource's language: enough for a table with its own columns; `historyEntries` and `diffSnapshots` work without React.
+`entries` are `HistoryEntry`s (`at` as a `Date`, `kind`, `actor`, `action`, `step`, `message`, `changes`, `reason`); `allowed` is the check's answer, `hasMore` and `loadMore()` page older ones, and `refetch()` reads again. `historyWords` gives `entry` ("Ana Ruiz changed Status and Total"), `summary` (with the step and the comment), `action`, `step`, `field`, `value`, `change`, `kind` and `actor` in the resource's language: enough for a table with its own columns. Give it the `session`: without one, a related record whose name has a `can` reads "Hidden". `diffSnapshots` works without React.

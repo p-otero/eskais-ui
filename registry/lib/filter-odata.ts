@@ -1,11 +1,13 @@
 import {
+  type FilterLeaf,
+  FilterLeafType,
+  type FilterNode,
+  FilterOp,
+  type FilterScalar,
   FilterSerializeError,
   formatDate,
   isTemporalLike,
   valuesOf,
-  type FilterLeaf,
-  type FilterNode,
-  type FilterScalar,
 } from "@/lib/filter-ast"
 import { checked, type SerializeOptions } from "@/lib/filter-serializers"
 
@@ -31,7 +33,7 @@ function literal(value: FilterScalar, leaf: FilterLeaf, options: ODataOptions): 
     if (!Number.isFinite(value)) throw new FilterSerializeError(`${String(value)} can't be written in OData.`)
     return String(value)
   }
-  if (value instanceof Date || isTemporalLike(value) || leaf.type === "date") {
+  if (value instanceof Date || isTemporalLike(value) || leaf.type === FilterLeafType.date) {
     const text = formatDate(value, options.dates)
     if (!dateLiteral.test(text))
       throw new FilterSerializeError(`"${text}" isn't an OData date; use dates: "iso" or "iso-date".`)
@@ -57,7 +59,7 @@ function leafText(leaf: FilterLeaf, options: ODataOptions): string {
         options.inOperator === false
           ? `(${values.map((value) => `${field} eq ${literal(value, leaf, options)}`).join(" or ")})`
           : `${field} in (${values.map((value) => literal(value, leaf, options)).join(",")})`
-      return leaf.op === "in" ? listed : `not (${listed})`
+      return leaf.op === FilterOp.in ? listed : `not (${listed})`
     }
     default:
       return `${field} ${comparison[leaf.op]} ${literal(leaf.value, leaf, options)}`

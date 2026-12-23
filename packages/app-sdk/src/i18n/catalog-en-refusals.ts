@@ -1,7 +1,24 @@
-export const refusalsEn = {
-  readOnly: "this resource is read-only",
-  noSoftDelete: "this resource has no soft delete",
-  noHistory: "this resource keeps no history",
+import { icuEnglish } from "./icu-english.ts"
+
+const readOnly = "this resource is read-only"
+const noSoftDelete = "this resource has no soft delete"
+const noHistory = "this resource keeps no history"
+const alreadyRunning = "it's already running"
+const confirmHost = "it asks before it runs, and this page can't ask"
+
+/** The part of `refusalsEn` that a resource words on its own. */
+export const resourceRefusalsEn = { readOnly, noSoftDelete, noHistory }
+
+/** The part of `tenantEn` that a service words on its own: a request sent with no active tenant. */
+export const requestTenantEn = { none: "No workspace is active." }
+
+/** The part of `refusalsEn` that an action words on its own. */
+export const actionRefusalsEn = { alreadyRunning, confirmHost }
+
+export const refusalsEn = /* @__PURE__ */ icuEnglish({
+  readOnly,
+  noSoftDelete,
+  noHistory,
   importFormats: "this import takes {formats} files",
   exportFormats: "this export takes {formats} files",
   exportTooLarge: "{count} rows exceed this export's limit of {limit}",
@@ -14,7 +31,8 @@ export const refusalsEn = {
   noExport: "this list offers no export",
   emptyText: "the text is empty",
   stillLoading: "it's still loading; ask again in a moment",
-  alreadyRunning: "it's already running",
+  alreadyRunning,
+  confirmHost,
   firstPage: "pages start at 1",
   pageCount: "there {count, plural, one {is # page} other {are # pages}}",
   presetView: '"{name}" is one of the app\'s own views',
@@ -26,11 +44,12 @@ export const refusalsEn = {
   jobEnded: "it has already ended",
   jobElsewhere: "it belongs to another organisation",
   fieldReadOnly: "the field is read-only",
+  fieldHidden: "the field isn't asked for with these values",
   recordChanged: "the record changed since it was read",
   noRecordPage: "these records have no page of their own",
   nothingToRetry: "there's nothing to retry",
   choices: "{reason}; there are: {choices}",
-}
+})
 
 export const handlerEn = {
   noPath: "No such path.",

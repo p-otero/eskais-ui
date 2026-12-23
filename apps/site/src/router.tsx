@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react"
-
 import { preloadRoute } from "./preload"
 import { hrefFor } from "./site"
 
@@ -32,22 +30,53 @@ function subscribe(listener: () => void) {
   }
 }
 
-function useRoute() {
-  return useSyncExternalStore(subscribe, currentRoute, currentRoute)
+let committed: string | undefined
+let pendingScroll: { hash: string | undefined } | undefined
+const committedListeners = new Set<() => void>()
+
+function scrollTo(hash: string | undefined) {
+  if (hash) document.getElementById(hash)?.scrollIntoView()
+  else window.scrollTo({ top: 0 })
+}
+
+function scrollAfterCommit(hash: string | undefined) {
+  if (committed === currentRoute()) requestAnimationFrame(() => scrollTo(hash))
+  else pendingScroll = { hash }
+}
+
+/** The shell shows `route`: scrolls as the navigation asked, once the page is there. */
+function commitRoute(route: string) {
+  committed = route
+  if (route !== currentRoute()) return
+  const scroll = pendingScroll
+  pendingScroll = undefined
+  if (scroll) scrollTo(scroll.hash)
+  for (const listener of committedListeners) listener()
+}
+
+/** Resolves once the shell shows the page at the address: a navigation keeps the last page until the next is ready. */
+function routeCommitted(): Promise<void> {
+  if (committed === currentRoute()) return Promise.resolve()
+  return new Promise((resolve) => {
+    const check = () => {
+      if (committed !== currentRoute()) return
+      committedListeners.delete(check)
+      resolve()
+    }
+    committedListeners.add(check)
+  })
 }
 
 function navigate(route: string) {
-  const hash = route.split("#")[1]
   history.pushState(null, "", hrefFor(route))
   notify()
-  if (hash) requestAnimationFrame(() => document.getElementById(hash)?.scrollIntoView())
-  else window.scrollTo({ top: 0 })
+  scrollAfterCommit(route.split("#")[1])
 }
 
 function replaceNavigate(route: string) {
   history.replaceState(null, "", hrefFor(route))
   notify()
-  window.scrollTo({ top: 0 })
+  scrollAfterCommit(undefined)
 }
 
 /** Routes on the client on a mouse press, a click or Enter, and preloads the route's code on intent. */
@@ -64,4 +93,16 @@ function followTo(route: string) {
   return { href: hrefFor(route), onFollow: () => navigate(route), onIntent: () => preloadRoute(route) }
 }
 
-export { followTo, hrefFor, linkTo, navigate, replaceNavigate, routeFromPathname, startAt, subscribe, useRoute }
+export {
+  commitRoute,
+  currentRoute,
+  followTo,
+  hrefFor,
+  linkTo,
+  navigate,
+  replaceNavigate,
+  routeCommitted,
+  routeFromPathname,
+  startAt,
+  subscribe,
+}

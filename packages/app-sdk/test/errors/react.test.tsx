@@ -5,43 +5,44 @@ import { describe, expect, test, vi } from "vitest"
 
 import en from "../../locales/en.json"
 import {
-  ActionStatus,
-  ActionTargetKind,
-  createSession,
+  ActionFailure,
   defineAction,
+  defineApp,
   defineBulkAction,
   defineErrors,
   defineLocale,
   ErrorReason,
-  Feedback,
+  FeedbackPlace,
   httpServiceError,
   Idempotency,
-  Operation,
   ServiceErrorKind,
   ServiceFailure,
+  Operation,
   type CallContext,
   type Errors,
 } from "../../src/index.ts"
+import { ActionStatus } from "../../src/core/constants.ts"
 import {
   DataLayer,
   useAction,
   useActionDialog,
   useBulkAction,
-  useReauthenticate,
   useResourceList,
   useResourceMutations,
 } from "../../src/react/index.ts"
-import { backoffice, type Customer } from "../fixtures.ts"
+import { useReauthenticate } from "../../src/react/entry/auth.ts"
+import { backoffice, CustomerStatus } from "../fixtures.ts"
 
 const locale = defineLocale("en", { messages: en })
 const offline = new TypeError("Failed to fetch")
 
 function layer(errors: Errors) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  const session = createSession({ user: { name: "Ana" } })
+  const app = defineApp()
+  const user = { name: "Ana" }
   return function Wrapper({ children }: { children: ReactNode }) {
     return (
-      <DataLayer client={client} session={session} locale={locale} errors={errors}>
+      <DataLayer client={client} app={app} user={user} locale={locale} errors={errors}>
         {children}
       </DataLayer>
     )
@@ -101,17 +102,18 @@ describe("error policy in the hooks", () => {
     const errors = defineErrors({ retry: { delay: () => 0 } })
     const keys: (string | undefined)[] = []
     const created = customerService.rows()[0]!
+    const ana = { name: "Ana", email: "ana@example.com", countryId: 34, status: CustomerStatus.active }
     vi.spyOn(customerService, "create").mockImplementation((_input, context) => {
       keys.push(context.idempotencyKey)
       return keys.length === 1 ? Promise.reject(offline) : Promise.resolve(created)
     })
     const wrapper = layer(errors)
     const plain = renderHook(() => useResourceMutations(customers), { wrapper })
-    await expect(plain.result.current.create({ name: "Ana" })).rejects.toMatchObject({ kind: ServiceErrorKind.network })
+    await expect(plain.result.current.create(ana)).rejects.toMatchObject({ kind: ServiceErrorKind.network })
     expect(keys).toEqual([undefined])
     keys.length = 0
     const retried = renderHook(() => useResourceMutations(keyed), { wrapper })
-    await act(() => retried.result.current.create({ name: "Ana" }))
+    await act(() => retried.result.current.create(ana))
     expect(keys).toHaveLength(2)
     expect(keys[0]).toBe(keys[1])
   })
@@ -119,10 +121,10 @@ describe("error policy in the hooks", () => {
   test("useAction tracks its status, guards a double submit and keeps the key when the same input runs again", async () => {
     const keys: (string | undefined)[] = []
     let fail = true
-    const charge = defineAction<unknown, { amount: number }, string>({
+    const charge = defineAction<{ amount: number }, string>({
       id: "orders.charge",
       idempotency: Idempotency.key,
-      run: async (_target, _input, context: CallContext) => {
+      run: async (_input, context: CallContext) => {
         keys.push(context.idempotencyKey)
         await Promise.resolve()
         if (fail) throw new ServiceFailure(httpServiceError(503, {}))
@@ -135,14 +137,14 @@ describe("error policy in the hooks", () => {
     await act(async () => {
       const first = result.current.run({ amount: 5 })
       const second = result.current.run({ amount: 5 })
-      expect(second).toBe(first)
-      await first.catch(() => undefined)
+      expect(await first).toMatchObject({ ok: false, reason: ActionFailure.unexpected })
+      expect(await second).toMatchObject({ ok: false, reason: ActionFailure.unexpected })
     })
     expect(keys).toHaveLength(1)
     expect(result.current.status).toBe(ActionStatus.error)
     expect(result.current.error?.reason).toBe(ErrorReason.server)
     expect(result.current.errorText).toBe(en.errors.server)
-    expect(result.current.feedback).toBe(Feedback.toast)
+    expect(result.current.place).toBe(FeedbackPlace.toast)
     fail = false
     await act(() => result.current.run({ amount: 5 }))
     expect(keys[1]).toBe(keys[0])
@@ -156,10 +158,10 @@ describe("error policy in the hooks", () => {
     const { customers, customerService } = backoffice()
     const errors = defineErrors()
     let fail = true
-    const rename = defineAction<Customer, { name: string }, string>({
+    const rename = defineAction<{ name: string }, string>({
       id: "customers.renameAll",
       invalidates: () => [customers],
-      run: async (_target, input) => {
+      run: async (input) => {
         if (fail) throw new ServiceFailure(httpServiceError(422, { errors: [{ field: "name", defaultMessage: "x" }] }))
         await customerService.update(1, { name: input.name }, { signal: new AbortController().signal })
         return input.name
@@ -167,20 +169,20 @@ describe("error policy in the hooks", () => {
     })
     const onSuccess = vi.fn()
     const { result } = renderHook(
-      () => ({ dialog: useActionDialog(rename, undefined, { onSuccess }), list: useResourceList(customers) }),
+      () => ({ dialog: useActionDialog(rename, { onSuccess }), list: useResourceList(customers) }),
       { wrapper: layer(errors) },
     )
     await waitFor(() => expect(result.current.list.rows).toHaveLength(25))
     act(() => result.current.dialog.setOpen(true))
     await act(async () => {
-      expect(await result.current.dialog.submit({ name: "Aaa" })).toBeUndefined()
+      expect(await result.current.dialog.run({ name: "Aaa" })).toMatchObject({ ok: false })
     })
     expect(result.current.dialog.open).toBe(true)
     expect(result.current.dialog.error?.fields).toEqual([{ path: "name", message: "x" }])
     expect(result.current.dialog.errorText).toBe(en.errors.validation)
-    expect(result.current.dialog.feedback).toBe(Feedback.inline)
+    expect(result.current.dialog.place).toBe(FeedbackPlace.toast)
     fail = false
-    await act(() => result.current.dialog.submit({ name: "Aaa" }))
+    await act(() => result.current.dialog.run({ name: "Aaa" }))
     expect(result.current.dialog.open).toBe(false)
     expect(result.current.dialog.error).toBeUndefined()
     expect(onSuccess).toHaveBeenCalledWith("Aaa", undefined)
@@ -193,11 +195,11 @@ describe("error policy in the hooks", () => {
 
   test("useActionDialog with closeOnSuccess false stays open", async () => {
     const save = defineAction({ id: "save", run: () => Promise.resolve("ok") })
-    const { result } = renderHook(() => useActionDialog(save, undefined, { closeOnSuccess: false }), {
+    const { result } = renderHook(() => useActionDialog(save, { closeOnSuccess: false }), {
       wrapper: layer(defineErrors()),
     })
     act(() => result.current.setOpen(true))
-    await act(() => result.current.submit())
+    await act(() => result.current.run())
     expect(result.current.open).toBe(true)
   })
 
@@ -206,9 +208,8 @@ describe("error policy in the hooks", () => {
     const rows = customerService.rows().slice(0, 3)
     const declined = new Set([rows[2]!.id])
     const ran: number[] = []
-    const refund = defineBulkAction<Customer>({
+    const refund = defineBulkAction(customers, {
       id: "customers.refund",
-      resource: customers,
       each: (row) => {
         ran.push(row.id)
         if (!declined.has(row.id)) return Promise.resolve()
@@ -218,7 +219,7 @@ describe("error policy in the hooks", () => {
     const selected: (readonly string[])[] = []
     const selection = { select: (ids: readonly string[]) => selected.push(ids) }
     const { result } = renderHook(() => useBulkAction(refund, { selection }), { wrapper: layer(defineErrors()) })
-    await act(() => result.current.run({ kind: ActionTargetKind.rows, rows }))
+    await act(() => result.current.run(rows))
     expect(result.current.failed.map((entry) => [entry.row.id, entry.error.code])).toEqual([
       [rows[2]!.id, "card_declined"],
     ])

@@ -5,7 +5,11 @@ import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } fro
 import { GitWorkspaceFrame } from "../../../../showcase/src/sections/git-workspace/frame"
 import { GitMasterDemo } from "../../../../showcase/src/sections/git-workspace/git-master"
 
-type Layout = "toggle" | "groups"
+export const Layout = {
+  toggle: "toggle",
+  groups: "groups",
+} as const
+export type Layout = (typeof Layout)[keyof typeof Layout]
 
 export default function Demo() {
   const [layout, setLayout] = useState<Layout>("toggle")

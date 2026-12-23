@@ -1,10 +1,13 @@
 import { isFunction, isNumber, isString } from "../core/guards.ts"
-import { currencyDigits, minorUnitsText } from "../money/amount.ts"
+import { MoneyUnits } from "../field/field-constants.ts"
+import { currencyDigits, minorUnitsText, unknownAmount } from "../money/amount.ts"
+import { appMoney } from "../money/app-money.ts"
+import { definedLocales } from "./current-locale.ts"
 import type { Locale } from "./locale.ts"
 import { plainDate, type PlainDate } from "./plain-date.ts"
+import { DateLength, isDateFormat, isNumberFormat } from "./format-value.ts"
 
-export const DateLength = { short: "short", medium: "medium", long: "long", full: "full" } as const
-export type DateLength = (typeof DateLength)[keyof typeof DateLength]
+export { DateLength, isDateFormat, isNumberFormat } from "./format-value.ts"
 
 export const ListJoin = { and: "conjunction", or: "disjunction", unit: "unit" } as const
 export type ListJoin = (typeof ListJoin)[keyof typeof ListJoin]
@@ -34,7 +37,7 @@ export type DurationOptions = {
 export type FormatOptions = {
   /** IANA zone. Default the locale's, else `UTC`, never the runtime's. */
   timeZone?: string
-  /** The ISO 4217 code `currency` uses when given none. */
+  /** The ISO 4217 code `currency` uses when given none. Default the app's, `defineApp({ money })`. */
   currency?: string
 }
 
@@ -47,7 +50,10 @@ export type RelativeOptions = {
   numeric?: RelativeNumeric
 }
 
-/** `minorUnits` reads the value as whole minor units (cents) and prints every decimal of the currency. */
+/**
+ * `minorUnits` reads the value as whole minor units (cents) and prints every decimal of the currency. Default what the
+ * app keeps, `defineApp({ money })`; `false` is for an amount that isn't kept so.
+ */
 export type CurrencyOptions = Intl.NumberFormatOptions & { minorUnits?: boolean }
 
 export type Formatter = {
@@ -65,8 +71,14 @@ export type Formatter = {
   /** In the largest unit that fits. */
   relative(value: DateInput, options?: RelativeOptions): string
   number(value: number, options?: Intl.NumberFormatOptions): string
-  /** With `minorUnits`, a value of whole minor units: `currency(1234, "EUR", { minorUnits: true })` is "€12.34". */
-  currency(value: number, currency?: string, options?: CurrencyOptions): string
+  /**
+   * An amount as the app keeps it, in its currency: `currency(1234)` is "€12.34" in an app of cents in euros. The second
+   * argument is the record's own currency, and one it doesn't say (`undefined`, `null`, empty) never takes the app's: the
+   * number says that its currency is unknown.
+   */
+  currency(value: number): string
+  currency(value: number, options: CurrencyOptions): string
+  currency(value: number, currency: string | null | undefined, options?: CurrencyOptions): string
   /** `0.42` as "42%". */
   percent(value: number, fractionDigits?: number): string
   /** In the largest decimal unit under 1000 of it: "1.5 MB". */
@@ -95,8 +107,6 @@ function cached<Format extends Intl.NumberFormat | Intl.DateTimeFormat | Intl.Re
   return made
 }
 
-export const isNumberFormat = (value: unknown): value is Intl.NumberFormat => value instanceof Intl.NumberFormat
-export const isDateFormat = (value: unknown): value is Intl.DateTimeFormat => value instanceof Intl.DateTimeFormat
 const isRelativeFormat = (value: unknown): value is Intl.RelativeTimeFormat => value instanceof Intl.RelativeTimeFormat
 const isListFormat = (value: unknown): value is Intl.ListFormat => value instanceof Intl.ListFormat
 
@@ -123,7 +133,7 @@ const units: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
 
 const sizeUnits = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte", "petabyte"] as const
 
-const durationUnits: readonly (readonly [DurationUnit, number, keyof DurationRecord])[] = [
+const durationUnits = (): readonly (readonly [DurationUnit, number, keyof DurationRecord])[] => [
   [DurationUnit.day, day, "days"],
   [DurationUnit.hour, hour, "hours"],
   [DurationUnit.minute, minute, "minutes"],
@@ -156,9 +166,10 @@ function durationFormat(DurationFormat: DurationFormatConstructor, code: string,
 }
 
 function durationParts(milliseconds: number, options: DurationOptions) {
-  const smallest = durationUnits.findIndex(([unit]) => unit === (options.smallestUnit ?? DurationUnit.second))
-  const largest = durationUnits.findIndex(([unit]) => unit === (options.largestUnit ?? DurationUnit.day))
-  const kept = durationUnits.slice(Math.min(largest, smallest), smallest + 1)
+  const all = durationUnits()
+  const smallest = all.findIndex(([unit]) => unit === (options.smallestUnit ?? DurationUnit.second))
+  const largest = all.findIndex(([unit]) => unit === (options.largestUnit ?? DurationUnit.day))
+  const kept = all.slice(Math.min(largest, smallest), smallest + 1)
   let rest = Math.abs(milliseconds)
   const parts: (readonly [DurationUnit, number, keyof DurationRecord])[] = []
   for (const [unit, length, key] of kept) {
@@ -218,11 +229,21 @@ export function format(locale: string | Locale, options: FormatOptions = {}): Fo
       return relatives(relativeOptions.numeric ?? RelativeNumeric.auto).format(Math.round(diff / size), unit)
     },
     number: (value, given = {}) => numbers(given).format(value),
-    currency(value, currency = options.currency, given = {}) {
-      if (currency === undefined)
-        throw new TypeError('fmt.currency needs a currency: fmt.currency(12, "EUR") or format(locale, { currency }).')
-      const { minorUnits, ...shown } = given
-      if (minorUnits !== true) return numbers({ ...shown, style: "currency", currency }).format(value)
+    currency(value: number, ...said: [first?: string | CurrencyOptions | null, look?: CurrencyOptions]) {
+      const [first, lookBeside] = said
+      // Spec: a currency passed as `undefined` is a record's that says none; only one left out is the app's.
+      const look = isString(first) || first === null ? undefined : first
+      const leftOut = said.length === 0 || look !== undefined
+      const currency = leftOut ? (options.currency ?? appMoney()?.currency) : first
+      const given = look ?? lookBeside ?? {}
+      const { minorUnits = appMoney()?.units === MoneyUnits.minor, ...shown } = given
+      if (!isString(currency) || currency === "")
+        return unknownAmount(
+          numbers(shown).format(value),
+          minorUnits,
+          isString(locale) ? definedLocales()?.get(locale) : locale,
+        )
+      if (!minorUnits) return numbers({ ...shown, style: "currency", currency }).format(value)
       const digits = currencyDigits(currency)
       return numbers({
         minimumFractionDigits: shown.maximumFractionDigits === undefined ? digits : 0,

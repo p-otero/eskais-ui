@@ -4,7 +4,7 @@ type ModelScanLabels = {
   /** The 3D model's name once it shows, unless `modelAlt` names it. */
   model: string
   /** What each stage is doing: the progress label, and what screen readers hear when it starts. */
-  stage: Record<Exclude<ModelScanStage, "photo" | "error">, string>
+  stage: Record<Exclude<ModelScanStage, typeof ModelScanStage.photo | typeof ModelScanStage.error>, string>
   /** Under the stage's label while working: `step` of `steps` (4: detecting to ready). */
   step: (step: number, steps: number) => string
   /** The button that starts a run from the photo, with `onStart`. */

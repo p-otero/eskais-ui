@@ -17,6 +17,10 @@ async function glass(page) {
   await page.waitForTimeout(400)
 }
 
+// Perf: a 3D scene's worker reports its first frame with one commit, which a machine with no GPU gets seconds later.
+const sceneShown = (page, attribute) =>
+  page.locator(`[${attribute}]:not([${attribute}="pending"])`).waitFor({ state: "attached" })
+
 const keyScenarios = [
   {
     id: "list-1k",
@@ -238,6 +242,32 @@ const keyScenarios = [
     held: "ArrowRight",
   },
   {
+    id: "event-calendar-week",
+    label: "EventCalendar, week of 2,000 events (←↑→↓)",
+    focus: '[data-slot="event-calendar-slot"][tabindex="0"]',
+    keys: [...repeat("ArrowDown", 20), ...repeat("ArrowRight", 5), ...repeat("ArrowUp", 10), ...repeat("ArrowLeft", 5)],
+    held: "ArrowDown",
+  },
+  {
+    id: "event-calendar-month",
+    label: "EventCalendar, month of 2,000 events (←↑→↓, Page Down)",
+    focus: '[data-slot="event-calendar"] [role="gridcell"][tabindex="0"]',
+    keys: [...repeat("ArrowRight", 10), ...repeat("ArrowDown", 6), "PageDown", "PageUp", ...repeat("ArrowLeft", 6)],
+    held: "ArrowRight",
+  },
+  {
+    id: "node-canvas",
+    label: "NodeCanvas, 1,000 nodes (←↑→↓ between nodes, Alt+↓ moves one)",
+    focus: '[data-slot="node-canvas-node"][tabindex="0"]',
+    keys: [
+      ...repeat("ArrowRight", 10),
+      ...repeat("ArrowDown", 5),
+      ...repeat("Alt+ArrowDown", 5),
+      ...repeat("ArrowLeft", 5),
+    ],
+    held: "ArrowRight",
+  },
+  {
     id: "prism-picker",
     label: "PrismPicker (→, Page Up, ←)",
     focus: '[data-slot="prism-stage"] input[type="range"]',
@@ -276,7 +306,7 @@ const keyScenarios = [
   {
     id: "safe-vault",
     label: "SafeVault, 3D safe drawn in its worker (→, ←, Enter)",
-    settle: 3000,
+    setup: (page) => sceneShown(page, "data-vault"),
     focus: '[data-slot="safe-dial-dial"] input[type="range"]',
     keys: [...repeat("ArrowRight", 12), ...repeat("ArrowLeft", 6), "Enter", ...repeat("ArrowRight", 4)],
     held: "ArrowRight",
@@ -284,6 +314,7 @@ const keyScenarios = [
   {
     id: "vinyl-scrubber",
     label: "VinylScrubber, 2,000 peaks (→, Page Up, ←)",
+    setup: (page) => sceneShown(page, "data-vinyl"),
     focus: '[data-slot="vinyl-panel"] input[type="range"]',
     keys: [...repeat("ArrowRight", 10), ...repeat("PageUp", 4), ...repeat("ArrowLeft", 6)],
     held: "ArrowRight",
@@ -322,6 +353,23 @@ const keyScenarios = [
     held: "ArrowUp",
   },
   {
+    id: "json-viewer",
+    label: "JsonViewer, 5,000 nodes (↓, ↑)",
+    focus: '[role="tree"] [tabindex="0"]',
+    keys: [...repeat("ArrowDown", 60), ...repeat("ArrowUp", 20)],
+    held: "ArrowDown",
+  },
+  {
+    id: "json-viewer",
+    phase: "edit",
+    label: "JsonViewer, 5,000 nodes (edit a value: Enter, type, Enter)",
+    setup: async (page) => {
+      await page.locator('[data-json-path="$[0].id"]').click()
+    },
+    focus: '[data-json-path="$[0].id"]',
+    keys: Array.from({ length: 7 }, () => ["Enter", "7", "Enter"]).flat(),
+  },
+  {
     id: "typing",
     phase: "input",
     label: "Input (typing)",
@@ -334,6 +382,21 @@ const keyScenarios = [
     label: "Combobox, 200 options (typing)",
     focus: 'input[aria-label="Owner"]',
     keys: [...chars("maya 1"), ...repeat("Backspace", 6), ...chars("sofia")],
+  },
+  {
+    id: "marks",
+    label: "100 fields, a ring on each (typing)",
+    setup: async (page) => {
+      await page.waitForFunction(() => document.querySelectorAll("[data-assistant-mark]").length === 100)
+    },
+    focus: "input >> nth=49",
+    keys: chars("the quick brown fox jumps"),
+  },
+  {
+    id: "marks-none",
+    label: "100 fields, no rings (typing)",
+    focus: "input >> nth=49",
+    keys: chars("the quick brown fox jumps"),
   },
   {
     id: "typing",
@@ -377,6 +440,7 @@ const mountScenarios = [
   "server-data-table",
   "server-list",
   "log-viewer",
+  "json-viewer",
 ]
 
 export { keyScenarios, mountScenarios, overlays }

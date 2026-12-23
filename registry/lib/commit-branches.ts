@@ -15,7 +15,13 @@ type CommitBranch = {
   author?: CommitAuthor
 }
 
-type BranchState = "base" | "active" | "merged" | "stale"
+export const BranchState = {
+  base: "base",
+  active: "active",
+  merged: "merged",
+  stale: "stale",
+} as const
+export type BranchState = (typeof BranchState)[keyof typeof BranchState]
 
 type BranchInfo = {
   name: string
@@ -122,7 +128,7 @@ function createBranchModel(
       state: isBase ? "base" : merged ? "merged" : stale ? "stale" : "active",
     }
     all.push(info)
-    if (info.state === "active" || info.state === "stale") pending.push({ info, rows })
+    if (info.state === BranchState.active || info.state === BranchState.stale) pending.push({ info, rows })
   }
 
   const taken = new Set<number>()
@@ -145,7 +151,7 @@ function createBranchModel(
     if (list) list.push(info)
     else byHead.set(info.head, [info])
   }
-  return { base: all.find((info) => info.state === "base"), active, all, byHead, owner }
+  return { base: all.find((info) => info.state === BranchState.base), active, all, byHead, owner }
 }
 
 /** The tag a head commit's lane takes: the first branch pointing at it, else the base's. */
@@ -154,4 +160,4 @@ function headTagOf(model: BranchModel) {
 }
 
 export { createBranchModel, headTagOf }
-export type { BranchInfo, BranchModel, BranchModelOptions, BranchState, CommitBranch }
+export type { BranchInfo, BranchModel, BranchModelOptions, CommitBranch }

@@ -1,19 +1,34 @@
 import { parseNumber } from "@ui-sdk/core/number"
 
-type SeparatorKind = "." | "," | "space" | "apostrophe"
+export const SeparatorKind = {
+  dot: ".",
+  comma: ",",
+  space: "space",
+  apostrophe: "apostrophe",
+} as const
+export type SeparatorKind = (typeof SeparatorKind)[keyof typeof SeparatorKind]
+
+/** How a typed number read: nothing typed, a number, a text two locales read differently, or not a number. */
+export const NumberTextStatus = {
+  empty: "empty",
+  number: "number",
+  ambiguous: "ambiguous",
+  invalid: "invalid",
+} as const
+export type NumberTextStatus = (typeof NumberTextStatus)[keyof typeof NumberTextStatus]
 
 type NumberTextReading =
-  | { status: "empty" }
-  | { status: "number"; value: number; text: string }
-  | { status: "ambiguous" }
-  | { status: "invalid" }
+  | { status: typeof NumberTextStatus.empty }
+  | { status: typeof NumberTextStatus.number; value: number; text: string }
+  | { status: typeof NumberTextStatus.ambiguous }
+  | { status: typeof NumberTextStatus.invalid }
 
 type Convention = { decimal: SeparatorKind; group?: SeparatorKind }
 
 type LocaleSeparators = { decimal: string; group: string | undefined; groupSizes: readonly number[] }
 
 function kindOf(char: string): SeparatorKind | undefined {
-  if (char === "." || char === ",") return char
+  if (char === SeparatorKind.dot || char === SeparatorKind.comma) return char
   if (/^\s$/.test(char)) return "space"
   if (char === "'" || char === "’" || char === "ʼ") return "apostrophe"
   return undefined
@@ -84,7 +99,8 @@ function readNumberText(text: string, locale?: string, format?: Intl.NumberForma
   const core = /[.,]?\d(?:[\d.,'’ʼ\s]*\d)?[.,]?/.exec(ascii)
   const { decimal, group, groupSizes } = localeSeparators(locale, format)
   const own = kindOf(decimal)
-  if (!core || (own !== "." && own !== ",")) return asNumber(parseNumber(ascii, locale, format), ascii)
+  if (!core || (own !== SeparatorKind.dot && own !== SeparatorKind.comma))
+    return asNumber(parseNumber(ascii, locale, format), ascii)
 
   const runs = core[0].split(/\D/)
   const separators = core[0].match(/\D/g) ?? []
@@ -98,7 +114,7 @@ function readNumberText(text: string, locale?: string, format?: Intl.NumberForma
   }
   if (local !== undefined) return withDigits(local)
 
-  const other = own === "." ? "," : "."
+  const other = own === SeparatorKind.dot ? "," : "."
   const conventions: Convention[] = [{ decimal: other }, { decimal: other, group: own }]
   if (groupKind !== other) conventions.push({ decimal: other, group: groupKind }, { decimal: own, group: other })
   const readings = [...new Set(conventions.map(read).filter((digits) => digits !== undefined))]
@@ -112,8 +128,8 @@ function readNumberText(text: string, locale?: string, format?: Intl.NumberForma
  * two numbers, or a looser parser (UI SDK's `parseNumber`) would take a number from its misplaced separators.
  */
 function keepsAsTyped(reading: NumberTextReading, text: string, locale?: string, format?: Intl.NumberFormatOptions) {
-  if (reading.status === "ambiguous") return true
-  return reading.status === "invalid" && parseNumber(toAscii(text), locale, format) !== null
+  if (reading.status === NumberTextStatus.ambiguous) return true
+  return reading.status === NumberTextStatus.invalid && parseNumber(toAscii(text), locale, format) !== null
 }
 
 function asNumber(value: number | null, text: string): NumberTextReading {

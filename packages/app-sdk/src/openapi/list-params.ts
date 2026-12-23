@@ -2,6 +2,8 @@ import { PageStyle } from "../codec/query-codec.ts"
 import { ExportFormat, FilterKind, JsonType, PagePositionKind, RelationKind, SortDirection } from "../core/constants.ts"
 import { isBoolean, isNumber, isRecord, isString, valuesOf } from "../core/guards.ts"
 import { exportParams } from "../export/export-body.ts"
+import { jsonOf } from "../field/field-json.ts"
+import type { AnyField } from "../field/field.ts"
 import type { AnyResource } from "../resource/resource.ts"
 import type { RestWire } from "../services/rest-wire.ts"
 import { json, queryParam, ref, text } from "./builder.ts"
@@ -26,9 +28,16 @@ const samples: Readonly<Record<FilterKind, unknown>> = {
 
 function typeOfKey(resource: AnyResource, key: string): JsonSchema {
   const property = resource.properties().find((one) => one.key === key)
+  // Spec: a value nothing describes is any value, never a text by default.
+  if (property !== undefined && property.type === undefined) return {}
   const type =
     property?.type === JsonType.integer || property?.type === JsonType.number ? property.type : JsonType.string
   return { type }
+}
+
+function filterJson(filter: AnyField): JsonSchema {
+  const { readOnly: _readOnly, ...schema } = jsonOf(filter, undefined)
+  return schema
 }
 
 function filterFields(resource: AnyResource): FilterField[] {
@@ -41,12 +50,17 @@ function filterFields(resource: AnyResource): FilterField[] {
   const related = Object.values(resource.relations).flatMap((relation) =>
     relation.kind === RelationKind.belongsTo || relation.kind === RelationKind.manyToMany ? [relation.key] : [],
   )
-  const keys = [...related, ...(resource.scope ? [resource.scope.key] : [])]
+  const apart = resource.filterFields
+  const keys = [...related, ...Object.keys(apart), ...(resource.scope ? [resource.scope.key] : [])]
   return [
     ...declared,
     ...[...new Set(keys)]
       .filter((key) => !declared.some((field) => field.key === key))
-      .map((key) => ({ key, sample: word, schema: typeOfKey(resource, key) })),
+      .map((key) => ({
+        key,
+        sample: word,
+        schema: apart[key] === undefined ? typeOfKey(resource, key) : filterJson(apart[key]),
+      })),
   ]
 }
 

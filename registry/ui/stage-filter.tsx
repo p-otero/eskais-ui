@@ -4,8 +4,13 @@ import type { ComponentProps } from "react"
 
 import type { Stage, StageSize } from "@/components/ui/stage-track"
 import { Toggle, ToggleGroup } from "@/components/ui/toggle-group"
-import type { Tone } from "@/lib/tone"
+import { Tone } from "@/lib/tone"
 import { cnState } from "@/lib/utils"
+import { Size } from "@/lib/size"
+
+/** A stage's tone, or `default` for one without: the primary colour. */
+export const StageTone = { default: "default", ...Tone } as const
+export type StageTone = (typeof StageTone)[keyof typeof StageTone]
 
 const dotClassNames = {
   default: "bg-primary",
@@ -15,7 +20,7 @@ const dotClassNames = {
   warning: "bg-warning",
   destructive: "bg-destructive",
   violet: "bg-violet",
-} satisfies Record<Tone | "default", string>
+} satisfies Record<StageTone, string>
 
 type StageFilterProps = Omit<ComponentProps<typeof ToggleGroup<string>>, "children" | "multiple" | "orientation"> & {
   stages: readonly Stage[]
@@ -55,7 +60,7 @@ function StageFilter({
             key={option.value}
             value={option.value}
             variant="outline"
-            size={size === "sm" ? "sm" : "default"}
+            size={size === Size.sm ? "sm" : "default"}
             data-stage={option.value}
             data-no-stage={option.value === noStage?.value ? "" : undefined}
             className="group/stage"

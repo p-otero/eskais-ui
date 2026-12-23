@@ -9,6 +9,7 @@ import { SiteHeader, type SiteHeaderItem } from "@/components/ui/site-header"
 import { fitCount } from "@/components/ui/site-header-overflow"
 
 import { axeViolations, settle } from "./overlay-helpers"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 
@@ -221,9 +222,7 @@ test("an agent finds every control by name and opens More", async () => {
   render(<Header />)
   resize(320)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) {
     expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   }

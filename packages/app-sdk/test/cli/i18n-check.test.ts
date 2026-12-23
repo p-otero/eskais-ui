@@ -9,7 +9,8 @@ import { main } from "../../src/cli/cli.ts"
 import { isString } from "../../src/core/guards.ts"
 import { checkI18n, ProblemCode } from "../../src/cli/i18n-check.ts"
 import { checkProject, type CheckArgs } from "../../src/cli/i18n.ts"
-import { findCatalogDirs, keysIn, shippedCatalogs } from "../../src/cli/i18n-files.ts"
+import { findCatalogDirs, shippedCatalogs } from "../../src/cli/i18n-files.ts"
+import { keysIn } from "../../src/cli/i18n-keys.ts"
 
 function project(files: Record<string, unknown>) {
   const dir = mkdtempSync(join(tmpdir(), "app-sdk-i18n-"))
@@ -160,6 +161,7 @@ describe("app-sdk i18n check", () => {
     expect(catalogs).toEqual([{ dir: "copy", reference: "fr", locales: ["fr"] }])
     expect(found).toEqual([[ProblemCode.invalidCatalog, undefined]])
     expect(run(project({ "src/a.ts": "" })).output).toMatch(/No catalog found/u)
+    expect(run(project({ "src/a.ts": "" })).code).toBe(0)
   })
 
   test("prints a readable report", () => {
@@ -176,11 +178,106 @@ describe("app-sdk i18n check", () => {
 
 test("reads the literal keys of msg() and t(), and not other calls or dynamic keys", () => {
   const source = `msg("a.b")\nconst x = i18n.t('c')\nformat("no")\nt(\`d\`)\nt(\`e.\${f}\`)\nsplit("g")`
-  expect(keysIn(source, "x.ts").map((use) => [use.key, use.line])).toEqual([
+  expect(keysIn(source, "x.ts").uses.map((use) => [use.key, use.line])).toEqual([
     ["a.b", 1],
     ["c", 2],
     ["d", 4],
   ])
+})
+
+const unknown = (files: Record<string, unknown>) => {
+  const catalog = {
+    app: { orders: { title: "Orders", taken: "Taken" }, signedOut: { at: "Left at {when}" } },
+    eskais: { orders: { approved: "Approved" } },
+  }
+  const report = checkProject({}, project({ "messages/en.json": catalog, ...files }))
+  return report?.problems.filter(({ code }) => code === ProblemCode.unknownKey).map(({ key, line }) => [key, line])
+}
+
+describe("keys of a catalog with sections", () => {
+  test("a next-intl key counts with its namespace, however its `t` is made", () => {
+    expect(
+      unknown({
+        "src/orders.tsx": `import { useTranslations } from "next-intl"
+export function Orders() {
+  const t = useTranslations("app.orders")
+  return <p>Don't {t("title")} {t.rich("taken", {})}</p>
+}
+export function All() {
+  const words = useTranslations()
+  return <p>{words("app.orders.title")}</p>
+}
+`,
+        "src/page.tsx": `import { getTranslations as translations } from "next-intl/server"
+export async function generateMetadata() {
+  const t = await translations({ locale: "en", namespace: "app.orders" })
+  return { title: t("title") }
+}
+export default async function Page() {
+  const [t, left] = await Promise.all([translations("app.orders"), translations("app.signedOut")])
+  return <p>{t("taken")}{left("at", { when: 1 })}</p>
+}
+`,
+      }),
+    ).toEqual([])
+  })
+
+  test("a next-intl key its namespace lacks is reported by its whole name, though another section or the package has it", () => {
+    expect(
+      unknown({
+        "src/orders.tsx": `import { useTranslations } from "next-intl"
+export function Orders() {
+  const t = useTranslations("app.orders")
+  return <p>{t("titel")}{t("at")}{t("close")}</p>
+}
+export function Left() {
+  const t = useTranslations("app.signedOut")
+  return <p>{t("title")}</p>
+}
+`,
+      }),
+    ).toEqual([
+      ["app.orders.titel", 4],
+      ["app.orders.at", 4],
+      ["app.orders.close", 4],
+      ["app.signedOut.title", 8],
+    ])
+  })
+
+  test("a `t` whose namespace isn't in sight is reported only when no section has the key", () => {
+    expect(
+      unknown({
+        "src/label.ts": `import type { Translator } from "next-intl"
+export const label = (t: Translator) => [t("title"), t("titel")]
+`,
+      }),
+    ).toEqual([["titel", 2]])
+  })
+
+  test("App SDK's keys are the ones of the sections its languages are given", () => {
+    const definitions = `export const words = [msg("orders.approved"), msg("signedOut.at"), msg("orders.title"), msg("close")]\n`
+    const locale = `export const localeOf = (code) =>
+  defineLocale(code, { base: messages[code].eskais, messages: { signedOut: messages[code].app.signedOut } })
+`
+    expect(unknown({ "src/a.ts": definitions, "src/locale.ts": locale })).toEqual([["orders.title", 1]])
+    const adapted = `import { useTranslations } from "next-intl"
+export function useLocaleOfApp() {
+  const t = useTranslations("eskais")
+  return fromNextIntl(t, { locale: "en" })
+}
+`
+    expect(unknown({ "src/a.ts": definitions, "src/locale.ts": adapted })).toEqual([
+      ["signedOut.at", 1],
+      ["orders.title", 1],
+    ])
+    const merged = `import { useTranslations } from "next-intl"
+export function SignIn() {
+  const t = useTranslations("eskais.session")
+  return <p>{t("signIn")}{t("signInn")}</p>
+}
+`
+    expect(unknown({ "src/sign-in.tsx": merged, "src/locale.ts": locale })).toEqual([["eskais.session.signInn", 4]])
+  })
 })
 
 test("compares with the shipped catalogs of the language, or of its base language", () => {

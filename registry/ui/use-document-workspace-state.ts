@@ -9,7 +9,7 @@ import {
   textBoxIn,
   type DocumentHeading,
   type DocumentWorkspaceContextValue,
-  type DocumentWorkspaceMode,
+  DocumentWorkspaceMode,
 } from "@/components/ui/document-workspace-context"
 import { createResizableController } from "@/components/ui/resizable"
 import {
@@ -87,7 +87,7 @@ function useDocumentWorkspaceState(
   }
 
   const documentFocusTarget = () =>
-    mode === "edit" ? (textBoxIn(documentRef.current) ?? documentRef.current) : documentRef.current
+    mode === DocumentWorkspaceMode.edit ? (textBoxIn(documentRef.current) ?? documentRef.current) : documentRef.current
   const context: DocumentWorkspaceContextValue = {
     mode,
     setMode,
@@ -100,7 +100,7 @@ function useDocumentWorkspaceState(
       revealHeading(documentRef.current, index)
     },
     focusDocument: () => {
-      focusWhenReady(() => (mode === "edit" ? textBoxIn(documentRef.current) : documentRef.current))
+      focusWhenReady(() => (mode === DocumentWorkspaceMode.edit ? textBoxIn(documentRef.current) : documentRef.current))
     },
     refocusDocument: () => {
       watchLostFocus(documentRef.current, () => {

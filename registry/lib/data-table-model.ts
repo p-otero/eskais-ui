@@ -1,4 +1,5 @@
-type SortDirection = "ascending" | "descending"
+import { SortDirection } from "@/lib/sort-direction"
+
 type SortValue = string | number | bigint | boolean | Date | null | undefined
 
 interface DataTableSort {
@@ -13,7 +14,12 @@ interface DataTablePage<Row> {
   total: number
 }
 
-type SelectionState = "none" | "some" | "all"
+export const SelectionState = {
+  none: "none",
+  some: "some",
+  all: "all",
+} as const
+export type SelectionState = (typeof SelectionState)[keyof typeof SelectionState]
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" })
 
@@ -42,7 +48,7 @@ function sortRows<Row>(
   sortValue: ((row: Row) => SortValue) | undefined,
 ): Row[] {
   if (!sort || !sortValue) return [...rows]
-  const sign = sort.direction === "ascending" ? 1 : -1
+  const sign = sort.direction === SortDirection.ascending ? 1 : -1
   return rows
     .map((row, index) => ({ row, index, value: sortValue(row) }))
     .toSorted((a, b) => {
@@ -90,4 +96,4 @@ function toggleIds(selected: readonly string[], ids: readonly string[], checked:
 }
 
 export { clampPage, compareSortValues, pageCountOf, paginate, selectionState, sortRows, toggleIds }
-export type { DataTablePage, DataTableSort, SelectionState, SortDirection, SortValue }
+export type { DataTablePage, DataTableSort, SortDirection, SortValue }

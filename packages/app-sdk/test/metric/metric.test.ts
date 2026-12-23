@@ -3,21 +3,31 @@ import { z } from "zod"
 
 import {
   Aggregate,
-  aggregateRows,
   Compare,
-  createSession,
   defineDashboard,
   defineMetric,
-  defineResource,
-  memoryService,
   MetricFormat,
-  AppActionRefusedError,
-  ResourceAction,
-  restService,
-  TileKind,
   TimeBucket,
+  LimitLevel,
+  TileKind,
+  type MetricOptions,
+} from "../../src/entry/features.ts"
+import { aggregateRows } from "../../src/metric/aggregate.ts"
+import {
+  choiceField,
+  createSession,
+  data,
+  datetimeField,
+  defineResource,
+  defineValues,
+  memoryService,
+  numberField,
+  restService,
+  ActionRefusedError,
+  type ResourceCan,
   type ResourceService,
 } from "../../src/index.ts"
+import { denied } from "../decisions.ts"
 
 const OrderStatus = { open: "open", paid: "paid", void: "void" } as const
 
@@ -43,14 +53,30 @@ const rows: Order[] = [
   { id: 6, tenantId: "globex", status: "paid", total: 999, cost: 1, createdAt: daysAgo(2) },
 ]
 
-function orders(service: ResourceService<Order, number> = memoryService<Order, number>(order, { rows })) {
-  return defineResource<Order>()({
-    key: "orders",
+const Permission = { ordersRead: "orders.read" } as const
+const finance = createSession({ user: { id: 3 }, permissions: [Permission.ordersRead] })
+const onlyFinance: ResourceCan<Order> = {
+  list: ({ has }) => has(Permission.ordersRead) || { allowed: false, reason: "Only finance reads orders." },
+}
+
+function orders(
+  service: ResourceService<Order, number> = memoryService<Order, number>(order, { rows }),
+  can?: ResourceCan<Order>,
+) {
+  return defineResource<Order>()("orders", {
+    one: "Order",
+    other: "Orders",
     schema: order,
     service,
-    columns: [{ key: "status" }, { key: "total" }, { key: "createdAt" }],
-    fields: [{ key: "status" }, { key: "total" }, { key: "createdAt" }],
-    filters: [{ key: "status" }, { key: "createdAt", as: "dateRange" }],
+    title: (row) => row.tenantId,
+    fields: {
+      id: data(z.number()),
+      status: choiceField(defineValues({ open: "Open", paid: "Paid", void: "Void" }), { required: true, filter: true }),
+      total: numberField({ required: true }),
+      createdAt: datetimeField({ filter: true }),
+    },
+    filters: { tenantId: data(z.string()) },
+    ...(can === undefined ? {} : { can }),
   })
 }
 
@@ -117,6 +143,15 @@ describe("aggregateRows", () => {
   })
 })
 
+const seats = (limit: MetricOptions<Order, Record<string, unknown>, number>["limit"]) =>
+  defineMetric(orders(), {
+    id: "orders",
+    aggregate: Aggregate.count,
+    ...(limit === undefined ? {} : { limit }),
+  }).load({
+    now,
+  })
+
 describe("defineMetric", () => {
   test("computes in the browser without the service's aggregate, over the period, compared with the one before", async () => {
     const revenue = defineMetric(orders(), {
@@ -138,6 +173,19 @@ describe("defineMetric", () => {
     expect(value.range).toEqual({ from: daysAgo(7), to: new Date(now).toISOString() })
   })
 
+  test("a limit, given or read as it loads, gives the usage and a tone from 80% and at 100%", async () => {
+    expect(await seats(10)).toMatchObject({ limit: 10, level: LimitLevel.under })
+    const count = (await seats(undefined)).value ?? 0
+    expect(await seats(count)).toMatchObject({ limit: count, usage: 1, level: LimitLevel.reached })
+    const plan = vi.fn((context: { signal: AbortSignal }) => Promise.resolve(context.signal.aborted ? 0 : count + 1))
+    const near = await seats(plan)
+    expect(near).toMatchObject({ limit: count + 1, level: LimitLevel.near })
+    expect(near.usage).toBeCloseTo(count / (count + 1))
+    expect(plan).toHaveBeenCalledOnce()
+    expect(await seats(() => null)).not.toHaveProperty("limit")
+    expect(await seats(0)).toMatchObject({ limit: 0, usage: null, level: LimitLevel.reached })
+  })
+
   test("asks the service's aggregate when it has one", async () => {
     const service = memoryService<Order, number>(order, { rows })
     const aggregate = vi.fn(() => Promise.resolve({ value: 7, count: 7 }))
@@ -150,15 +198,16 @@ describe("defineMetric", () => {
   })
 
   test("refuses a session that can't list the resource, with why", async () => {
-    const viewer = createSession({
-      user: { id: 1 },
-      can: (use) => use !== ResourceAction.list || { allowed: false, reason: "Only finance reads orders." },
-    })
-    const metric = defineMetric(orders(), { id: "count", aggregate: Aggregate.count })
-    expect(metric.check({ session: viewer })).toEqual({ allowed: false, reason: "Only finance reads orders." })
+    const viewer = createSession({ user: { id: 1 } })
+    const metric = defineMetric(orders(undefined, onlyFinance), { id: "count", aggregate: Aggregate.count })
+    expect(metric.check({ session: finance })).toMatchObject({ kind: "allowed" })
+    expect(metric.check({ session: viewer })).toEqual(denied("Only finance reads orders."))
     const failure: unknown = await metric.load({ session: viewer }).catch((error: unknown) => error)
-    expect(failure).toBeInstanceOf(AppActionRefusedError)
-    expect(failure).toMatchObject({ action: "count", reason: expect.stringContaining("Only finance") as unknown })
+    expect(failure).toBeInstanceOf(ActionRefusedError)
+    expect(failure).toMatchObject({
+      action: "count",
+      decision: { reason: expect.stringContaining("Only finance") as unknown },
+    })
   })
 
   test("links to the list filtered as it counts, the period only where the resource filters on it", () => {
@@ -171,7 +220,7 @@ describe("defineMetric", () => {
     const url = new URL(metric.url({ now }), "https://app.test")
     expect(url.pathname).toBe("/orders")
     expect(url.searchParams.get("status")).toBe("paid")
-    expect(url.searchParams.has("tenantId")).toBe(false)
+    expect(url.searchParams.get("tenantId")).toBe("acme")
     expect(url.searchParams.get("createdAt")).toContain("2026-12-05")
   })
 
@@ -191,7 +240,7 @@ describe("defineMetric", () => {
 
 describe("defineDashboard", () => {
   test("lays out tiles by their metrics' shape, and leaves out what the session can't read", async () => {
-    const resource = orders()
+    const resource = orders(undefined, onlyFinance)
     const count = defineMetric(resource, { id: "count", aggregate: Aggregate.count })
     const byStatus = defineMetric(resource, { id: "byStatus", aggregate: Aggregate.count, groupBy: "status" })
     const daily = defineMetric(resource, {
@@ -201,21 +250,18 @@ describe("defineDashboard", () => {
       timeBucket: TimeBucket.day,
     })
     const dashboard = defineDashboard({ id: "sales", metrics: [count, byStatus, daily] })
-    expect(dashboard.tiles().map((tile) => [tile.metric.id, tile.kind, tile.span])).toEqual([
+    expect(dashboard.tiles({ session: finance }).map((tile) => [tile.metric.id, tile.kind, tile.span])).toEqual([
       ["count", TileKind.stat, 1],
       ["byStatus", TileKind.bars, 2],
       ["daily", TileKind.line, 2],
     ])
-    const values = await dashboard.load({ now })
+    const values = await dashboard.load({ now, session: finance })
     expect(values.count?.value).toBe(6)
     expect(values.daily?.series).toHaveLength(8)
-    const denied = createSession({ user: { id: 2 }, can: (use) => use !== ResourceAction.list })
-    expect(dashboard.tiles({ session: denied })).toEqual([])
-    expect(dashboard.checkMetric("count", { session: denied })).toMatchObject({ allowed: false })
-    expect(dashboard.checkMetric("nope")).toMatchObject({
-      allowed: false,
-      reason: expect.stringContaining("count") as unknown,
-    })
+    const reader = createSession({ user: { id: 2 } })
+    expect(dashboard.tiles({ session: reader })).toEqual([])
+    expect(dashboard.checkMetric("count", { session: reader })).toEqual(denied())
+    expect(dashboard.checkMetric("nope")).toEqual(denied(expect.stringContaining("count")))
     expect(() => defineDashboard({ id: "x", metrics: [count], layout: [{ metric: "daily" }] })).toThrow(/daily/u)
   })
 })

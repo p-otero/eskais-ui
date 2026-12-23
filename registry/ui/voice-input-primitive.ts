@@ -1,15 +1,28 @@
 import { announce, createChange, definePrimitive, type ChangeDetails, type ChangeSource } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 /** Where a voice input is: the microphone is off, being asked for, heard, the words are being worked on, or it failed. */
-type VoiceInputState = "idle" | "requesting" | "listening" | "processing" | "error" | "denied"
+export const VoiceInputState = {
+  idle: "idle",
+  requesting: "requesting",
+  listening: "listening",
+  processing: "processing",
+  error: "error",
+  denied: "denied",
+} as const
+export type VoiceInputState = (typeof VoiceInputState)[keyof typeof VoiceInputState]
 
 /**
  * Why the state should change: the Dictate toggle (`trigger-press`), the cancel button (`close-press`), Escape, or a
  * call from an agent or your code (`imperative`).
  */
-type VoiceInputStateChangeReason = "trigger-press" | "close-press" | "escape-key" | "imperative"
+type VoiceInputStateChangeReason =
+  | typeof ChangeReason.triggerPress
+  | typeof ChangeReason.closePress
+  | typeof ChangeReason.escapeKey
+  | typeof ChangeReason.imperative
 
 type VoiceInputStateDetails = ChangeDetails<VoiceInputStateChangeReason>
 
@@ -80,7 +93,7 @@ const voiceInput = definePrimitive({
       },
       /** Asks to stop listening and keep what was said: `processing`. */
       confirm(event?: Event, reason: VoiceInputStateChangeReason = "imperative") {
-        if (context.store.get().state !== "listening") return refuse("confirm", reason, event)
+        if (context.store.get().state !== VoiceInputState.listening) return refuse("confirm", reason, event)
         return request("confirm", "processing", reason, event)
       },
       /** Asks to stop and discard: `idle`. While asking for the microphone, listening or processing. */
@@ -97,8 +110,8 @@ const voiceInput = definePrimitive({
         const { state } = context.store.get()
         pressedBy = source
         try {
-          if (state === "listening") return api.confirm(event, "trigger-press")
-          if (state === "requesting") return api.cancel(event, "trigger-press")
+          if (state === VoiceInputState.listening) return api.confirm(event, "trigger-press")
+          if (state === VoiceInputState.requesting) return api.cancel(event, "trigger-press")
           return api.start(event, "trigger-press")
         } finally {
           pressedBy = undefined
@@ -112,19 +125,27 @@ const voiceInput = definePrimitive({
       role: "group",
       state: (state) => ({
         state: state.state,
-        active: state.state === "requesting" || state.state === "listening" || state.state === "processing",
+        active:
+          state.state === VoiceInputState.requesting ||
+          state.state === VoiceInputState.listening ||
+          state.state === VoiceInputState.processing,
         disabled: state.disabled,
       }),
       attrs: (state) => ({
         "data-state": state.state,
-        "aria-busy": state.state === "requesting" || state.state === "processing" ? "true" : undefined,
+        "aria-busy":
+          state.state === VoiceInputState.requesting || state.state === VoiceInputState.processing ? "true" : undefined,
         "data-disabled": state.disabled ? "" : undefined,
       }),
       on: {
         keydown: (event, { api, store }) => {
           const keyboard = event
           const { state } = store.get()
-          if (keyboard.key !== "Escape" || (state !== "listening" && state !== "requesting")) return
+          if (
+            keyboard.key !== "Escape" ||
+            (state !== VoiceInputState.listening && state !== VoiceInputState.requesting)
+          )
+            return
           keyboard.preventDefault()
           keyboard.stopPropagation()
           api.cancel(keyboard, "escape-key")
@@ -136,4 +157,4 @@ const voiceInput = definePrimitive({
 })
 
 export { voiceInput }
-export type { VoiceInputOptions, VoiceInputState, VoiceInputStateChangeReason, VoiceInputStateDetails }
+export type { VoiceInputOptions, VoiceInputStateChangeReason, VoiceInputStateDetails }

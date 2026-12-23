@@ -113,6 +113,7 @@ test("a currency, a percent and a negative number keep working", async () => {
 })
 
 const groupSeparator = (locale: string) =>
+  // oxlint-disable-next-line p-otero/no-loose-semantic-literals -- Intl's name for the thousands separator, not a field's type
   new Intl.NumberFormat(locale).formatToParts(1234).find((part) => part.type === "group")?.value ?? ""
 
 test.each([

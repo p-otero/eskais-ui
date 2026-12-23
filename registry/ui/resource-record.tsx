@@ -1,24 +1,31 @@
 "use client"
 
-import { ColumnKind, permitted, type ResolvedColumn, type Resource } from "@eskais/app-sdk"
+import { ColumnKind, type ResolvedColumn, type Resource, type Text } from "@eskais/app-sdk"
 import { useResourceLayer } from "@eskais/app-sdk/react"
 import { isValidElement, type ReactNode } from "react"
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DescriptionDetails, DescriptionItem, DescriptionList, DescriptionTerm } from "@/components/ui/description-list"
 import { renderCell } from "@/components/ui/resource-cell"
-import { useCanRead, useRelationLink } from "@/components/ui/resource-kit"
+import { permitted, useCanRead, useRelationLink, useResolveText } from "@/components/ui/resource-kit"
 import { useNow } from "@/components/ui/use-now"
 import { cn } from "@/lib/utils"
 
-type RecordSection<T> = { id: string; title?: string; fields?: readonly string[]; content?: (row: T) => unknown }
+type RecordSection<T> = {
+  /** Its place by default. */
+  id?: string
+  /** A heading over it. */
+  title?: Text
+  fields?: readonly string[]
+  content?: (row: T) => unknown
+}
 
 type ResourceRecordProps<T, Id, F> = {
   resource: Resource<T, Id, F>
   row: T
   /** Cards of fields, or of content of their own. One card of `fields` by default. */
   sections?: readonly RecordSection<T>[]
-  /** The fields of the default card: the resource's visible columns by default. */
+  /** The fields of the default card: every field the record's page shows by default. */
   fields?: readonly string[]
   className?: string
 }
@@ -55,11 +62,12 @@ function ResourceRecord<T, Id, F>({
   fields,
   className,
 }: ResourceRecordProps<T, Id, F>) {
-  const { labels, localeCode: locale, session, resource } = useResourceLayer(resourceProp)
+  const { labels, localeCode, locale, session, resource } = useResourceLayer(resourceProp)
+  const text = useResolveText()
   const now = useNow()
   const link = useRelationLink()
   const canRead = useCanRead()
-  const columns = permitted(resource.columns(), session, resource)
+  const columns = permitted(resource.recordColumns(), session)
   const shown: readonly RecordSection<T>[] = sections ?? [
     { id: "main", fields: fields ?? columns.filter((column) => !column.hidden).map((column) => column.key) },
   ]
@@ -71,11 +79,11 @@ function ResourceRecord<T, Id, F>({
   }
   return (
     <div data-slot="resource-record" className={cn("flex min-w-0 flex-col gap-group", className)}>
-      {shown.map((section) => (
-        <Card key={section.id} data-slot="resource-record-section">
+      {shown.map((section, index) => (
+        <Card key={section.id ?? index} data-slot="resource-record-section">
           {section.title === undefined ? null : (
             <CardHeader>
-              <CardTitle>{section.title}</CardTitle>
+              <CardTitle headingLevel={2}>{text(section.title)}</CardTitle>
             </CardHeader>
           )}
           <CardContent>
@@ -89,7 +97,14 @@ function ResourceRecord<T, Id, F>({
                     <DescriptionItem key={key}>
                       <DescriptionTerm>{column.label}</DescriptionTerm>
                       <DescriptionDetails>
-                        {renderCell(column, row, { labels, locale, now, link, canRead })}
+                        {renderCell(column, row, {
+                          labels,
+                          reader: { session, locale },
+                          locale: localeCode,
+                          now,
+                          link,
+                          canRead,
+                        })}
                       </DescriptionDetails>
                     </DescriptionItem>
                   )

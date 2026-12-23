@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from "vitest"
 
-import { backendSession, createSession, defineNav, ErrorReason, navItem } from "../../src/index.ts"
+import { backendSession } from "../../src/entry/auth.ts"
+import { createSession, defineNav, ErrorReason, navItem } from "../../src/index.ts"
 import {
   backendProxy,
   createBackend,

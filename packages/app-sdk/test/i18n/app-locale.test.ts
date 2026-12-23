@@ -3,34 +3,40 @@ import { z } from "zod"
 
 import en from "../../locales/en.json"
 import es from "../../locales/es.json"
+import { appLocale } from "../../src/i18n/app-locale.ts"
+import { defineAssignee, defineWorkflow } from "../../src/entry/features.ts"
 import {
-  appLocale,
-  defineAssignee,
+  choiceField,
+  data,
   defineAction,
   defineErrors,
-  defineImport,
-  defineJob,
   defineLocale,
-  defineLocales,
   defineResource,
   defineValues,
-  defineWorkflow,
-  FileFormat,
   memoryService,
-  readOnlyService,
-  ResourceAction,
   msg,
+  numberField,
+  readOnlyService,
   resolveText,
-  ServiceErrorKind,
+  ResourceAction,
   serviceError,
+  ServiceErrorKind,
+  textField,
+  translate,
 } from "../../src/index.ts"
-import { catalogEn } from "../../src/i18n/catalog-en.ts"
+import { defineImport, FileFormat } from "../../src/entry/files.ts"
+import { defineJob } from "../../src/entry/live.ts"
+import { defineLocales } from "../../src/i18n/define-locales.ts"
+import { allowed, denied } from "../decisions.ts"
+import { englishCatalog } from "./english-catalog.ts"
 
 const english = defineLocale("en", {
   base: en,
   messages: { resources: { tasks: { one: "Task", other: "Tasks", create: "New task" } } },
 })
-const spanish = defineLocale("es", {
+const taskStatus = defineValues({ open: "Open", done: "Done" })
+
+const spanishWords = defineLocale("es", {
   base: es,
   messages: {
     resources: {
@@ -43,21 +49,33 @@ const spanish = defineLocale("es", {
       },
     },
   },
+  words: {
+    tasks: () => Promise.resolve({ default: [translate(taskStatus, "es", { open: "Abierta", done: "Hecha" })] }),
+  },
 })
+
+await spanishWords.scopes!.load()
+const spanish = spanishWords.scopes!.latest()
 
 const task = z.object({ id: z.number(), title: z.string(), status: z.enum(["open", "done"]), ownerId: z.number() })
 type Task = z.infer<typeof task>
 
 function setup() {
-  const tasks = defineResource<Task>()({
-    key: "tasks",
-    schema: task,
+  const tasks = defineResource("tasks", {
+    one: "Task",
+    other: "Tasks",
     service: memoryService<Task, number>(task, { rows: [] }),
+    title: (row) => row.title,
+    fields: {
+      id: data(z.number()),
+      title: textField(),
+      status: choiceField(taskStatus, { required: true }),
+      ownerId: numberField({ required: true }),
+    },
   })
-  const archive = defineAction<Task>({ id: "tasks.archive", resource: tasks, run: () => Promise.resolve() })
-  const status = defineValues({ open: "open", done: "done" } as const, { messages: "resources.tasks.values.status" })
-  const workflow = defineWorkflow({ resource: tasks, field: "status", states: status })
-  return { tasks, archive, status, workflow }
+  const archive = defineAction(tasks, { id: "tasks.archive", run: () => Promise.resolve() })
+  const workflow = defineWorkflow({ resource: tasks, field: "status", states: taskStatus })
+  return { tasks, archive, status: taskStatus, workflow }
 }
 
 const offline = serviceError(ServiceErrorKind.network, "fetch failed")
@@ -97,7 +115,7 @@ describe("the app's language", () => {
 
     const listener = vi.fn()
     const unsubscribe = locales.subscribe(listener)
-    expect(locales.set("en")).toBe(true)
+    expect(locales.set("en")).toEqual(allowed)
     unsubscribe()
     expect(listener).toHaveBeenCalledTimes(1)
     expect(changed).toHaveBeenCalledWith(english)
@@ -105,7 +123,7 @@ describe("the app's language", () => {
     expect(appLocale.get()).toBe(english)
     expect(archive.label).toBe("tasks.archive")
     expect(tasks.createLabel).toBe("New task")
-    expect(status.label("open")).toBe("open")
+    expect(status.label("open")).toBe("Open")
     expect(errors.text(errors.classify(offline))).toBe(en.errors.network)
     expect(owner.text(null)).toBe(en.assignee.unassigned)
     expect(archive.in(spanish).label).toBe("Archivar")
@@ -113,14 +131,14 @@ describe("the app's language", () => {
 
   test("set names an end state, and refuses a language the app doesn't ship, with why", () => {
     const locales = defineLocales({ locales: [english, spanish], default: "en", detect: false })
-    expect(locales.set("en")).toBe(true)
-    expect(locales.set("fr")).toEqual({ allowed: false, reason: "This app has no fr translation." })
+    expect(locales.set("en")).toEqual(allowed)
+    expect(locales.set("fr")).toEqual(denied("This app has no fr translation."))
     expect(locales.current()).toBe(english)
   })
 
   test("a cookie keeps the choice, and the browser starts from it", () => {
     const first = defineLocales({ locales: [english, spanish], default: "en", persist: { cookie: "lang" } })
-    expect(first.set("es")).toBe(true)
+    expect(first.set("es")).toEqual(allowed)
     expect(document.cookie).toContain("lang=es")
     const reloaded = defineLocales({ locales: [english, spanish], default: "en", persist: { cookie: "lang" } })
     expect(reloaded.current()).toBe(spanish)
@@ -157,37 +175,33 @@ describe("the app's language", () => {
 
   test("a resource's and an import's refusals speak the request's language", () => {
     const note = z.object({ id: z.number(), text: z.string() })
-    const notes = defineResource<z.infer<typeof note>>()({
-      key: "localeNotes",
-      schema: note,
+    const notes = defineResource("localeNotes", {
+      one: "Note",
+      other: "Notes",
       service: readOnlyService(memoryService(note, { rows: [] })),
+      title: (row) => row.text,
+      fields: {
+        id: data(z.number()),
+        text: textField(),
+      },
     })
     const csvOnly = defineImport(notes, { formats: [FileFormat.csv] })
-    expect(notes.check(ResourceAction.create)).toEqual({ allowed: false, reason: "this resource is read-only" })
+    expect(notes.check(ResourceAction.create)).toEqual(denied("this resource is read-only"))
     stop = appLocale.resolveWith(() => spanish)
-    expect(notes.check(ResourceAction.create)).toEqual({ allowed: false, reason: "este recurso es de solo lectura" })
-    expect(notes.check(ResourceAction.restore)).toEqual({
-      allowed: false,
-      reason: "este recurso es de solo lectura",
-    })
-    expect(notes.check(ResourceAction.history)).toEqual({ allowed: false, reason: "este recurso no guarda historial" })
-    expect(csvOnly.checkFormat(FileFormat.xlsx)).toEqual({
-      allowed: false,
-      reason: "esta importación admite archivos csv",
-    })
+    expect(notes.check(ResourceAction.create)).toEqual(denied("este recurso es de solo lectura"))
+    expect(notes.check(ResourceAction.restore)).toEqual(denied("este recurso es de solo lectura"))
+    expect(notes.check(ResourceAction.history)).toEqual(denied("este recurso no guarda historial"))
+    expect(csvOnly.checkFormat(FileFormat.xlsx)).toEqual(denied("esta importación admite archivos csv"))
     expect(
       defineJob({
         id: "localeJob",
         start: () => Promise.resolve("r"),
         status: () => Promise.reject(new Error()),
       }).checkCancel("missing"),
-    ).toEqual({
-      allowed: false,
-      reason: es.work.cantCancel,
-    })
+    ).toEqual(denied(es.work.cantCancel))
   })
 
   test("the package's English catalog is locales/en.json", () => {
-    expect(catalogEn).toEqual(en)
+    expect(englishCatalog).toEqual(en)
   })
 })

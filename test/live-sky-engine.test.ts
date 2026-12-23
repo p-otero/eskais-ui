@@ -3,6 +3,8 @@ import { afterEach, expect, test, vi } from "vitest"
 import { createSkyEngine, type EngineInput } from "@/components/ui/live-sky-engine"
 import type { PhotoLayers } from "@/components/ui/live-sky-photo"
 
+const PHOTO = "photo"
+
 type Posted = { message: { type: string }; transfer: Transferable[] }
 
 class FakeWorker extends EventTarget {
@@ -65,7 +67,7 @@ function workerEngine() {
   return { engine, worker }
 }
 
-const photoMessages = (worker: FakeWorker) => worker.posted.filter((posted) => posted.message.type === "photo")
+const photoMessages = (worker: FakeWorker) => worker.posted.filter((posted) => posted.message.type === PHOTO)
 
 test("a photo's bitmaps are transferred to the worker that draws them, not copied on the main thread", () => {
   const { engine, worker } = workerEngine()

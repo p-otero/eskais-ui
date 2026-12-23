@@ -9,6 +9,20 @@ import {
 import { settled, unavailable } from "@/lib/action-refusal"
 import { isElementOf } from "@/lib/narrow"
 
+/** What leaving the field does: `commit` saves the text, `cancel` puts it back. */
+export const InlineEditBlur = {
+  commit: "commit",
+  cancel: "cancel",
+} as const
+export type InlineEditBlur = (typeof InlineEditBlur)[keyof typeof InlineEditBlur]
+
+/** What starts editing: a press of the text, or a double click that leaves a press to the host. */
+export const InlineEditStart = {
+  press: "press",
+  doubleClick: "double-click",
+} as const
+export type InlineEditStart = (typeof InlineEditStart)[keyof typeof InlineEditStart]
+
 type InlineEditOptions = {
   value?: string
   defaultValue?: string
@@ -17,9 +31,9 @@ type InlineEditOptions = {
   /** Return `false` to keep editing, like for an empty name. */
   validate?: (text: string) => boolean
   /** What leaving the field does: `"commit"` (the default) saves it, `"cancel"` puts the text back. */
-  blur?: "commit" | "cancel"
+  blur?: InlineEditBlur
   /** `"press"` (the default) starts editing on a press of the text; `"double-click"` leaves a press to the host, like selecting a row. */
-  startOn?: "press" | "double-click"
+  startOn?: InlineEditStart
   disabled?: boolean
 }
 
@@ -40,14 +54,14 @@ const inlineEdit = definePrimitive({
     value: options.value ?? options.defaultValue ?? "",
     editing: null as string | null,
     disabled: options.disabled ?? false,
-    blur: options.blur ?? "commit",
-    startOn: options.startOn ?? "press",
+    blur: options.blur ?? InlineEditBlur.commit,
+    startOn: options.startOn ?? InlineEditStart.press,
   }),
   sync: (options) => ({
     ...(options.value === undefined ? {} : { value: options.value }),
     disabled: options.disabled ?? false,
-    blur: options.blur ?? "commit",
-    startOn: options.startOn ?? "press",
+    blur: options.blur ?? InlineEditBlur.commit,
+    startOn: options.startOn ?? InlineEditStart.press,
   }),
   api: (context) => {
     const change = createChange(context)
@@ -109,7 +123,7 @@ const inlineEdit = definePrimitive({
       focus: "native",
       present: (state) => state.editing === null,
       press: ({ api, store }, event) => {
-        if (store.get().startOn === "press") api.start(event)
+        if (store.get().startOn === InlineEditStart.press) api.start(event)
       },
       attrs: (state) => ({ type: "button", "aria-disabled": state.disabled ? "true" : undefined }),
       on: {
@@ -137,7 +151,7 @@ const inlineEdit = definePrimitive({
           api.inputKeydown(event)
         },
         focusout: (event, { api, store }) => {
-          if (store.get().blur === "cancel") api.cancel()
+          if (store.get().blur === InlineEditBlur.cancel) api.cancel()
           else api.edit.end("focus-out", event)
         },
       },

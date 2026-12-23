@@ -6,6 +6,7 @@ import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/component
 import { cn } from "@/lib/utils"
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
 
+import { catalogSummary } from "../content/catalog-counts"
 import { categories, type CategoryName } from "../content/categories"
 import { findItem } from "../registry"
 import { linkTo } from "../router"
@@ -31,7 +32,7 @@ const groups: readonly Group[] = [
     categories: ["Forms"],
     live: [
       { name: "combobox", stage: "min-h-24" },
-      { name: "date-picker", stage: "min-h-41" },
+      { name: "date-picker", stage: "min-h-54" },
       { name: "otp-input", stage: "min-h-24" },
       { name: "slider", stage: "min-h-23" },
       { name: "color-picker", stage: "min-h-67" },
@@ -144,14 +145,7 @@ const demos = Object.fromEntries(
     ]),
 )
 
-const acronyms: Record<string, string> = { otp: "OTP", url: "URL", ansi: "ANSI", tv: "TV", led: "LED", sdk: "SDK" }
-
-// Perf: titles come from the item's name, so the landing doesn't load the registry's metadata.
-const titleOf = (name: string) =>
-  name
-    .split("-")
-    .map((word) => acronyms[word] ?? word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ")
+const titleOf = (name: string) => findItem(name)?.title ?? name
 const routeOf = (name: string) => `/docs/components/${name}`
 
 function LiveTile({
@@ -179,7 +173,7 @@ function LiveTile({
       <CardContent className="relative z-10 flex flex-1 flex-col">
         <Deferred className={cn("relative flex-1 rounded-surface bg-muted", stage)}>
           {Demo && (
-            <ScrollArea className="absolute! inset-0">
+            <ScrollArea data-scroll-fade="" className="absolute! inset-0">
               <ScrollAreaViewport className="flex px-group py-group">
                 <div className="m-auto flex w-full min-w-0 justify-center">
                   <Demo />
@@ -230,17 +224,14 @@ const gridClassName = cn(
   "data-backdrop:mt-group data-backdrop:rounded-surface data-backdrop:bg-linear-to-br data-backdrop:from-info-border data-backdrop:via-violet-soft data-backdrop:to-success-border data-backdrop:p-group",
 )
 
-const shown = categories.flatMap((category) => category.items).map((name) => findItem(name)?.type)
-const componentCount = shown.filter((type) => type === "registry:ui").length
-const blockCount = shown.filter((type) => type === "registry:block").length
-
 function Gallery() {
   const [selected, setSelected] = useState(groups[0]!.id)
   return (
     <LandingSection
       id="components"
       number={1}
-      title={`${String(componentCount)} components and ${String(blockCount)} blocks. Restyle them here.`}
+      chapter="Components"
+      title={`${catalogSummary}. Restyle them here.`}
       description="Every tile is the component's own example, loaded as it scrolls into view. Style, density, radius and palette are attributes on any element: the switcher sets them on this grid."
     >
       <Tabs value={selected} onValueChange={(next) => next && setSelected(next)} className="flex flex-col gap-group">

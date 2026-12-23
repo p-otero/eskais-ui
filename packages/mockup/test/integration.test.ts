@@ -1,14 +1,15 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, test } from "vitest"
 
 import { findBrowser } from "../src/agent-check"
-import { pageProblems } from "../src/checks"
+import { pageProblems, Severity } from "../src/checks"
+import { repo, repoProject } from "./repo-project"
 
-const repo = resolve(import.meta.dirname, "../../..")
 const cli = join(repo, "packages", "mockup", "src", "cli.ts")
-const mockups = join(repo, ".mockups")
+const project = repoProject(".mockup-integration-")
+const mockups = join(project, ".mockups")
 const ok = join(mockups, "zz-test-ok")
 const broken = join(mockups, "zz-test-broken")
 const custom = join(mockups, "zz-test-custom.html")
@@ -17,6 +18,8 @@ const shell = join(mockups, "zz-test-shell")
 const viewport = join(mockups, "zz-test-viewport")
 const states = join(mockups, "zz-test-states")
 const agent = join(mockups, "zz-test-agent")
+const warned = join(mockups, "zz-test-warnings")
+const named = join(mockups, "zz-test-names")
 
 const screen = `import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -138,8 +141,74 @@ export default function Agent() {
 }
 `
 
-function run(args: string[]) {
-  const result = spawnSync("bun", [cli, ...args], { cwd: repo, encoding: "utf8" })
+const warningsScreen = `import { createElement } from "react"
+
+import { Button } from "@/components/ui/button"
+
+export { Badge } from "@/components/ui/badge"
+
+const handlers = { load: () => window.fetch, make: () => createElement("button") }
+
+export default function Warnings() {
+  void handlers
+  return (
+    <div className="flex gap-items bg-red-500">
+      <Button>Open</Button>
+      <Button>Bulk delete</Button>
+    </div>
+  )
+}
+`
+
+const namesScreen = `import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs"
+
+export default function Names() {
+  return (
+    <div className="flex flex-col gap-items">
+      <span id="archive-name" hidden>
+        Archive
+      </span>
+      <Button aria-labelledby="archive-name" />
+      <Button>
+        <span className="sr-only">Refresh</span>
+      </Button>
+      <Label>
+        <Checkbox /> Notify me
+      </Label>
+      <Label htmlFor="sync">Sync</Label>
+      <Switch id="sync" />
+      <Field>
+        <FieldLabel>Project name</FieldLabel>
+        <Input />
+      </Field>
+      <Popover>
+        <PopoverTrigger render={<Button size="icon" aria-label="Appearance" />} />
+        <PopoverContent>Colours</PopoverContent>
+      </Popover>
+      <Tabs defaultValue="tasks">
+        <TabsList aria-label="Views">
+          <TabsTab value="tasks">Tasks</TabsTab>
+          <TabsTab value="inbox">Inbox</TabsTab>
+        </TabsList>
+        <TabsPanel value="tasks">Tasks</TabsPanel>
+        <TabsPanel value="inbox">
+          <Input aria-label="Search the inbox" />
+        </TabsPanel>
+      </Tabs>
+    </div>
+  )
+}
+`
+
+function run(args: string[], cwd = project) {
+  const result = spawnSync("bun", [cli, ...args], { cwd, encoding: "utf8" })
   return { code: result.status ?? -1, stdout: result.stdout ?? "", stderr: result.stderr ?? "" }
 }
 
@@ -159,6 +228,8 @@ beforeAll(() => {
     [viewport, { "screen.tsx": viewportScreen }],
     [states, { "screen.tsx": statesScreen, "fixtures.ts": statesFixtures }],
     [agent, { "screen.tsx": agentScreen }],
+    [warned, { "screen.tsx": warningsScreen }],
+    [named, { "screen.tsx": namesScreen }],
   ]
   for (const [dir, files] of written) {
     mkdirSync(dir, { recursive: true })
@@ -167,11 +238,7 @@ beforeAll(() => {
 })
 
 afterAll(() => {
-  for (const path of [ok, broken, custom, gallery, shell, viewport, states, agent])
-    rmSync(path, { recursive: true, force: true })
-  if (existsSync(mockups) && readdirSync(mockups).every((name) => name === ".gitignore")) {
-    rmSync(mockups, { recursive: true, force: true })
-  }
+  rmSync(project, { recursive: true, force: true })
 })
 
 describe("build", () => {
@@ -180,7 +247,7 @@ describe("build", () => {
     expect(result.stderr).toBe("")
     expect(result.code).toBe(0)
     expect(result.stdout.trim()).toMatch(
-      /^\.mockups\/zz-test-ok\/out\.html\s+\d+ kB \(\d+ kB js, \d+ kB css, \d+ kB fonts\)$/,
+      /^\.mockups\/zz-test-ok\/out\.html\s+\d+ kB \(\d+ kB js, \d+ kB css with \d+ kB of fonts\)$/,
     )
     const page = readFileSync(join(ok, "out.html"), "utf8")
     expect(pageProblems(page)).toEqual([])
@@ -251,21 +318,110 @@ describe("validate", () => {
   })
 })
 
+type ValidateJson = {
+  ok: boolean
+  strict: boolean
+  problems: { file: string; line: number; rule: string; severity: string }[]
+  warnings: string[]
+}
+
+describe("warnings and --strict", () => {
+  test("a warning is printed on stderr and keeps exit code 0", { timeout: 120_000 }, () => {
+    const result = run(["validate", "zz-test-warnings", "--no-agent"])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).toMatch(/^ok \.mockups\/zz-test-warnings\/out\.html/)
+    expect(problemLines(result.stdout)).toEqual([])
+    const warnings = result.stderr.split("\n").filter((line) => line.startsWith("warning: .mockups/"))
+    expect(warnings.map((line) => line.split(" ").slice(1, 3).join(" "))).toEqual([
+      ".mockups/zz-test-warnings/screen.tsx:7:32 no-network",
+      ".mockups/zz-test-warnings/screen.tsx:7:58 bare-control",
+      ".mockups/zz-test-warnings/screen.tsx:12:36 shadcn/no-raw-colors",
+    ])
+  })
+
+  test("--strict makes every warning a problem with exit code 1", { timeout: 120_000 }, () => {
+    const result = run(["validate", "zz-test-warnings", "--no-agent", "--strict"])
+    expect(result.code).toBe(1)
+    expect(result.stderr).toBe("")
+    expect(problemLines(result.stdout).map((line) => line.split(" ").slice(0, 2).join(" "))).toEqual([
+      ".mockups/zz-test-warnings/screen.tsx:7:32 no-network",
+      ".mockups/zz-test-warnings/screen.tsx:7:58 bare-control",
+      ".mockups/zz-test-warnings/screen.tsx:12:36 shadcn/no-raw-colors",
+    ])
+  })
+
+  test("a mockup with neither errors nor warnings passes --strict", { timeout: 120_000 }, () => {
+    const result = run(["validate", "zz-test-ok", "--no-agent", "--strict"])
+    expect(result.code, result.stdout).toBe(0)
+    expect(result.stdout).toMatch(/^ok \.mockups\/zz-test-ok\/out\.html/)
+  })
+
+  test("build --strict fails on the build's own warnings only", { timeout: 120_000 }, () => {
+    expect(run(["build", "zz-test-warnings", "--strict"]).code).toBe(0)
+    expect(run(["build", "zz-test-viewport", "--strict"]).code).toBe(1)
+  })
+
+  test("--json gives each problem its severity, and --strict turns them into errors", { timeout: 120_000 }, () => {
+    const loose = run(["validate", "zz-test-warnings", "--no-agent", "--json"])
+    expect(loose.code).toBe(0)
+    const report = JSON.parse(loose.stdout) as ValidateJson
+    expect(report.ok).toBe(true)
+    expect(report.strict).toBe(false)
+    expect(report.problems.map(({ rule, severity }) => `${rule} ${severity}`)).toEqual([
+      "no-network warning",
+      "bare-control warning",
+      "shadcn/no-raw-colors warning",
+    ])
+    const strict = run(["validate", "zz-test-warnings", "--no-agent", "--json", "--strict"])
+    expect(strict.code).toBe(1)
+    const failed = JSON.parse(strict.stdout) as ValidateJson
+    expect(failed.ok).toBe(false)
+    expect(failed.problems.every(({ severity }) => severity === Severity.error)).toBe(true)
+    const errors = JSON.parse(run(["validate", "zz-test-broken", "--no-agent", "--json"]).stdout) as ValidateJson
+    expect(errors.ok).toBe(false)
+    expect(errors.problems.some(({ rule, severity }) => rule === "no-network" && severity === Severity.error)).toBe(
+      true,
+    )
+  })
+})
+
 describe.skipIf(findBrowser() === null)("the agent check", () => {
+  test(
+    "a destructive word later in a control's name is a warning, an error with --strict",
+    { timeout: 180_000 },
+    () => {
+      const loose = run(["validate", "zz-test-warnings"])
+      expect(loose.code, loose.stdout).toBe(0)
+      expect(loose.stderr).toContain(
+        'warning: .mockups/zz-test-warnings/screen.tsx:1:1 agent <button data-slot="button"> "Bulk delete" may be destructive ("delete" in its name)',
+      )
+      const strict = run(["validate", "zz-test-warnings", "--strict"])
+      expect(strict.code).toBe(1)
+      expect(strict.stdout).toContain('agent <button data-slot="button"> "Bulk delete" may be destructive')
+    },
+  )
+
   test("reports controls agents can't see or name and destructive ones without a confirm", { timeout: 180_000 }, () => {
     const result = run(["validate", "zz-test-agent"])
     expect(result.stdout, result.stderr).toMatch(/^agent /m)
     expect(result.code).toBe(1)
     const agentLines = problemLines(result.stdout).filter((line) => line.includes(" agent "))
     const messages = agentLines.map((line) => line.replace(/^\S+ agent /, "").split(/[:,] /)[0])
-    expect(messages.map((message) => message?.replace(/^The input c\d+ /, "The input <id> "))).toEqual([
+    expect(messages).toEqual([
       '<button data-slot="button"> "Delete project" is destructive and has no data-agent-confirm',
       '<button> "Bare" isn\'t in the agent tree',
-      "The input <id> has no accessible name",
+      'The input <input data-slot="input"> has no accessible name',
     ])
     expect(agentLines.every((line) => line.startsWith(".mockups/zz-test-agent/screen.tsx:1:1 agent "))).toBe(true)
     expect(result.stdout).toMatch(/^agent \d+ components, \d+ controls \(1 page\)$/m)
     expect(readdirSync(agent).filter((name) => name.startsWith(".agent-"))).toEqual([])
+  })
+
+  test("reads every way a control gets its name, and a closed tab is not a control", { timeout: 180_000 }, () => {
+    const result = run(["validate", "zz-test-names"])
+    expect(problemLines(result.stdout)).toEqual([])
+    expect(result.stderr).not.toContain(" agent ")
+    expect(result.code).toBe(0)
   })
 
   test("passes a mockup of named, confirmed registry controls", { timeout: 120_000 }, () => {
@@ -305,7 +461,7 @@ describe("environment and usage errors", () => {
 
 describe("inspect", () => {
   test("names a component's import line, props type and variants", { timeout: 120_000 }, () => {
-    const result = run(["inspect", "Badge"])
+    const result = run(["inspect", "Badge"], repo)
     expect(result.code).toBe(0)
     expect(result.stdout).toContain('import { Badge, badgeVariants } from "@/components/ui/badge"')
     expect(result.stdout).toContain("type BadgeProps")
@@ -313,7 +469,7 @@ describe("inspect", () => {
   })
 
   test("lists the project, its themes and the exports of every file", { timeout: 120_000 }, () => {
-    const result = run(["inspect"])
+    const result = run(["inspect"], repo)
     expect(result.code).toBe(0)
     expect(result.stdout).toContain("project .")
     expect(result.stdout).toContain("css apps/showcase/src/index.css")
@@ -323,7 +479,7 @@ describe("inspect", () => {
   })
 
   test("prints the compact index as JSON", { timeout: 120_000 }, () => {
-    const result = run(["inspect", "--json"])
+    const result = run(["inspect", "--json"], repo)
     expect(result.code).toBe(0)
     const index = JSON.parse(result.stdout) as { aliases: { name: string; files: { file: string }[] }[] }
     const ui = index.aliases.find((alias) => alias.name === "ui")

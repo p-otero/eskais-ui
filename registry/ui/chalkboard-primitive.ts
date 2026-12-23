@@ -2,12 +2,13 @@ import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { chalkboardBlocks, type ChalkboardContent } from "@/components/ui/chalkboard-content"
 import { settled, unavailable } from "@/lib/action-refusal"
+import { ChangeReason } from "@/lib/change-reason"
 
 type ChalkboardOptions = {
   content?: ChalkboardContent
   defaultContent?: ChalkboardContent
   /** Asks to wipe the board and write this: an agent's `write`, or your code. `details.cancel()` keeps what's there. */
-  onContentChange?: (content: ChalkboardContent, details: ChangeDetails<"imperative">) => void
+  onContentChange?: (content: ChalkboardContent, details: ChangeDetails<typeof ChangeReason.imperative>) => void
 }
 
 const chalkboard = definePrimitive({

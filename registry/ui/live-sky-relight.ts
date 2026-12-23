@@ -1,4 +1,9 @@
-import type { SkyBackground, SkyScene, StreetFacades } from "@/components/ui/live-sky-backdrop"
+import {
+  SkyBackgroundKind,
+  type SkyBackground,
+  type SkyScene,
+  type StreetFacades,
+} from "@/components/ui/live-sky-backdrop"
 import { placeLengthM, placeStartM } from "@/components/ui/live-sky-gbuffer"
 import {
   attributes,
@@ -20,7 +25,7 @@ import {
 } from "@/components/ui/live-sky-lighting-shaders"
 import { photoGlowFragment, photoLightingFragment } from "@/components/ui/live-sky-photo-shaders"
 
-type PhotoBackground = Extract<SkyBackground, { kind: "photo" }>
+type PhotoBackground = Extract<SkyBackground, { kind: typeof SkyBackgroundKind.photo }>
 
 type Band = { from: number; to: number }
 
@@ -176,7 +181,7 @@ function createRelighter(gl: GL, screen: WebGLBuffer | null, noise: WebGLTexture
   }
 
   function* uploads(background: SkyBackground): IdleJob {
-    if (background.kind === "street") {
+    if (background.kind === SkyBackgroundKind.street) {
       const { gbuffer } = background
       upload(gl, skyline, background.skyline.cells, 1, background.skyline.bytes)
       for (const [into, bytes] of [
@@ -216,12 +221,12 @@ function createRelighter(gl: GL, screen: WebGLBuffer | null, noise: WebGLTexture
         yield* uploads(lighted)
         uploaded = lighted
       }
-      const size = lighted.kind === "street" ? lighted.gbuffer : lighted
+      const size = lighted.kind === SkyBackgroundKind.street ? lighted.gbuffer : lighted
       const into = lit[1]
       resizeTarget(gl, into, size.width, size.height)
       for (const band of bandsOf(into)) {
         gl.disable(gl.BLEND)
-        if (lighted.kind === "street") lightStreet(scene, lighted, into, band)
+        if (lighted.kind === SkyBackgroundKind.street) lightStreet(scene, lighted, into, band)
         else lightPhoto(scene, lighted, into, band)
         yield
       }
@@ -233,7 +238,7 @@ function createRelighter(gl: GL, screen: WebGLBuffer | null, noise: WebGLTexture
       resizeTarget(gl, glowInto, small.width, small.height)
       resizeTarget(gl, scratch, small.width, small.height)
       gl.disable(gl.BLEND)
-      if (lighted.kind === "street") glowStreet(scene, lighted, glowInto)
+      if (lighted.kind === SkyBackgroundKind.street) glowStreet(scene, lighted, glowInto)
       else glowPhoto(scene, lighted, glowInto)
       blurGlow(glowInto, scratch)
       yield

@@ -1,8 +1,8 @@
 "use client"
 
+import { Liveness } from "@/lib/agent-task-types"
 import { renderElement, type PartProps } from "@ui-sdk/react/primitive"
 
-import type { Liveness } from "@/lib/agent-task-types"
 import type { Instant } from "@/lib/time"
 import { cn } from "@/lib/utils"
 import { RelativeTime } from "@/components/ui/relative-time"
@@ -71,7 +71,7 @@ function LivenessIndicator({
       ...props,
       children: (
         <>
-          <StatusPill tone={livenessTones[liveness]} dot pulse={liveness === "running"}>
+          <StatusPill tone={livenessTones[liveness]} dot pulse={liveness === Liveness.running}>
             {labels[liveness]}
           </StatusPill>
           {lastActivityAt !== undefined && (

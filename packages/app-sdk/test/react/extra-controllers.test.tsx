@@ -4,23 +4,18 @@ import { StrictMode } from "react"
 import { afterEach, describe, expect, test } from "vitest"
 import { z } from "zod"
 
+import { createControllerScope } from "../../src/controller/controller.ts"
 import {
-  ActionTargetKind,
-  createControllerScope,
-  createSession,
+  data as dataField,
   defineAction,
+  defineApp,
   defineResource,
   memoryService,
-  type HistorySource,
+  textField,
 } from "../../src/index.ts"
-import {
-  DataLayer,
-  useActionDialog,
-  useActionPreview,
-  useResourceCount,
-  useResourceHistory,
-  useResourceOptions,
-} from "../../src/react/index.ts"
+import { type HistorySource } from "../../src/entry/history.ts"
+import { DataLayer, useActionDialog, useResourceCount, useResourceOptions } from "../../src/react/index.ts"
+import { useResourceHistory } from "../../src/react/entry/history.ts"
 import { backoffice } from "../fixtures.ts"
 
 const noteSchema = z.object({ id: z.number(), text: z.string() })
@@ -30,26 +25,30 @@ afterEach(() => {
   cleanup()
 })
 
-describe("useResourceCount, useResourceHistory, useResourceOptions, useActionDialog and useActionPreview on defineController", () => {
-  test("register all 5 controllers in DataLayer.scope, survive StrictMode and clean up on unmount", async () => {
+describe("useResourceCount, useResourceHistory, useResourceOptions, and useActionDialog on defineController", () => {
+  test("register all 4 controllers in DataLayer.scope, survive StrictMode and clean up on unmount", async () => {
     const { customers, countries } = backoffice({ count: 5 })
     const historySource: HistorySource<Note, number> = {
       list: () => Promise.resolve({ items: [{ id: 1, at: Date.UTC(2026, 11, 10), snapshot: { id: 1, text: "v1" } }] }),
     }
-    const notes = defineResource<Note>()({
-      key: "react-history-notes",
-      schema: noteSchema,
+    const notes = defineResource("react-history-notes", {
+      one: "Note",
+      other: "Notes",
       service: memoryService(noteSchema, { rows: [{ id: 1, text: "v1" }] }),
+      title: (row) => row.text,
+      fields: {
+        id: dataField(z.number()),
+        text: textField(),
+      },
       audit: { history: historySource },
     })
     const action = defineAction({
-      id: "react.dialog-preview",
+      id: "react.dialog",
       run: () => Promise.resolve("done"),
-      preview: () => Promise.resolve({ summary: "Will run" }),
     })
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-    const session = createSession({ user: { id: 1 }, can: () => true })
+    const user = { id: 1 }
     const scope = createControllerScope()
 
     function Panel() {
@@ -57,18 +56,16 @@ describe("useResourceCount, useResourceHistory, useResourceOptions, useActionDia
       const history = useResourceHistory(notes, 1)
       const opts = useResourceOptions(countries)
       const dialog = useActionDialog(action)
-      const preview = useActionPreview(action, { kind: ActionTargetKind.none }, undefined, { enabled: true })
       return (
         <div>
           <span data-testid="count">{String(count.count ?? -1)}</span>
           <span data-testid="history">{String(history.entries.length)}</span>
           <span data-testid="options">{String(opts.options.length)}</span>
-          <span data-testid="preview">{preview.preview?.summary ?? ""}</span>
           <span data-testid="open">{String(dialog.open)}</span>
           <button type="button" onClick={() => dialog.setOpen(true)}>
             Open
           </button>
-          <button type="button" onClick={() => void dialog.submit()}>
+          <button type="button" onClick={() => void dialog.run()}>
             Confirm
           </button>
         </div>
@@ -77,7 +74,7 @@ describe("useResourceCount, useResourceHistory, useResourceOptions, useActionDia
 
     const rendered = render(
       <StrictMode>
-        <DataLayer client={client} session={session} scope={scope}>
+        <DataLayer client={client} app={defineApp()} user={user} scope={scope}>
           <Panel />
         </DataLayer>
       </StrictMode>,
@@ -87,9 +84,8 @@ describe("useResourceCount, useResourceHistory, useResourceOptions, useActionDia
       expect(screen.getByTestId("count").textContent).toBe("5")
       expect(screen.getByTestId("history").textContent).toBe("1")
       expect(Number(screen.getByTestId("options").textContent)).toBeGreaterThan(0)
-      expect(screen.getByTestId("preview").textContent).toBe("Will run")
     })
-    expect(scope.size()).toBe(5)
+    expect(scope.size()).toBe(4)
 
     act(() => screen.getByRole("button", { name: "Open" }).click())
     expect(screen.getByTestId("open").textContent).toBe("true")

@@ -16,8 +16,10 @@ import {
   unescape,
   type ImageSize,
 } from "@/components/ui/markdown-view-text"
+import { FrontmatterDisplay } from "@/components/ui/markdown-view-links"
 
-type FrontmatterDisplay = "hide" | "properties" | "raw"
+export const WikilinkDisplay = { link: "link", text: "text" } as const
+export type WikilinkDisplay = (typeof WikilinkDisplay)[keyof typeof WikilinkDisplay]
 
 type RenderOptions = {
   resolveWikilink?: WikilinkResolver
@@ -36,7 +38,7 @@ type RenderOptions = {
   renderLink?: (link: MarkdownLink) => ReactNode
   renderImage?: (image: MarkdownImage) => ReactNode
   /** `"text"` shows `[[wikilinks]]` and `![[embeds]]` as the text they were written as. */
-  wikilinks?: "link" | "text"
+  wikilinks?: WikilinkDisplay
   /** The text only grows at its end: blocks keep their place as their key, and list items are never tight. */
   appendOnly?: boolean
 }
@@ -188,7 +190,7 @@ function renderInline(cx: Context, node: SyntaxNode): ReactNode {
       return <br key={key} />
     case "Wikilink":
     case "Embed":
-      if (cx.wikilinks === "text") return slice(cx, node)
+      if (cx.wikilinks === WikilinkDisplay.text) return slice(cx, node)
       return node.name === "Wikilink" ? renderWikilink(cx, node, key) : renderEmbed(cx, node, key)
     default:
       return slice(cx, node)
@@ -353,5 +355,5 @@ function trim(nodes: ReactNode[]) {
   return nodes
 }
 
-export { children, renderBlock, safeHref, slice }
-export type { Context as RenderContext, FrontmatterDisplay, MarkdownImage, MarkdownLink, RenderOptions }
+export { children, FrontmatterDisplay, renderBlock, safeHref, slice }
+export type { Context as RenderContext, MarkdownImage, MarkdownLink, RenderOptions }

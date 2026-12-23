@@ -2,22 +2,23 @@
 
 import { createContext, use, useEffect, useMemo, useSyncExternalStore } from "react"
 
-import type { Allowed } from "../../core/refusal.ts"
+import type { Decision } from "../../core/decision.ts"
 import type { Settings, SettingsSnapshot } from "../../settings/settings.ts"
 import { useDataLayer } from "../data-layer.tsx"
+import { actionLabelsOf } from "../../i18n/labels.ts"
 
 /** The values a server read (`settings.fromCookies(await cookies())`), by settings key, for the first render. */
 export const SettingsValuesContext = createContext<Readonly<Record<string, unknown>>>({})
 
 export type SettingsState<Values> = SettingsSnapshot<Values> & {
   /** Whether the session may change them; refused with the catalog's `notAllowed` otherwise. */
-  allowed: Allowed
-  set(patch: Partial<Values>): Promise<Allowed>
-  reset(): Promise<Allowed>
+  decision: Decision
+  set(patch: Partial<Values>): Promise<Decision>
+  reset(): Promise<Decision>
   /** With `version`: reads the server's settings again and drops the conflict. */
   reload(): Promise<Values>
   /** With `version`: sends the conflict's values again over the newer version. */
-  saveAnyway(): Promise<Allowed>
+  saveAnyway(): Promise<Decision>
 }
 
 /**
@@ -25,7 +26,8 @@ export type SettingsState<Values> = SettingsSnapshot<Values> & {
  * server's values render first.
  */
 export function useSettings<Values>(settings: Settings<Values>): SettingsState<Values> {
-  const { session, labels } = useDataLayer()
+  const { session, locale } = useDataLayer()
+  const labels = actionLabelsOf(locale)
   const hydrated = use(SettingsValuesContext)[settings.id]
   const server = useMemo<SettingsSnapshot<Values>>(
     () => ({
@@ -43,7 +45,7 @@ export function useSettings<Values>(settings: Settings<Values>): SettingsState<V
   const asking = { session, notAllowed: labels.notAllowed }
   return {
     ...snapshot,
-    allowed: settings.check(asking),
+    decision: settings.check(asking),
     set: (patch) => settings.set(patch, asking),
     reset: () => settings.reset(asking),
     reload: () => settings.reload(),

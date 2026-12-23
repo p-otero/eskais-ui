@@ -3,56 +3,56 @@ import type { Example } from "../gallery"
 export const actionExamples: readonly Example[] = [
   {
     title: "refund.ts",
-    lead: "A partial refund that asks for the amount and the reason, checked by a schema before it runs.",
-    code: `const refundInput = z.object({ amount: z.number().positive(), reason: z.string().min(3) })
-
-export const refundOrder = defineAction<Order, z.infer<typeof refundInput>>({
+    lead: "A partial refund that asks for the amount and the reason, checked before it runs.",
+    code: `export const refundOrder = defineAction(orders, {
   id: "orders.refund",
-  resource: orders,
-  scope: ActionScope.row,
-  input: refundInput, // a form dialog from the schema; an agent passes { input }
-  can: (row) => (row && row.status === OrderStatus.paid ? true : { allowed: false, reason: msg("orders.notPaid") }),
+  label: "Refund",
+  // a form dialog for a person; an agent passes { input }
+  input: {
+    amount: money({ label: "Amount", required: true, min: 1 }),
+    reason: text({ label: "Reason", required: true, minLength: 3 }),
+  },
+  can: ({ row }) => row?.status === orderStatus.values.paid || { allowed: false, reason: "The order isn't paid." },
   request: { path: "{id}/refund" }, // POST /api/orders/42/refund with the input
   idempotency: Idempotency.key,
-  success: msg("orders.refunded"),
+  success: "Order refunded.",
 })`,
   },
   {
     title: "archive-ticket.ts",
     lead: "Archiving support tickets with an Undo in the toast that puts them back.",
-    code: `export const archiveTickets = defineAction<Ticket>({
+    code: `export const archiveTickets = defineBulkAction(tickets, {
   id: "tickets.archive",
-  resource: tickets,
-  scope: [ActionScope.row, ActionScope.bulk],
-  run: (target, _input, context) => setArchived(idsOf(target), true, context),
-  undo: (target, _result, context) => setArchived(idsOf(target), false, context),
-  success: msg("tickets.archived"), // "{count, plural, one {Ticket archived} other {# tickets archived}}"
+  label: "Archive",
+  batch: (rows, _input, context) => setArchived(rows, true, context),
+  undo: (rows, _result, context) => setArchived(rows, false, context),
+  success: "{count, plural, one {Ticket archived} other {# tickets archived}}",
   shortcut: "e",
 })`,
   },
   {
     title: "close-month.ts",
     lead: "A global action on the invoices page: close the month, once, with a destructive confirmation.",
-    code: `export const closeMonth = defineAction({
+    code: `export const closeMonth = defineAction(invoices, {
   id: "invoices.closeMonth",
-  resource: invoices,
+  label: "Close the month",
   scope: ActionScope.global, // a header button and a palette command, no rows
-  requires: Op.configure,
+  can: ({ has }) => has(Permission.invoicesClose), // a permission name GET /me sends
   concurrency: Concurrency.block, // a second press while it runs is refused, with why
-  confirm: { tone: Tone.destructive, title: msg("invoices.closeTitle"), description: msg("invoices.closeDescription") },
-  run: (_target, _input, context) => api.closeMonth(context),
+  confirm: { tone: Tone.destructive, title: "Close this month?", description: "Its invoices can't change after that." },
+  run: (_input, context) => api.closeMonth(context),
   invalidates: () => [invoices, payments],
 })`,
   },
   {
     title: "resend-invite.ts",
     lead: "Resending a team member's invitation, only while it's still pending, with the result's time for a cooldown.",
-    code: `export const resendInvite = defineAction<Member, void, { nextAvailableAt: string }>({
+    code: `export const resendInvite = defineAction(members, {
   id: "members.resendInvite",
-  resource: members,
-  can: (row) => (row?.status === MemberStatus.invited ? true : { allowed: false, reason: msg("members.alreadyJoined") }),
-  run: (target, _input, context) => api.resendInvite(idOf(target), context),
-  feedback: { success: Feedback.silent }, // the button says it instead of a toast
+  label: "Resend the invitation",
+  can: ({ row }) => row?.status === memberStatus.values.invited || { allowed: false, reason: "They have already joined." },
+  run: (member, _input, context): Promise<{ nextAvailableAt: string }> => api.resendInvite(member.id, context),
+  success: false, // the button says it instead of a toast
 })`,
   },
 ]
@@ -61,35 +61,35 @@ export const bulkExamples: readonly Example[] = [
   {
     title: "reassign.ts",
     lead: "Moving the selected tickets to another agent, chosen once for all of them.",
-    code: `export const reassign = defineBulkAction<Ticket, { assigneeId: number }>({
+    code: `export const reassign = defineBulkAction(tickets, {
   id: "tickets.reassign",
-  resource: tickets,
-  input: z.object({ assigneeId: z.number() }),
-  each: (ticket, { assigneeId }, context) => tickets.service.update(ticket.id, { assigneeId }, context),
-  success: msg("tickets.reassigned"), // given { count } of the rows that changed
+  label: "Reassign",
+  input: { assignee: relation(() => members, { label: "To", show: "name", input: "assigneeId", required: true }) },
+  request: { path: "{id}/assignee" }, // POST /api/tickets/7/assignee with { assigneeId } for each
+  success: "{count, plural, one {# ticket reassigned} other {# tickets reassigned}}", // the rows that changed
 })`,
   },
   {
     title: "restock.ts",
     lead: "Restocking items four at a time; the ones the supplier rejects stay selected with their reasons.",
-    code: `export const restock = defineBulkAction<Item>({
+    code: `export const restock = defineBulkAction(items, {
   id: "inventory.restock",
-  resource: items,
+  label: "Restock",
   parallel: 4,
-  can: (item) => (item?.discontinued ? { allowed: false, reason: msg("inventory.discontinued") } : true),
+  can: ({ row }) => !row?.discontinued || { allowed: false, reason: "The supplier no longer sells it." },
   each: (item, _input, context) => api.reorder(item.sku, item.reorderQuantity, context),
 })`,
   },
   {
     title: "cancel-subscriptions.ts",
     lead: "Cancelling subscriptions, safe to repeat, so a failed row can run again without charging twice.",
-    code: `export const cancelSubscriptions = defineBulkAction<Subscription>({
+    code: `export const cancelSubscriptions = defineBulkAction(subscriptions, {
   id: "subscriptions.cancel",
-  resource: subscriptions,
+  label: "Cancel",
   idempotency: Idempotency.idempotent,
-  confirm: { tone: Tone.destructive, title: msg("subscriptions.cancelTitle") },
-  each: (row, _input, context) => subscriptions.service.update(row.id, { status: SubscriptionStatus.cancelled }, context),
-  optimistic: (row) => ({ ...row, status: SubscriptionStatus.cancelled }),
+  confirm: { tone: Tone.destructive, title: "Cancel these subscriptions?" },
+  each: (row, _input, context) => subscriptions.service.update(row.id, { status: subscriptionStatus.values.cancelled }, context),
+  optimistic: (row) => ({ ...row, status: subscriptionStatus.values.cancelled }),
 })`,
   },
 ]
@@ -101,8 +101,8 @@ export const buttonExamples: readonly Example[] = [
     code: `detail: {
   aside: (invoice) => (
     <>
-      <ResourceActionButton action={sendInvoice} target={{ kind: ActionTargetKind.row, row: invoice }} />
-      <ResourceActionButton action={voidInvoice} target={{ kind: ActionTargetKind.row, row: invoice }} variant="destructive" />
+      <ResourceActionButton action={sendInvoice} on={invoice} />
+      <ResourceActionButton action={voidInvoice} on={invoice} variant="destructive" />
     </>
   ),
 }`,
@@ -112,10 +112,10 @@ export const buttonExamples: readonly Example[] = [
     lead: "Approve the selected requests from your own toolbar, off with the reason when one of them can't be.",
     code: `<ResourceActionButton
   action={approveRequests}
-  target={{ kind: ActionTargetKind.rows, rows: selected }}
-  onDone={() => setSelected([])}
+  on={selected}
+  onSuccess={() => setSelected([])}
 >
-  {t("approveSelected", { count: selected.length })}
+  {t(words.approveSelected({ count: selected.length }))}
 </ResourceActionButton>`,
   },
 ]
@@ -126,10 +126,9 @@ export const errorExamples: readonly Example[] = [
     lead: "An inventory API's own codes, classified and worded, and a stock conflict shown as a dialog.",
     code: `export const errors = defineErrors({
   codes: {
-    out_of_stock: { reason: ErrorReason.conflict, message: msg("inventory.outOfStock"), feedback: Feedback.dialog },
-    sku_taken: { reason: ErrorReason.validation, message: msg("inventory.skuTaken") },
+    out_of_stock: { reason: ErrorReason.conflict, message: "There isn't enough stock.", place: FeedbackPlace.dialog },
+    sku_taken: { reason: ErrorReason.validation, message: "Another item has this SKU." },
   },
-  mutations: { success: Feedback.toast },
 })`,
   },
   {
@@ -137,7 +136,7 @@ export const errorExamples: readonly Example[] = [
     lead: "A flaky reporting service: more retries, a longer wait, and no toast for a timeout the list shows inline.",
     code: `export const errors = defineErrors({
   retry: { attempts: 4, delay: (attempt) => Math.min(8_000, 500 * 2 ** attempt) },
-  reasons: { [ErrorReason.timeout]: { feedback: Feedback.inline, message: msg("reports.slow") } },
+  reasons: { [ErrorReason.timeout]: { place: FeedbackPlace.inline, message: "The report is taking longer than usual." } },
 })`,
   },
   {
@@ -165,9 +164,9 @@ export const dialogExamples: readonly Example[] = [
     title: "delete-member.tsx",
     lead: "Removing a team member asks first; the destructive button carries data-agent-confirm.",
     code: `const sure = await dialogs.confirm({
-  title: msg("members.removeTitle"),
-  description: msg("members.removeDescription", { name: member.name }),
-  confirmLabel: msg("members.remove"),
+  title: "Remove this person?",
+  description: words.losesAccess({ name: member.name }),
+  confirmLabel: "Remove",
   tone: "destructive",
 })
 if (sure) await remove(member.id)`,
@@ -176,8 +175,8 @@ if (sure) await remove(member.id)`,
     title: "hold-shipment.tsx",
     lead: "Putting a shipment on hold needs a reason; Cancel or Escape leaves it moving.",
     code: `const reason = await dialogs.prompt({
-  title: msg("shipments.holdTitle"),
-  label: msg("shipments.holdReason"),
+  title: "Put this shipment on hold?",
+  label: "Reason",
   required: true,
 })
 if (reason !== null) await holdShipment(shipment.id, reason)`,
@@ -185,6 +184,6 @@ if (reason !== null) await holdShipment(shipment.id, reason)`,
   {
     title: "export-ready.tsx",
     lead: "Telling someone their export is on its way, after the job started.",
-    code: `await dialogs.alert({ title: msg("reports.exportStarted"), description: msg("reports.exportEmail") })`,
+    code: `await dialogs.alert({ title: "The export has started.", description: "I'll email it to you when it's ready." })`,
   },
 ]

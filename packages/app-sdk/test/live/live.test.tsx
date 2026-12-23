@@ -7,18 +7,18 @@ import { z } from "zod"
 import es from "../../locales/es.json"
 import {
   appError,
-  defineLive,
+  data,
   defineLocale,
   defineResource,
   ErrorReason,
-  LiveEventType,
-  LiveStatus,
   memoryService,
+  numberField,
   SortDirection,
-  type LiveEvent,
-  type LiveSink,
+  textField,
 } from "../../src/index.ts"
-import { DataLayer, useLive, useResource, useResourceList } from "../../src/react/index.ts"
+import { defineLive, LiveEventType, LiveStatus, type LiveEvent, type LiveSink } from "../../src/entry/live.ts"
+import { DataLayer, useResource, useResourceList } from "../../src/react/index.ts"
+import { useLive } from "../../src/react/entry/live.ts"
 
 const order = z.object({ id: z.number(), number: z.string(), total: z.number() })
 type Order = z.infer<typeof order>
@@ -30,10 +30,16 @@ function fixture() {
       { id: 2, number: "PO-2", total: 20 },
     ],
   })
-  const orders = defineResource<Order>()({
-    key: "orders",
-    schema: order,
+  const orders = defineResource("orders", {
+    one: "Order",
+    other: "Orders",
     service,
+    title: (row) => row.number,
+    fields: {
+      id: data(z.number()),
+      number: textField(),
+      total: numberField({ required: true }),
+    },
     defaultSort: [{ field: "id", direction: SortDirection.desc }],
   })
   const sinks: LiveSink<Order, number>[] = []

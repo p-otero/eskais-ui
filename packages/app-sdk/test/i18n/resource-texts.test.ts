@@ -1,28 +1,42 @@
-import { describe, expect, test } from "vitest"
 import { z } from "zod"
+
+import { checkAction } from "../../src/entry/blocks.ts"
+import { noScreen } from "../../src/action/action-outcome.ts"
+import { describe, expect, test } from "vitest"
 
 import es from "../../locales/es.json"
 import {
-  ActionTargetKind,
-  belongsTo,
-  embeds,
-  FieldKind,
-  ResourceAction,
+  choiceField,
+  data,
   defineAction,
-  defineImport,
+  defineErrors,
   defineLocale,
   defineNav,
+  defineValues,
+  FieldKind,
+  flagField,
   FormStage,
-  Gender,
+  groupField,
   memoryRouter,
   memoryService,
   msg,
   navItem,
+  relationField,
   resolveText,
+  ResourceAction,
   serviceError,
   ServiceErrorKind,
+  ServiceFailure,
+  TargetKind,
+  textField,
+  type Locale,
 } from "../../src/index.ts"
-import { defineResource } from "../../src/resource/resource.ts"
+import { defineImport } from "../../src/entry/files.ts"
+import { Gender } from "../../src/i18n/messages.ts"
+import { defineResource } from "../../src/resource/define-resource.ts"
+import { denied } from "../decisions.ts"
+
+const screen = { row: undefined, input: undefined, ...noScreen("orders") }
 
 const OrderStatus = { pending: "pending", paid: "paid" } as const
 
@@ -57,22 +71,37 @@ const locale = defineLocale("es", {
 })
 
 function resources() {
-  const customers = defineResource<z.infer<typeof customer>>()({
-    key: "customers",
+  const customers = defineResource<z.infer<typeof customer>>()("customers", {
+    one: "Customer",
+    other: "Customers",
     service: memoryService(customer, { rows: [{ id: 1, name: "Acme" }] }),
+    title: (record) => record.name,
+    fields: {
+      id: data(z.number()),
+      name: textField(),
+    },
   })
-  const orders = defineResource<z.infer<typeof order>>()({
-    key: "orders",
-    service: memoryService(order, { rows: [] }),
+  const orders = defineResource<z.infer<typeof order>>()("orders", {
+    one: "Order",
+    other: "Orders",
     schema: order,
-    relations: { customer: belongsTo(() => customers, { key: "customerId" }) },
-    columns: [{ key: "number" }, { key: "status" }, { key: "customer" }, { key: "notes", label: "Notas" }],
-    fields: [{ group: "main", fields: [{ key: "number" }, { key: "status" }, { key: "notes" }] }],
-    filters: [{ key: "status" }],
+    service: memoryService(order, { rows: [] }),
+    title: (record) => record.number,
+    fields: {
+      id: data(z.number()),
+      number: textField(),
+      status: choiceField(defineValues({ pending: "Pending", paid: "Paid" }), { required: true, filter: true }),
+      customerId: relationField(() => customers, { readOnly: true, show: "name", load: true }),
+      notes: textField(),
+    },
+    groups: [{ id: "main", fields: ["number", "status", "notes"] }],
     detail: { tabs: [{ id: "history", content: () => null }] },
   })
   return { customers, orders }
 }
+
+const unpaid = ({ row }: { row: { paid: boolean } | undefined }) =>
+  row?.paid !== true || { allowed: false as const, reason: msg("orders.paid") }
 
 describe("a resource in a locale", () => {
   test("takes its name, gender, fields and values from resources.<key>", () => {
@@ -87,7 +116,7 @@ describe("a resource in a locale", () => {
       { value: "pending", label: "Pendiente" },
       { value: "paid", label: "Pagada" },
     ])
-    const fields = shown.fields(FormStage.create)
+    const fields = shown.formFields(FormStage.create)
     expect(fields.map((field) => [field.label, field.group])).toEqual([
       ["Número", "Datos"],
       ["Estado", "Datos"],
@@ -98,7 +127,7 @@ describe("a resource in a locale", () => {
     expect(shown.detail.tabs[0]?.label).toBe("Historial")
   })
 
-  test("words a field by the resource's key, then its schema's title, then the shared fields.<field>, then the key", () => {
+  test("words a field by the resource's key, then its own label, then the shared fields.<field>, then the key", () => {
     const row = z.object({
       id: z.number(),
       name: z.string(),
@@ -107,11 +136,19 @@ describe("a resource in a locale", () => {
       updatedAt: z.string(),
       sku: z.string(),
     })
-    const products = defineResource<z.infer<typeof row>>()({
-      key: "products",
+    const products = defineResource("products", {
+      one: "Product",
+      other: "Products",
       service: memoryService(row, { rows: [] }),
-      schema: row,
-      filters: [{ key: "status" }, { key: "code" }],
+      title: (record) => record.name,
+      fields: {
+        id: data(z.number()),
+        name: textField({ label: "Name of the product" }),
+        status: textField({ filter: true }),
+        code: textField({ label: "Referencia", filter: true }),
+        updatedAt: textField(),
+        sku: textField(),
+      },
     })
     const shown = products.in(
       defineLocale("es", {
@@ -124,7 +161,7 @@ describe("a resource in a locale", () => {
     )
     const labels = ["Producto", "Estado", "Referencia", "Última edición", "Sku"]
     expect(shown.columns().map((column) => column.label)).toEqual(labels)
-    expect(shown.fields(FormStage.create).map((field) => field.label)).toEqual(labels)
+    expect(shown.formFields(FormStage.create).map((field) => field.label)).toEqual(labels)
     expect(shown.filters().map((filter) => filter.label)).toEqual(["Estado", "Referencia"])
     expect(shown.fieldLabel("status")).toBe("Estado")
     expect(products.in(defineLocale("es", { messages: {} })).columns()[1]?.label).toBe("Status")
@@ -135,85 +172,111 @@ describe("a resource in a locale", () => {
     expect(orders.in(locale)).toBe(orders.in(locale))
     expect(orders.in(locale).queryKey).toBe(orders.queryKey)
     expect(orders.in(locale).in(undefined)).toBe(orders)
-    expect(orders.label(1)).toBe("orders")
+    expect(orders.label(1)).toBe("Order")
     expect(orders.columns()[0]?.label).toBe("Number")
   })
 
-  test("lets the definition's own text win, as a string, a message or a function of t", () => {
-    const { customers } = resources()
-    const own = defineResource<z.infer<typeof customer>>()({
-      key: "customers",
-      label: { one: "Cuenta", other: msg("resources.customers.other") },
-      service: customers.service,
-      columns: [{ key: "name", label: (t) => `${t("resources.customers.fields.name")}!` }],
-    }).in(locale)
-    expect(own.label(1)).toBe("Cuenta")
-    expect(own.label(2)).toBe("Clientes")
-    expect(own.columns()[0]?.label).toBe("Nombre!")
+  test("a translation goes before a plain text, never before a message or a function of t", () => {
+    const accounts = defineResource("accounts", {
+      one: "Account",
+      other: msg("ledger.accounts"),
+      service: memoryService(customer, { rows: [] }),
+      title: (record) => record.name,
+      fields: {
+        id: data(z.number()),
+        name: textField({ label: (t) => `${t("resources.customers.fields.name")}!` }),
+      },
+    })
+    const wordsIn = (shown: Locale) => {
+      const local = accounts.in(shown)
+      return [local.label(1), local.label(2), local.columns()[0]?.label]
+    }
+    const untranslated = defineLocale("es", { base: locale, messages: { ledger: { accounts: "Cuentas" } } })
+    expect(wordsIn(untranslated)).toEqual(["Account", "Cuentas", "Nombre!"])
+    const translated = defineLocale("es", {
+      base: untranslated,
+      messages: { resources: { accounts: { one: "Cuenta", other: "Cuentas abiertas", fields: { name: "Titular" } } } },
+    })
+    expect(wordsIn(translated)).toEqual(["Cuenta", "Cuentas", "Nombre!"])
   })
 
   test("words its actions from resources.<key>.actions, and toasts from a message", () => {
     const { orders } = resources()
-    const cancel = defineAction({
+    const cancel = defineAction(orders, {
       id: "orders.cancel",
-      resource: orders,
       run: () => Promise.resolve(),
       success: msg("orders.cancelled"),
     })
     expect(cancel.label).toBe("orders.cancel")
     expect(cancel.in(locale).label).toBe("Cancelar línea")
-    expect(cancel.in(locale).successText(undefined, 2)).toBe("2 canceladas")
+    expect(cancel.in(locale).successWords(undefined, { ...screen, count: 2 })).toBe("2 canceladas")
     expect(cancel.in(locale)).toBe(cancel.in(locale))
   })
 
-  test("words a result in the reader's language when success and failure return a message", () => {
+  test("words a result in the reader's language when success and error return a message", () => {
     const { orders } = resources()
     const worded = defineLocale("es", {
       base: locale,
       messages: { orders: { issued: "Factura {number} emitida ({count})", refused: "No se emitió: {reason}" } },
     })
-    const issue = defineAction<unknown, void, { number: string }>({
+    const issue = defineAction(orders, {
       id: "orders.issue",
-      resource: orders,
       run: () => Promise.resolve({ number: "INV-7" }),
       success: (result) => msg("orders.issued", { number: result.number }),
-      failure: (error) => msg("orders.refused", { reason: error.message }),
+      error: (error) => msg("orders.refused", { reason: error.message }),
     })
-    expect(issue.in(worded).successText({ number: "INV-7" }, 1)).toBe("Factura INV-7 emitida (1)")
-    expect(issue.successText({ number: "INV-7" }, 1)).toBe("orders.issued")
-    expect(issue.in(worded).failureText(serviceError(ServiceErrorKind.server, "sin conexión"))).toBe(
-      "No se emitió: sin conexión",
+    expect(issue.in(worded).successWords({ number: "INV-7" }, { ...screen, count: 1 })).toBe(
+      "Factura INV-7 emitida (1)",
     )
+    expect(issue.successWords({ number: "INV-7" }, { ...screen, count: 1 })).toBe("orders.issued")
+    const offline = defineErrors().classify(new ServiceFailure(serviceError(ServiceErrorKind.server, "sin conexión")))
+    expect(issue.in(worded).errorWords(offline, screen)).toBe("No se emitió: sin conexión")
   })
 
   test("words a refusal's reason given as a message, for people and agents", () => {
-    const paid = defineResource<{ id: number; paid: boolean }>()({
-      key: "orders",
+    const paid = defineResource("orders", {
+      one: "Order",
+      other: "Orders",
       service: memoryService(z.object({ id: z.number(), paid: z.boolean() }), { rows: [] }),
-      can: (_action, row) => (row?.paid === true ? { allowed: false, reason: msg("orders.paid") } : true),
+      title: (record) => String(record.id),
+      fields: {
+        id: data(z.number()),
+        paid: flagField(),
+      },
+      can: { update: unpaid },
     })
     const spanish = defineLocale("es", { base: locale, messages: { orders: { paid: "Ya está pagado." } } })
     const row = { id: 1, paid: true }
-    expect(paid.in(spanish).check(ResourceAction.update, row)).toEqual({ allowed: false, reason: "Ya está pagado." })
-    expect(paid.check(ResourceAction.update, row)).toEqual({ allowed: false, reason: "orders.paid" })
-    const refund = defineAction<{ id: number; paid: boolean }>({
+    expect(paid.in(spanish).check(ResourceAction.update, row)).toEqual(
+      denied("Ya está pagado.", { rule: "orders:can" }),
+    )
+    expect(paid.check(ResourceAction.update, row)).toEqual(denied("orders.paid", { rule: "orders:can" }))
+    const refund = defineAction(paid, {
       id: "orders.refund",
-      can: (refunded) => (refunded?.paid === true ? true : { allowed: false, reason: msg("orders.paid") }),
+      can: ({ row: refunded }) => (refunded?.paid === true ? true : { allowed: false, reason: msg("orders.paid") }),
       run: () => Promise.resolve(),
     })
-    expect(refund.in(spanish).check({ kind: ActionTargetKind.row, row: { id: 2, paid: false } })).toEqual({
-      allowed: false,
-      reason: "Ya está pagado.",
-    })
+    expect(checkAction(refund.in(spanish), { kind: TargetKind.row, row: { id: 2, paid: false } })).toEqual(
+      denied("Ya está pagado.", { rule: "orders.refund:can" }),
+    )
   })
 
   test("labels a subdocument and its fields from one nested entry", () => {
     const address = z.object({ city: z.string() })
-    const shipped = defineResource<{ id: number; shipping: { city: string } }>()({
-      key: "shipments",
+    const shipped = defineResource("shipments", {
+      one: "Shipment",
+      other: "Shipments",
       service: memoryService(z.object({ id: z.number(), shipping: address }), { rows: [] }),
-      schema: z.object({ id: z.number(), shipping: address }),
-      relations: { shipping: embeds(address) },
+      title: (record) => String(record.id),
+      fields: {
+        id: data(z.number()),
+        shipping: groupField(
+          {
+            city: textField(),
+          },
+          { required: true, column: false },
+        ),
+      },
     })
     const spanish = defineLocale("es", {
       base: locale,
@@ -221,7 +284,7 @@ describe("a resource in a locale", () => {
     })
     const field = shipped
       .in(spanish)
-      .fields(FormStage.create)
+      .formFields(FormStage.create)
       .find((entry) => entry.kind === FieldKind.object)
     expect(field?.label).toBe("Envío")
     expect(field?.fields?.map((child) => child.label)).toEqual(["Ciudad"])

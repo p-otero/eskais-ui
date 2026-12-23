@@ -1,13 +1,16 @@
-import type { AnyAction } from "../action/action.ts"
-import { ActionTargetKind } from "../core/constants.ts"
+import { checkAction, type AnyAction } from "../action/action.ts"
+import { TargetKind } from "../core/constants.ts"
 import type { CheckContext, RunOptions } from "../core/contracts.ts"
-import { refuse, type Allowed } from "../core/refusal.ts"
-import { packageText } from "../i18n/app-locale.ts"
+import { allowedDecision, type Decision, deniedDecision, isAllowed } from "../core/decision.ts"
+import { ownText } from "../i18n/current-locale.ts"
+import { actionsEn, goToEn, paletteEn } from "../i18n/catalog-en-parts.ts"
 import { resolveText, type Locale } from "../i18n/locale.ts"
 import type { NavItem } from "../navigation/nav.ts"
 import type { ShortcutDef, Shortcuts } from "../navigation/define-shortcuts.ts"
 import type { Command } from "./command.ts"
 import { foldText, type Search, type SearchHit, type SearchResults } from "./search.ts"
+
+const english = { actions: actionsEn, goTo: goToEn, palette: paletteEn }
 
 /** What an entry runs. */
 export const PaletteEntryKind = {
@@ -52,7 +55,7 @@ export type PaletteTarget =
 /** What the palette reads of a `defineNav`. */
 export type PaletteNav = {
   visibleItems(context?: CheckContext): readonly NavItem[]
-  checkNavigate(id: string, context?: CheckContext): Allowed
+  checkNavigate(id: string, context?: CheckContext): Decision
   shortcuts(): Shortcuts
 }
 
@@ -80,10 +83,10 @@ export type Palette = {
   remember(results: SearchResults | undefined): void
   /** What `value` runs; `undefined` for a value the session isn't offered. */
   find(value: string, context?: PaletteContext): PaletteTarget | undefined
-  check(value: string, context?: PaletteContext): Allowed
+  check(value: string, context?: PaletteContext): Decision
 }
 
-const noTarget = { kind: ActionTargetKind.none } as const
+const noTarget = { kind: TargetKind.none } as const
 
 /** What ⌘K offers over the manifest: its pages, the global actions, the commands, the shortcuts and found records. */
 export function createPalette(options: PaletteOptions): Palette {
@@ -91,15 +94,16 @@ export function createPalette(options: PaletteOptions): Palette {
 
   const shortcutsFor = (context: PaletteContext) => {
     const shortcuts = nav.shortcuts()
-    return shortcuts.entries.filter((bound) => bound.palette !== false && shortcuts.check(bound.id, context) === true)
+    return shortcuts.entries.filter((bound) => bound.palette !== false && isAllowed(shortcuts.check(bound.id, context)))
   }
 
-  function checkTarget(target: PaletteTarget, context: PaletteContext): Allowed {
+  function checkTarget(target: PaletteTarget, context: PaletteContext): Decision {
     if (target.kind === PaletteEntryKind.page) return nav.checkNavigate(target.item.id, context)
-    if (target.kind === PaletteEntryKind.action) return target.action.in(context.locale).check(noTarget, context)
-    if (target.kind === PaletteEntryKind.command) return target.command.in(context.locale).check(context)
+    if (target.kind === PaletteEntryKind.action) return checkAction(target.action.in(context.locale), noTarget, context)
+    if (target.kind === PaletteEntryKind.command)
+      return checkAction(target.command.in(context.locale), noTarget, context)
     if (target.kind === PaletteEntryKind.shortcut) return nav.shortcuts().check(target.shortcut.id, context)
-    return true
+    return allowedDecision()
   }
 
   function entry(
@@ -113,7 +117,7 @@ export function createPalette(options: PaletteOptions): Palette {
       kind: target.kind,
       label: words.label,
       group: words.group,
-      ...(allowed === true ? {} : { reason: allowed.reason }),
+      ...(isAllowed(allowed) ? {} : { reason: allowed.reason }),
       ...(words.confirm === true ? { confirm: true } : {}),
     }
   }
@@ -121,13 +125,13 @@ export function createPalette(options: PaletteOptions): Palette {
   function entries(text = "", context: PaletteContext = {}): readonly PaletteEntry[] {
     const { locale, session } = context
     const wanted = foldText(text)
-    const actionsGroup = packageText("actions", undefined, locale)
+    const actionsGroup = ownText(english, "actions", undefined, locale)
     const pages = nav
       .visibleItems(session === undefined ? undefined : { session })
       .map((item) =>
         entry(
           { kind: PaletteEntryKind.page, item },
-          { id: item.id, label: resolveText(item.label, locale), group: packageText("goTo", undefined, locale) },
+          { id: item.id, label: resolveText(item.label, locale), group: ownText(english, "goTo", undefined, locale) },
           context,
         ),
       )
@@ -141,7 +145,7 @@ export function createPalette(options: PaletteOptions): Palette {
         ),
       )
     const own = commands
-      .filter((command) => command.visibleFor({ session }))
+      .filter((command) => command.visibleFor(noTarget, { session }))
       .map((command) => command.in(locale))
       .map((command) =>
         entry(
@@ -179,7 +183,7 @@ export function createPalette(options: PaletteOptions): Palette {
     const action = actions.find((one) => one.id === idOf(PaletteEntryKind.action))
     if (action?.visibleFor(noTarget, { session }) === true) return { kind: PaletteEntryKind.action, action }
     const command = commands.find((one) => one.id === idOf(PaletteEntryKind.command))
-    if (command?.visibleFor({ session }) === true) return { kind: PaletteEntryKind.command, command }
+    if (command?.visibleFor(noTarget, { session }) === true) return { kind: PaletteEntryKind.command, command }
     const shortcut = shortcutsFor(context).find((one) => one.id === idOf(PaletteEntryKind.shortcut))
     if (shortcut) return { kind: PaletteEntryKind.shortcut, shortcut }
     const hit = found.get(idOf(PaletteEntryKind.record) ?? "")
@@ -211,7 +215,7 @@ export function createPalette(options: PaletteOptions): Palette {
       const target = find(value, context)
       return target
         ? checkTarget(target, context)
-        : refuse(packageText("palette.notOffered", { id: value }, context.locale))
+        : deniedDecision(ownText(english, "palette.notOffered", { id: value }, context.locale))
     },
   }
 }

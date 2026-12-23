@@ -1,4 +1,4 @@
-import { defineLocale, defineNav, defineShortcuts, memoryRouter, navItem } from "@eskais/app-sdk"
+import { DecisionKind, defineLocale, defineNav, defineShortcuts, memoryRouter, navItem } from "@eskais/app-sdk"
 import es from "@eskais/app-sdk/locales/es.json"
 import { DataLayer } from "@eskais/app-sdk/react"
 import { QueryClient } from "@tanstack/react-query"
@@ -97,7 +97,10 @@ describe("defineShortcuts in the nav blocks", () => {
     )
     await user.keyboard("e")
     expect(router.location().search).toBe("")
-    expect(nav.shortcuts().run("customers.export")).toEqual({ allowed: false, reason: "Ya se está exportando." })
+    expect(nav.shortcuts().run("customers.export")).toMatchObject({
+      kind: DecisionKind.denied,
+      reason: "Ya se está exportando.",
+    })
     await user.click(screen.getByRole("button", { name: /Buscar/u }))
     const palette = await screen.findByRole("dialog")
     expect(within(palette).queryByRole("option", { name: /Exportar clientes/u })).toBeNull()

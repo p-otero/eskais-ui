@@ -22,6 +22,9 @@ import { Textarea } from "@/components/ui/textarea"
 import { Toggle, ToggleGroup } from "@/components/ui/toggle-group"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
+
+const FREE_TIER = "free"
 
 const agent = createAgent()
 
@@ -86,7 +89,7 @@ function ControlsForm({ onSubmit }: { onSubmit: (values: z.output<typeof schema>
               <Radio value={tier}>
                 <RadioIndicator />
               </Radio>
-              {tier === "free" ? "Free" : "Paid"}
+              {tier === FREE_TIER ? "Free" : "Paid"}
             </Label>
           ))}
         </RadioGroup>
@@ -142,9 +145,7 @@ function ControlsForm({ onSubmit }: { onSubmit: (values: z.output<typeof schema>
 test("each registry control binds by name, and agents set them through their own parts", async () => {
   const onSubmit = vi.fn()
   const { container } = render(<ControlsForm onSubmit={onSubmit} />)
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const labels = components.map((entry) => entry.label)
   for (const label of ["Notes", "Seats", "Tier", "Region", "Budget", "View", "Formats", "Settings"]) {

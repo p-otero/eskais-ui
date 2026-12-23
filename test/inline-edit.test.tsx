@@ -5,9 +5,10 @@ import { createAgent } from "@ui-sdk/react/agent"
 import { expect, test, vi } from "vitest"
 
 import { InlineEdit } from "@/components/ui/inline-edit"
-import { inlineEdit } from "@/components/ui/inline-edit-primitive"
+import { inlineEdit, type InlineEditBlur } from "@/components/ui/inline-edit-primitive"
 
 import { axeViolations } from "./axe"
+import { isOnPage } from "./agent-snapshot"
 
 const agent = createAgent()
 const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)))
@@ -50,7 +51,7 @@ test("primitive: renders on the server", () => {
   checkServer(inlineEdit, { defaultValue: "Apollo" }, markup)
 })
 
-function ProjectName({ onValueChange, blur }: { onValueChange?: (value: string) => void; blur?: "commit" | "cancel" }) {
+function ProjectName({ onValueChange, blur }: { onValueChange?: (value: string) => void; blur?: InlineEditBlur }) {
   return (
     <InlineEdit
       label="Project name"
@@ -132,9 +133,7 @@ test("an agent renames by the field's label, and the change says it came from th
   const onValueChange = vi.fn()
   render(<ProjectName onValueChange={onValueChange} />)
   await settle()
-  const components = agent
-    .snapshot()
-    .filter((entry) => !entry.offPage && entry.component !== "more" && entry.component !== "closed")
+  const components = agent.snapshot().filter(isOnPage)
   for (const entry of components) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy()
   const entry = components.find((component) => component.component === "inline-edit")
   expect(entry?.label).toBe("Project name")

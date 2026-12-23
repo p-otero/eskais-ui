@@ -2,9 +2,10 @@ import { createChange, definePrimitive, type ChangeDetails } from "@ui-sdk/core"
 
 import { settled, unavailable } from "@/lib/action-refusal"
 import { isStringArray } from "@/lib/narrow"
+import { ChangeReason } from "@/lib/change-reason"
 
 /** Why the messages or the pause changed: the pause toggle (`trigger-press`), or an agent or your code (`imperative`). */
-type LedMatrixChangeReason = "trigger-press" | "imperative"
+type LedMatrixChangeReason = typeof ChangeReason.triggerPress | typeof ChangeReason.imperative
 
 type LedMatrixOptions = {
   messages?: readonly string[]

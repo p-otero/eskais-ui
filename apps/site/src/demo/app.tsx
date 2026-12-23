@@ -1,5 +1,6 @@
-import { DataLayer, useSettings } from "@eskais/app-sdk/react"
-import { useMemo, useState, type CSSProperties } from "react"
+import { DataLayer, useText } from "@eskais/app-sdk/react"
+import { useSettings } from "@eskais/app-sdk/settings/react"
+import { startTransition, useMemo, useState, type CSSProperties } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
@@ -8,19 +9,18 @@ import { NavIdleTimeout } from "@/components/ui/nav-idle-timeout"
 import { NavForbidden, NavScreen } from "@/components/ui/nav-screen"
 import { NavShell } from "@/components/ui/nav-shell"
 import { ScrollArea, ScrollAreaScrollbar, ScrollAreaViewport } from "@/components/ui/scroll-area"
-import { createDataClient } from "@/components/ui/server-data"
 
 import { AgentRunner } from "./agent-runner"
 
 import { errors } from "./errors"
 import { Language, locales } from "./locale"
 import { nav, router } from "./nav"
-import { permissions, Role, type User } from "./permissions"
+import { Role, userOf } from "./permissions"
+import { shop } from "./shop"
 import { countryService, customerService, orderService, productService } from "./services"
 import { preferences } from "./settings"
 import { DemoControls, ShellActions } from "./toolbar"
 import { useAgentTools, useApprovalByPerson } from "./use-agent-tools"
-import { useText } from "./use-text"
 
 const pane = { "--shell-height": "44rem" } as CSSProperties
 const minute = 60_000
@@ -107,23 +107,22 @@ function Shop({ role, onRoleChange, language, onLanguageChange }: ShopProps) {
 }
 
 /**
- * The shop's back office: one `DataLayer` with the session of the chosen role, the router, the language, this
- * browser's preferences and the error policy, around the shell from the nav manifest.
+ * The shop's back office: one `DataLayer` with the shop's rules and a person of the chosen role, the router, the
+ * language, this browser's preferences and the error policy, around the shell from the nav manifest.
  */
 export default function ShopDemo() {
   useAgentTools()
-  const [client] = useState(() => createDataClient())
   const [role, setRole] = useState<Role>(Role.admin)
   const [language, setLanguage] = useState<Language>(Language.en)
   const [generation, setGeneration] = useState(0)
   const locale = locales[language]
-  const session = useMemo(() => {
-    const user: User = { name: "Ana Ruiz", role }
-    return permissions.session({ user, claims: { role }, locale })
-  }, [role, locale])
+  // Spec: the page stays as it is until the new language has its words.
+  const changeLanguage = (next: Language) => {
+    startTransition(() => setLanguage(next))
+  }
+  const user = useMemo(() => userOf(role), [role])
   const reset = () => {
     for (const service of [countryService, customerService, orderService, productService]) service.reset()
-    client.clear()
     router.navigate("/dashboard")
     setRole(Role.admin)
     setLanguage(Language.en)
@@ -132,8 +131,8 @@ export default function ShopDemo() {
   return (
     <div className="flex flex-col gap-items">
       <AgentRunner onReset={reset} />
-      <DataLayer key={generation} client={client} session={session} router={router} locale={locale} errors={errors}>
-        <Shop role={role} onRoleChange={setRole} language={language} onLanguageChange={setLanguage} />
+      <DataLayer key={generation} app={shop} user={user} router={router} locale={locale} errors={errors}>
+        <Shop role={role} onRoleChange={setRole} language={language} onLanguageChange={changeLanguage} />
       </DataLayer>
     </div>
   )

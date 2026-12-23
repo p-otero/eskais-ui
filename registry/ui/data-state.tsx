@@ -2,15 +2,16 @@
 
 import type { ComponentProps, ReactNode } from "react"
 
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle, type EmptySize } from "@/components/ui/empty"
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle, EmptySize } from "@/components/ui/empty"
 import { ErrorState } from "@/components/ui/error-state"
 import { LoadingState } from "@/components/ui/loading-state"
 import { Spinner } from "@/components/ui/spinner"
 import { useLastSuccess } from "@/components/ui/use-last-success"
 import { cn } from "@/lib/utils"
 import { assumeType, stringOf } from "@/lib/narrow"
+import { RequestStatus } from "@/lib/request-status"
 
-type DataStatus = "pending" | "error" | "success"
+type DataStatus = RequestStatus
 
 type DataStateLabels = {
   /** Screen-reader text while loading. */
@@ -98,11 +99,12 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
 
   const blank = (value: T | undefined): value is undefined => value === undefined || value === null || isEmpty(value)
   const kept = keepPreviousData ? lastSuccess : undefined
-  const shown = status === "success" ? data : status === "pending" ? (kept ?? placeholderData) : undefined
-  const busy = (status === "pending" && !blank(shown)) || (status === "success" && fetching)
+  const shown =
+    status === RequestStatus.success ? data : status === RequestStatus.pending ? (kept ?? placeholderData) : undefined
+  const busy = (status === RequestStatus.pending && !blank(shown)) || (status === RequestStatus.success && fetching)
 
   let content: ReactNode
-  if (status === "error") {
+  if (status === RequestStatus.error) {
     content = props.renderError ? (
       // Workaround: the props don't tie `error` to `status`, though an error status comes with its error.
       props.renderError(assumeType<E>(error), props.onRetry)
@@ -117,12 +119,12 @@ function DataState<T, E = unknown>(props: DataStateProps<T, E>) {
     ) : (
       <ErrorState size={size} title={labels.errorTitle} message={messageOf(error)} />
     )
-  } else if (status === "pending" && blank(shown)) {
+  } else if (status === RequestStatus.pending && blank(shown)) {
     content = loading ?? (
       <LoadingState
         size={size}
         label={labels.loading}
-        variant={size === "inline" ? "spinner" : "skeleton"}
+        variant={size === EmptySize.inline ? "spinner" : "skeleton"}
         rows={loadingRows}
       />
     )

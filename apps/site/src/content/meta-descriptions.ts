@@ -165,6 +165,24 @@ const metaDescriptions: Record<string, string> = {
     "An accessible React calendar: full keyboard support, single, multiple or range selection, several months, limits, locale and time zone.",
   "day-schedule":
     "An accessible React day schedule: time slots by room or person, bookings by start and end, keyboard grid, agent actions and locale times.",
+  "event-calendar":
+    "A React event calendar: month, week, day and list, drag to move and resize, time zones, crowded hours that stay readable and agents.",
+  "recurrence-field":
+    "A React recurrence field: repeat rules as people say them, stored as RFC 5545 RRULE and EXDATE, with presets, skipped dates and time zones.",
+  "process-recorder":
+    "A React task recorder: a person does a task once on the real screen and repeats it on other rows, with pause, stop and undo. No AI.",
+  "page-guide":
+    "A React product tour that follows what people really do: it moves on with them, does a step for them and resumes another day.",
+  "page-copilot":
+    "A React copilot that proposes steps on the real screen, checks each against the page, and runs only what the person approves, with undo.",
+  "page-assistant":
+    "React parts for an in-app assistant: a layer above dialogs, a panel beside the page and rings that follow controls as they scroll.",
+  "page-steps":
+    "Steps on an app's real controls, found by their words: run them, check each result, ask before destructive ones and undo them.",
+  "node-canvas":
+    "A React node canvas: nodes and edges as plain data, drag on a grid, connect ports, undo, a minimap, keyboard, screen readers and agents.",
+  "zoom-pan":
+    "A React zoom and pan view: wheel, pinch and drag around the pointer, keyboard, fit and a glide that stops under reduced motion.",
   "schedule-gantt":
     "A React gantt schedule: tasks by person across days or weeks, drag or keyboard to move and resize, lanes, a today line and agent actions.",
   "date-picker":
@@ -290,14 +308,14 @@ const metaDescriptions: Record<string, string> = {
     "A React CSV and Excel import for an App SDK resource: columns paired with fields, rows checked with its schema, batches with progress.",
   "resource-lines":
     "React order lines for an App SDK form: add, remove and reorder from the keyboard, a running total, and each line's server errors.",
+  "resource-calendar":
+    "A React calendar over an App SDK resource: records by their dates, drag to save new times with their version, repeats and forms.",
   "resource-schedule":
     "A React day schedule over an App SDK resource: a day's bookings by room, and a press on a free slot opens the create form with its times.",
   "resource-thread":
     "A React reply and internal-note thread on an App SDK record: a composer with Reply and Note, Cmd+Enter to send, and the server's errors.",
   "resource-history":
     "A React timeline for an App SDK record: who approved, rejected or changed it, their comment, and the fields of each change.",
-  "resource-approvals":
-    "A React approval inbox for App SDK: what an agent or a person asks to run, what it would change, and Approve and Reject.",
   "resource-audit-log":
     "A React audit log for App SDK: who did what, a person or an agent, how it ended, with filters, search and secrets hidden.",
   "resource-upload":
@@ -319,9 +337,11 @@ const metaDescriptions: Record<string, string> = {
   "nav-sign-in":
     "A React sign-in page for a backend that owns the session: email checked here, backend field errors on the field, sign-out.",
   "nav-settings":
-    "A React settings screen from an App SDK schema: catalog labels, optimistic saves that roll back, and agents that set values.",
+    "A React settings screen from App SDK fields, each with its own label: optimistic saves that roll back, and agents that set values.",
   "nav-appearance":
     "App SDK appearance settings in React: colour scheme, theme, palette, density and corners, an organisation default and live preview.",
+  "nav-appearance-menu":
+    "An App SDK appearance menu in React: colours, theme and density as segmented controls that apply at once, no form or DataLayer.",
   "nav-locale":
     "An App SDK language switcher in React: each language named in itself, a switch without a reload, the choice kept in a cookie.",
   "nav-tenant-switcher":
@@ -363,9 +383,11 @@ const metaDescriptions: Record<string, string> = {
   "prompt-composer":
     "A React chat prompt with @ mentions and / commands as tokens, file attachments, a model picker, a voice slot and Send that turns into Stop.",
   "json-viewer":
-    "A React JSON viewer: a collapsible tree with syntax colours, search across keys and values, copy path or value and virtualized rows.",
+    "A React JSON viewer and editor: a virtualized tree with search and copy, edits in place with undo, and a lazy CodeMirror text mode.",
   "code-block":
     "React code blocks with syntax highlighting at 4.5:1: a filename, copy, line numbers, marked lines, wrapping and tabs.",
+  recurrence:
+    "RFC 5545 repeat rules in TypeScript with no dependency: RRULE, EXDATE and RDATE, dates across time zones and DST, sentences in any language.",
   diff: "A dependency-free line diff in TypeScript: histogram or Myers, word changes, whitespace options and a Web Worker for long text.",
   ansi: "Parse and strip ANSI escape codes in TypeScript: colours and styles as runs, unsafe sequences dropped, readable in light and dark.",
   "diff-view":

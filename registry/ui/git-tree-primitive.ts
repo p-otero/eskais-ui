@@ -2,11 +2,24 @@ import { createChange, definePrimitive, dispatch, type ChangeDetails, type Chang
 
 import { settled } from "@/lib/action-refusal"
 import { parentsOf } from "@/lib/git-status"
+import { ChangeReason } from "@/lib/change-reason"
 
-type GitTreeChangeReason = "item-press" | "trigger-press" | "list-navigation" | "find-in-page" | "imperative"
+type GitTreeChangeReason =
+  | typeof ChangeReason.itemPress
+  | typeof ChangeReason.triggerPress
+  | typeof ChangeReason.listNavigation
+  | typeof ChangeReason.findInPage
+  | typeof ChangeReason.imperative
+
+/** A path in the tree is a file or a folder. */
+export const GitTreePathKind = {
+  file: "file",
+  folder: "folder",
+} as const
+export type GitTreePathKind = (typeof GitTreePathKind)[keyof typeof GitTreePathKind]
 
 type GitTreeLookup = {
-  kind: (path: string) => "file" | "folder" | undefined
+  kind: (path: string) => GitTreePathKind | undefined
   /** Every path as agents list them; `label` is the row's name with its status. */
   entries: () => readonly { value: string; label: string }[]
 }
@@ -39,7 +52,7 @@ const gitTree = definePrimitive({
   controlled: ["expanded"],
   api: (context) => {
     const change = createChange(context)
-    const requireTreePath = (path: unknown, kind?: "file" | "folder") => {
+    const requireTreePath = (path: unknown, kind?: GitTreePathKind) => {
       const found = typeof path === "string" ? context.options().lookup?.kind(path) : undefined
       if (!found || typeof path !== "string") throw new RangeError(`No path "${String(path)}" in the tree.`)
       if (kind && found !== kind) throw new RangeError(`"${path}" is a ${found}, not a ${kind}.`)
@@ -55,7 +68,7 @@ const gitTree = definePrimitive({
       open(path: string, options?: ChangeOptions<GitTreeChangeReason>) {
         const target = requireTreePath(path)
         const kind = context.options().lookup?.kind(target)
-        if (kind === "folder") return api.expand(target, options)
+        if (kind === GitTreePathKind.folder) return api.expand(target, options)
         const { expanded } = context.store.get()
         const missing = parentsOf(target).filter((folder) => !expanded.includes(folder))
         if (missing.length > 0 && !setExpanded([...expanded, ...missing], options, "open")) return false

@@ -1,4 +1,9 @@
-export const historyEn = {
+import { icuEnglish } from "./icu-english.ts"
+
+/** The part of `historyEn` that words a value the person may not see. */
+export const hiddenEn = { hiddenValue: "Hidden" }
+
+export const historyEn = /* @__PURE__ */ icuEnglish({
   title: "History",
   view: "View history",
   of: "History of {title}",
@@ -19,7 +24,7 @@ export const historyEn = {
   field: "Field",
   before: "Before",
   after: "After",
-  hiddenValue: "Hidden",
+  ...hiddenEn,
   row: "{field} #{id}",
   inRow: "{field} ({row})",
   rowAdded: "Added {row}",
@@ -29,4 +34,4 @@ export const historyEn = {
   reason: "Reason: {reason}",
   noEntry: "there's no entry {entry}",
   noMore: "there are no older entries",
-}
+})

@@ -21,17 +21,12 @@ import { cnState } from "@/lib/utils"
 
 type CalendarLabels = { previousMonth?: string; nextMonth?: string }
 
-function Chevron({ direction }: { direction: "previous" | "next" }) {
-  const Icon = direction === "previous" ? ChevronLeftIcon : ChevronRightIcon
-  return <Icon className="rtl:rotate-180" />
-}
-
 const stepClassName = buttonVariants({ variant: "ghost", size: "icon" })
 
 function CalendarPrevious({ className, children, ...props }: ComponentProps<typeof CalendarPreviousPrimitive>) {
   return (
     <CalendarPreviousPrimitive className={cnState(stepClassName, className)} {...props}>
-      {children ?? <Chevron direction="previous" />}
+      {children ?? <ChevronLeftIcon className="rtl:rotate-180" />}
     </CalendarPreviousPrimitive>
   )
 }
@@ -39,7 +34,7 @@ function CalendarPrevious({ className, children, ...props }: ComponentProps<type
 function CalendarNext({ className, children, ...props }: ComponentProps<typeof CalendarNextPrimitive>) {
   return (
     <CalendarNextPrimitive className={cnState(stepClassName, className)} {...props}>
-      {children ?? <Chevron direction="next" />}
+      {children ?? <ChevronRightIcon className="rtl:rotate-180" />}
     </CalendarNextPrimitive>
   )
 }

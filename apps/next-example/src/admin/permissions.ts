@@ -1,9 +1,5 @@
-import { definePermissions, msg, ResourceAction } from "@eskais/app-sdk"
-
-import type { Order } from "./schemas"
-
-export const Op = { read: "read", write: "write", approve: "approve", configure: "configure" } as const
-export type Op = (typeof Op)[keyof typeof Op]
+import { msg, type CanAnswer, type Capability, type Has } from "@eskais/app-sdk"
+import { z } from "zod"
 
 export const Role = { admin: "admin", manager: "manager", clerk: "clerk", viewer: "viewer" } as const
 export type Role = (typeof Role)[keyof typeof Role]
@@ -14,47 +10,42 @@ export function isRole(value: unknown): value is Role {
   return roles.some((role) => role === value)
 }
 
-export type User = { id: number; name: string; role: Role }
+/** What the backend lets a person do, by name: `GET /api/me` sends the ones they hold. */
+export const Permission = {
+  write: "records.write",
+  ordersApprove: "orders.approve",
+  ordersApproveAnyTotal: "orders.approveAnyTotal",
+  ordersReassign: "orders.reassign",
+  settingsManage: "settings.manage",
+} as const
+export type Permission = (typeof Permission)[keyof typeof Permission]
 
-export type Claims = { role: Role }
+/** The backend's grant for each role. A manager's approval over `approvalLimit` waits for an administrator. */
+export const permissionsOf: Readonly<Record<Role, readonly Permission[]>> = {
+  [Role.admin]: Object.values(Permission),
+  [Role.manager]: [Permission.write, Permission.ordersApprove, Permission.ordersReassign],
+  [Role.clerk]: [Permission.write],
+  [Role.viewer]: [],
+}
+
+export const user = z.object({
+  id: z.number(),
+  name: z.string(),
+  role: z.enum(Role),
+  permissions: z.array(z.string()),
+})
+export type User = z.infer<typeof user>
 
 export const approvalLimit = 5_000
 
-const readOnly = { allowed: false, reason: msg("permissions.readOnly") } as const
-const adminOnly = { allowed: false, reason: msg("permissions.adminOnly") } as const
+export const adminOnly: Capability = { allowed: false, reason: msg("permissions.adminOnly") }
 
-export const permissions = definePermissions({
-  operations: Op,
-  uses: {
-    [ResourceAction.list]: Op.read,
-    [ResourceAction.get]: Op.read,
-    [ResourceAction.export]: Op.read,
-    [ResourceAction.create]: Op.write,
-    [ResourceAction.update]: Op.write,
-    [ResourceAction.remove]: Op.write,
-    [ResourceAction.restore]: Op.write,
-    [ResourceAction.import]: Op.write,
-    "settings.read": Op.configure,
-    "settings.update": Op.configure,
-  },
-  roles: (claims: Claims) => claims.role,
-  rules: {
-    roles: {
-      [Role.admin]: { read: true, write: true, approve: true, configure: true },
-      [Role.manager]: { read: true, write: true, approve: true, configure: () => adminOnly },
-      [Role.clerk]: { read: true, write: true, configure: () => adminOnly },
-      [Role.viewer]: { read: true, write: () => readOnly, configure: () => adminOnly },
-    },
-    resources: {
-      orders: {
-        approve: (context, row?: Order) =>
-          row === undefined ||
-          context.roles.includes(Role.admin) ||
-          row.total <= approvalLimit || {
-            allowed: false,
-            reason: msg("permissions.overLimit", { limit: approvalLimit }),
-          },
-      },
-    },
-  },
-})
+const readOnly: Capability = { allowed: false, reason: msg("permissions.readOnly") }
+
+/** `answer` for someone who writes; "Your role can only look." for anyone else. */
+export const writing = (has: Has, answer: CanAnswer = true): CanAnswer => (has(Permission.write) ? answer : readOnly)
+
+const writes = ({ has }: { readonly has: Has }): CanAnswer => writing(has)
+
+/** A resource's `can`: everyone reads, writers write. */
+export const writersOnly = { create: writes, update: writes, remove: writes, import: writes }

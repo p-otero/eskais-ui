@@ -5,14 +5,13 @@ import {
   defineLocale,
   defineNav,
   defineShortcuts,
-  keyHandler,
-  matchesStep,
   memoryRouter,
   navItem,
   resolveText,
-  ResourceAction,
 } from "../../src/index.ts"
+import { keyHandler, matchesStep } from "../../src/navigation/key-match.ts"
 import { backoffice } from "../fixtures.ts"
+import { allowed, denied } from "../decisions.ts"
 
 const keyK = (init: KeyboardEventInit) => new KeyboardEvent("keydown", { key: "k", ...init })
 
@@ -75,9 +74,9 @@ describe("defineShortcuts", () => {
       { id: "orders.export", keys: "e", label: "Export", run, can: () => ({ allowed: false, reason: "busy" }) },
       { id: "help", keys: "shift+?", label: "Help", run, can: () => false },
     ])
-    expect(shortcuts.run("orders.export")).toEqual({ allowed: false, reason: "busy" })
-    expect(shortcuts.check("help")).toEqual({ allowed: false, reason: "the shortcut “help” can't run here" })
-    expect(shortcuts.run("nope")).toEqual({ allowed: false, reason: 'no shortcut named "nope"' })
+    expect(shortcuts.run("orders.export")).toEqual(denied("busy"))
+    expect(shortcuts.check("help")).toEqual(denied("the shortcut “help” can't run here"))
+    expect(shortcuts.run("nope")).toEqual(denied('no shortcut named "nope"'))
     expect(run).not.toHaveBeenCalled()
     expect(() =>
       defineShortcuts([
@@ -104,7 +103,10 @@ describe("nav.shortcuts()", () => {
     const router = memoryRouter("/")
     const nav = defineNav({
       router,
-      items: [navItem(customers, { shortcut: "g c" }), navItem(countries, { shortcut: "g p" })],
+      items: [
+        navItem(customers, { shortcut: "g c" }),
+        navItem(countries, { shortcut: "g p", can: ({ has }) => has("countries.list") }),
+      ],
       shortcuts: defineShortcuts([
         {
           id: "customers.new",
@@ -114,20 +116,15 @@ describe("nav.shortcuts()", () => {
         },
       ]),
     })
-    nav.attach({
-      session: createSession({
-        user: {},
-        can: (action, subject) => subject?.resource !== "countries" || action !== ResourceAction.list,
-      }),
-    })
+    nav.attach({ session: createSession({ user: {} }) })
     const shortcuts = nav.shortcuts()
     expect(shortcuts.entries.map((entry) => entry.id)).toEqual(["customers", "customers.new"])
     const locale = defineLocale("en", { messages: { goTo: "Go to" } })
     expect(resolveText(shortcuts.find("customers")?.group, locale)).toBe("Go to")
     expect(shortcuts.find("customers")?.palette).toBe(false)
-    expect(shortcuts.run("customers.new")).toBe(true)
+    expect(shortcuts.run("customers.new")).toEqual(allowed)
     expect(router.location().pathname).toBe("/customers/new")
-    expect(shortcuts.run("customers")).toBe(true)
+    expect(shortcuts.run("customers")).toEqual(allowed)
     expect(router.location().pathname).toBe("/customers")
   })
 })
