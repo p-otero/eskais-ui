@@ -24,6 +24,7 @@ function sampleModules(): string[] {
       .filter((name) => name.endsWith("samples.ts"))
       .map((name) => join(own, name)),
     ...readdirSync(join(own, "examples")).map((name) => join(own, "examples", name)),
+    join(repo, "apps", "site", "src", "landing", "app-sdk-samples.ts"),
   ].toSorted()
 }
 
@@ -149,7 +150,7 @@ function standIn(name: string, code: string): string {
 
 afterAll(() => rmSync(samplesRoot, { recursive: true, force: true }))
 
-describe("the App SDK guides' samples", () => {
+describe("the App SDK samples of the guides and the landing", () => {
   it("call App SDK and the blocks as they are", async () => {
     const found = await samples()
     expect(found.length).toBeGreaterThan(150)

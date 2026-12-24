@@ -11,7 +11,7 @@ import { Backoffice, customers } from "./app-sdk-backoffice"
 
 const form = { in: "New customer" }
 
-const addCustomer = defineGuide({
+export const addCustomer = defineGuide({
   id: "add-customer",
   title: "Add a customer",
   steps: [

@@ -9,6 +9,7 @@ import {
   blockClassName,
   dotTone,
   eventTone,
+  lineTimeClassName,
   rowClassName,
   softTone,
   timeClassName,
@@ -49,7 +50,7 @@ type EventPartProps = CalendarScope & {
   className?: string
   /** Whether there's room for its time too. */
   withTime?: boolean
-  /** How many lines a block's title can take; one puts its time beside it. */
+  /** How many lines a block's title can take; none puts its time beside it, where there's room for both. */
   titleLines?: number
   /** Beside other blocks: its time is only when it starts. */
   isShared?: boolean
@@ -84,9 +85,10 @@ function EventPart({
     ) : (
       <span className={titleClassName}>{title}</span>
     )
+  const isLine = look === EventLook.block && titleLines < 1
   const named =
-    event.repeats || event.locked ? (
-      <span className="flex max-w-full min-w-0 items-center gap-inline">
+    event.repeats || event.locked || isLine ? (
+      <span className={`flex max-w-full min-w-0 items-center gap-inline ${isLine ? "min-h-full" : ""}`}>
         {name}
         {event.repeats && <RepeatIcon className="size-3 shrink-0 opacity-70" />}
         {event.locked && <LockIcon className="size-3 shrink-0 opacity-70" />}
@@ -113,7 +115,9 @@ function EventPart({
         <>
           {named}{" "}
           {look === EventLook.block && (
-            <span className={timeClassName}>{isShared ? text.timeAt(entry.start) : text.times(entry)}</span>
+            <span className={isLine ? lineTimeClassName : timeClassName}>
+              {isShared || isLine ? text.timeAt(entry.start) : text.times(entry)}
+            </span>
           )}
           {look === EventLook.row && (
             <span className="ms-auto shrink-0 text-muted-foreground tabular-nums">{text.shortTimeAt(entry.start)}</span>

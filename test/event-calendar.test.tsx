@@ -122,6 +122,13 @@ test.each(
   }
 })
 
+test("a block of one line shows its title and when it starts, and its name still says the whole time", () => {
+  const short: CalendarEvent = { id: "call", title: "Call", start: "2026-12-16T09:00", end: "2026-12-16T09:30" }
+  render(<EventCalendar label="Bakery" events={[short]} timeZone={timeZone} locale="en-GB" defaultDate="2026-12-16" />)
+  const call = screen.getByRole("button", { name: "Call, 9:00 to 9:30, Wednesday 16 December" })
+  expect(call.textContent).toBe("Call 9:00")
+})
+
 test("the month is a grid whose days say how many events they have", async () => {
   render(<Bakery defaultView="month" />)
   const grid = screen.getByRole("grid")

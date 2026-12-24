@@ -136,7 +136,7 @@ const DayColumnView = memo(function DayColumnView({ column, ...scope }: Calendar
             first={at === 0}
             look={EventLook.block}
             style={boxOf(block)}
-            className={linesOf(block) < 2 ? "flex-row! items-center! gap-inline" : undefined}
+            className={linesOf(block) < 2 ? "flex-row! flex-wrap! gap-inline" : undefined}
             withTime={block.lanes <= mostLanes}
             titleLines={linesOf(block) - 1}
             isShared={block.span < block.lanes}

@@ -2,7 +2,7 @@ import { PageLayout } from "@/components/ui/page-layout"
 
 import { AgentView } from "./agent-view"
 import { AppSdk } from "./app-sdk"
-import { Features } from "./bento"
+import { Assistants } from "./assistants"
 import { Footer } from "./footer"
 import { Gallery } from "./gallery"
 import { HeavyPieces } from "./heavy-pieces"
@@ -17,11 +17,11 @@ function Landing() {
     <PreviewProvider>
       <PageLayout as="main" className="py-0 narrow:py-0">
         <SiteHero />
-        <AgentView />
-        <Gallery />
         <Recent />
+        <AgentView />
+        <Assistants />
         <HeavyPieces />
-        <Features />
+        <Gallery />
         <AppSdk />
         <Mockup />
         <QuickStart />

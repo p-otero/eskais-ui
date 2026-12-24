@@ -9,24 +9,29 @@ import { cn } from "@/lib/utils"
 
 import { linkTo } from "../router"
 import { repositoryUrl } from "../site"
-import {
-  AgentSafetyLive,
-  DjBoothPoster,
-  DocumentViewerPoster,
-  DocumentWorkspacePoster,
-  GitPoster,
-  MarkdownEditorPoster,
-  TerminalPoster,
-} from "./heavy-posters"
+import { Deferred } from "./deferred"
+import { DjBoothPoster, DocumentViewerPoster, GitPoster, MarkdownEditorPoster } from "./heavy-posters"
 import { LandingSection } from "./landing-section"
+import { PreviewScope } from "./preview-scope"
 
-type Piece = {
+type PieceWords = {
   id: string
   title: string
   value: string
   links: readonly { name: string; label: string }[]
   /** Where a figure in `value` comes from: the benchmark that measures it. */
   sources?: readonly { href: string; label: string }[]
+}
+
+type LivePiece = PieceWords & {
+  /** Its width in the section's columns and the height its demo takes, which its box holds before it loads. */
+  className: string
+  stage: string
+  /** The component's own example, which loads as it nears the viewport. */
+  demo: ComponentType
+}
+
+type Piece = PieceWords & {
   poster: ComponentType
   /** The component's own example, which loads only once someone presses Run it here. */
   demo: ComponentType
@@ -34,17 +39,42 @@ type Piece = {
   wide?: boolean
 }
 
-const KillSwitchDemo = lazy(() => import("../examples/kill-switch"))
-const ToolApprovalDemo = lazy(() => import("../examples/tool-approval"))
-
-function AgentSafetyDemo() {
-  return (
-    <div className="flex w-full flex-col items-center gap-group">
-      <KillSwitchDemo />
-      <ToolApprovalDemo />
-    </div>
-  )
-}
+const livePieces: readonly LivePiece[] = [
+  {
+    id: "event-calendar",
+    title: "Event calendar",
+    value:
+      "Drag an event, stretch it, or draw a new one on empty time. Move a repeating one and it asks: this, the following or all.",
+    links: [
+      { name: "event-calendar", label: "Event calendar" },
+      { name: "recurrence-field", label: "Repeat rules" },
+    ],
+    className: "col-span-full",
+    stage: "h-160",
+    demo: lazy(() => import("../examples/event-calendar")),
+  },
+  {
+    id: "node-canvas",
+    title: "Node canvas",
+    value: "Drag from a port to connect two steps. The ports that can take the line light up.",
+    links: [
+      { name: "node-canvas", label: "Node canvas" },
+      { name: "zoom-pan", label: "Zoom and pan" },
+    ],
+    className: "col-span-2 max-lg:col-span-full",
+    stage: "h-112",
+    demo: lazy(() => import("../examples/node-canvas")),
+  },
+  {
+    id: "json-viewer",
+    title: "JSON editor",
+    value: "Double-click a value to change it. Each type gets its own field, and Ctrl+Z takes it back.",
+    links: [{ name: "json-viewer", label: "JSON editor" }],
+    className: "max-lg:col-span-full",
+    stage: "h-112",
+    demo: lazy(() => import("../examples/json-viewer")),
+  },
+]
 
 const pieces: readonly Piece[] = [
   {
@@ -64,14 +94,6 @@ const pieces: readonly Piece[] = [
     demo: lazy(() => import("../examples/markdown-editor")),
   },
   {
-    id: "document-workspace",
-    title: "Document workspace",
-    value: "Explorer, tabs, outline, backlinks and quick open: a notes app in one component.",
-    links: [{ name: "document-workspace", label: "Document workspace" }],
-    poster: DocumentWorkspacePoster,
-    demo: lazy(() => import("../examples/document-workspace")),
-  },
-  {
     id: "git",
     title: "Diffs and history",
     value: "Review patches of 500 files split or unified, and walk a commit graph of 50,000 commits.",
@@ -85,26 +107,6 @@ const pieces: readonly Piece[] = [
     ],
     poster: GitPoster,
     demo: lazy(() => import("../examples/git-diff")),
-  },
-  {
-    id: "terminal",
-    title: "Terminal",
-    value: "xterm.js in the theme's colours and fonts, wired to a WebSocket or Electron's IPC.",
-    links: [{ name: "terminal", label: "Terminal" }],
-    poster: TerminalPoster,
-    demo: lazy(() => import("../examples/terminal")),
-  },
-  {
-    id: "agent-safety",
-    title: "Agent safety",
-    value: "Approve one tool call byte for byte, stop every agent at once, and see what hides in their text.",
-    links: [
-      { name: "tool-approval", label: "Tool approval" },
-      { name: "kill-switch", label: "Kill switch" },
-      { name: "visible-text", label: "Visible text" },
-    ],
-    poster: AgentSafetyLive,
-    demo: AgentSafetyDemo,
   },
   {
     id: "dj-booth",
@@ -132,7 +134,7 @@ function Stage({ piece, live }: { piece: Piece; live: boolean }) {
     )
   }
   return (
-    <div data-slot="heavy-stage" className="relative mt-auto h-88 rounded-surface narrow:h-72 border bg-muted">
+    <div data-slot="heavy-stage" className="relative mt-auto h-72 rounded-surface border bg-muted">
       {live ? (
         <Suspense fallback={<Skeleton className="size-full" />}>
           <ScrollArea data-scroll-fade="" className="absolute! inset-0">
@@ -152,6 +154,53 @@ function Stage({ piece, live }: { piece: Piece; live: boolean }) {
   )
 }
 
+function PieceLinks({ piece }: { piece: PieceWords }) {
+  return (
+    <ul className="flex flex-wrap gap-x-group gap-y-inline text-body-sm" aria-label={`${piece.title} docs`}>
+      {piece.links.map((link) => (
+        <li key={link.name}>
+          <Link {...linkTo(`/docs/components/${link.name}`)} variant="nav">
+            {link.label} docs
+          </Link>
+        </li>
+      ))}
+      {piece.sources?.map((source) => (
+        <li key={source.href}>
+          <Link href={source.href} external variant="nav">
+            {source.label}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function LivePieceTile({ piece }: { piece: LivePiece }) {
+  const titleId = `live-${piece.id}-title`
+  const Demo = piece.demo
+  return (
+    <article aria-labelledby={titleId} className={cn("flex min-w-0 flex-col gap-group", piece.className)}>
+      <header className="flex flex-1 flex-col gap-inline">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-section gap-y-inline">
+          <h3 id={titleId} className="text-title">
+            {piece.title}
+          </h3>
+          <PieceLinks piece={piece} />
+        </div>
+        <p className="text-body-sm text-pretty text-muted-foreground">{piece.value}</p>
+      </header>
+      <Deferred className={piece.stage}>
+        <ScrollArea className="size-full">
+          <ScrollAreaViewport>
+            <Demo />
+          </ScrollAreaViewport>
+          <ScrollAreaScrollbar data-agent-hidden="" />
+        </ScrollArea>
+      </Deferred>
+    </article>
+  )
+}
+
 function PieceTile({ piece }: { piece: Piece }) {
   const [live, setLive] = useState(false)
   const titleId = `heavy-${piece.id}-title`
@@ -167,22 +216,7 @@ function PieceTile({ piece }: { piece: Piece }) {
           {piece.title}
         </CardTitle>
         <CardDescription className="text-body-sm text-pretty">{piece.value}</CardDescription>
-        <ul className="flex flex-wrap gap-x-group gap-y-inline text-body-sm" aria-label={`${piece.title} docs`}>
-          {piece.links.map((link) => (
-            <li key={link.name}>
-              <Link {...linkTo(`/docs/components/${link.name}`)} variant="nav">
-                {link.label} docs
-              </Link>
-            </li>
-          ))}
-          {piece.sources?.map((source) => (
-            <li key={source.href}>
-              <Link href={source.href} external variant="nav">
-                {source.label}
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <PieceLinks piece={piece} />
       </CardHeader>
       <CardContent className="flex flex-1 flex-col">
         <Stage piece={piece} live={live} />
@@ -197,14 +231,26 @@ function PieceTile({ piece }: { piece: Piece }) {
   )
 }
 
+// Spec: a last tile alone in its row takes the whole row, so the list can grow by one.
+const gridClassName = "grid grid-cols-3 gap-section max-lg:grid-cols-2 max-md:grid-cols-1"
+const tilesClassName =
+  "grid grid-cols-3 gap-items max-lg:grid-cols-2 max-md:grid-cols-1 lg:[&>:last-child:nth-child(3n+1)]:col-span-full max-lg:[&>:last-child:nth-child(odd)]:col-span-full"
+
 function HeavyPieces() {
   return (
     <LandingSection
-      id="heavy-pieces"
-      title="The heavy pieces, without another library."
-      description="Documents, an editor, diffs, a terminal and the controls that keep agents in check: on the same tokens as the rest, and each loads only when you run it."
+      id="components"
+      number={1}
+      chapter="Components"
+      title="Whole tools, and the parts they're made of."
+      description="A calendar, a canvas and an editor on the same tokens as the smallest button, and an agent can use every one. Try them here; the larger ones load when you run them."
     >
-      <div className="grid grid-cols-3 gap-items max-lg:grid-cols-2 max-md:grid-cols-1">
+      <PreviewScope className={gridClassName}>
+        {livePieces.map((piece) => (
+          <LivePieceTile key={piece.id} piece={piece} />
+        ))}
+      </PreviewScope>
+      <div className={tilesClassName}>
         {pieces.map((piece) => (
           <PieceTile key={piece.id} piece={piece} />
         ))}
