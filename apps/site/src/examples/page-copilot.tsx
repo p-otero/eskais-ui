@@ -9,10 +9,10 @@ import { Backoffice, blockCustomer, customers } from "./app-sdk-backoffice"
 
 const columns = ["name", { key: "email", editable: true }, "status"]
 
-const examples = ["Move every email on this page to example.org", "Block the first active customer"]
+export const examples = ["Move every email on this page to example.org", "Block the first active customer"]
 
 // A stand-in for the model, so the example needs no server: a real app calls its own route with the same page.
-function propose({ request, page }: CopilotRequest): CopilotAnswer {
+export function propose({ request, page }: CopilotRequest): CopilotAnswer {
   if (request.startsWith("Move every email")) {
     const emails = page.controls.filter(({ control, row }) => row !== undefined && control.startsWith("Email"))
     return {

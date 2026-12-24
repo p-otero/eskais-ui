@@ -328,6 +328,33 @@ async function checkCrowd({ page, harness }) {
   await page.setViewportSize({ width: 1100, height: 900 })
 }
 
+async function checkShortEvents({ page, harness }) {
+  for (const width of [1440, 1100, 900]) {
+    // oxlint-disable-next-line no-await-in-loop -- one viewport at a time
+    await page.setViewportSize({ width, height: 900 })
+    // oxlint-disable-next-line no-await-in-loop -- one viewport at a time
+    await open(page, harness, "view=week&locale=en-US")
+    // oxlint-disable-next-line no-await-in-loop -- one viewport at a time
+    const short = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll('[data-calendar-surface=hours] [data-calendar-event][aria-label^="Stand-up,"]'),
+      ].map((event) => {
+        const [title, time] = event.children
+        const words = title.firstElementChild ?? title
+        const isBeside = time.getBoundingClientRect().top < event.getBoundingClientRect().bottom - 3
+        return { isCut: words.scrollWidth > words.clientWidth + 1, isBeside }
+      }),
+    )
+    const cut = short.filter(({ isCut, isBeside }) => isCut && isBeside).length
+    check(
+      `at ${String(width)} px a short event's time never cuts its title`,
+      short.length > 0 && cut === 0,
+      `${String(cut)} of ${String(short.length)}`,
+    )
+  }
+  await page.setViewportSize({ width: 1100, height: 900 })
+}
+
 async function checkRightToLeft({ page, harness }) {
   await open(page, harness, "view=week&dir=rtl&locale=en-GB")
   const { day } = await measureHours(page)
@@ -521,6 +548,7 @@ await withShowcaseE2E(
       { id: "month", run: checkMonth },
       { id: "rejection", run: checkRejection },
       { id: "crowd", run: checkCrowd },
+      { id: "short-events", run: checkShortEvents },
       { id: "right-to-left", run: checkRightToLeft },
       { id: "preferences", run: checkPreferences },
       { id: "names", run: checkNames },

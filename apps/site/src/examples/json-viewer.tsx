@@ -15,5 +15,13 @@ const response = {
 }
 
 export default function JsonViewerDemo() {
-  return <JsonViewer aria-label="Tide response" readOnly={false} defaultValue={response} className="w-full max-w-xl" />
+  return (
+    <JsonViewer
+      aria-label="Tide response"
+      readOnly={false}
+      defaultValue={response}
+      expandDepth={2}
+      className="h-full w-full max-w-xl"
+    />
+  )
 }

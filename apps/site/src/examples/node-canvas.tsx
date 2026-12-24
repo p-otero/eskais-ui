@@ -1,13 +1,4 @@
-import {
-  BellIcon,
-  BoxIcon,
-  CreditCardIcon,
-  PackageCheckIcon,
-  ShoppingCartIcon,
-  TimerIcon,
-  TruckIcon,
-  type LucideIcon,
-} from "lucide-react"
+import { BellIcon, BoxIcon, CreditCardIcon, ShoppingCartIcon, TimerIcon, type LucideIcon } from "lucide-react"
 import { useState } from "react"
 
 import { NodeCanvas, type CanvasGraph, type CanvasNode } from "@/components/ui/node-canvas"
@@ -17,34 +8,28 @@ const icons: Record<string, LucideIcon> = {
   stock: BoxIcon,
   pay: CreditCardIcon,
   backorder: TimerIcon,
-  pack: PackageCheckIcon,
-  ship: TruckIcon,
   notify: BellIcon,
 }
 
 const orderFlow: CanvasGraph = {
   nodes: [
-    { id: "placed", label: "Order placed", description: "Storefront checkout", position: { x: 0, y: 128 }, inputs: [] },
+    { id: "placed", label: "Order placed", description: "Storefront checkout", position: { x: 0, y: 96 }, inputs: [] },
     {
       id: "stock",
       label: "Check stock",
       description: "Warehouse, Lyon",
-      position: { x: 272, y: 128 },
+      position: { x: 272, y: 16 },
       outputs: ["in", "out"],
     },
-    { id: "pay", label: "Charge card", description: "Captures the total", position: { x: 544, y: 32 } },
-    { id: "backorder", label: "Back-order", description: "Waits for the supplier", position: { x: 544, y: 224 } },
-    { id: "pack", label: "Pack", description: "Two working hours", position: { x: 816, y: 32 } },
-    { id: "ship", label: "Ship", description: "Tracked, next day", position: { x: 1088, y: 32 } },
-    { id: "notify", label: "Notify customer", description: "Email and push", position: { x: 1088, y: 224 } },
+    { id: "notify", label: "Notify customer", description: "Email and push", position: { x: 272, y: 192 } },
+    { id: "pay", label: "Charge card", description: "Captures the total", position: { x: 560, y: -48 } },
+    { id: "backorder", label: "Back-order", description: "Waits for the supplier", position: { x: 560, y: 80 } },
   ],
   edges: [
     { id: "e1", source: "placed", target: "stock" },
     { id: "e2", source: "stock", sourcePort: "in", target: "pay", label: "In stock" },
     { id: "e3", source: "stock", sourcePort: "out", target: "backorder", label: "Out of stock" },
-    { id: "e4", source: "pay", target: "pack" },
-    { id: "e5", source: "pack", target: "ship" },
-    { id: "e6", source: "backorder", target: "notify" },
+    { id: "e4", source: "placed", target: "notify" },
   ],
 }
 

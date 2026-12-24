@@ -27,7 +27,7 @@ Requires React 19, Tailwind CSS v4, Node 22.12 or newer and a `components.json` 
 ```json
 {
   "registries": {
-    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.5.2/public/r/{name}.json"
+    "@eskais": "https://raw.githubusercontent.com/p-otero/eskais-ui/refs/tags/v0.5.3/public/r/{name}.json"
   }
 }
 ```
@@ -46,7 +46,7 @@ If you added items before saving exact versions, set `@ui-sdk/react` and `@ui-sd
 
 ## Status
 
-Version **0.5.2**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.25`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
+Version **0.5.3**. Before 1.0 a minor version can break compatibility. UI SDK is in beta and pinned to an exact version (`0.1.0-beta.25`); see the [changelog](CHANGELOG.md) and [releases](https://github.com/p-otero/eskais-ui/releases). The URL above pins a release through `refs/tags/`; change the tag to upgrade.
 
 ## Highlights
 

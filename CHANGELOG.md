@@ -4,7 +4,7 @@ Versions follow [semver](https://semver.org). Before 1.0, a minor version can br
 
 Each version lists `### Breaking changes` when it has any, `### Added`, `### Changed` and `### Fixed`, then `### Removed files` when an item stopped installing a file: shadcn never deletes files, so the section tells a project what to clean up. `node tooling/removed-files.mjs <previous tag>` writes it.
 
-## Unreleased
+## 0.5.3 (2026-12-24)
 
 `dj-booth` takes the place of `mixer`: two turntables and a mixer in 3D that an agent plays in front of you, in bars, and that you play with your hands.
 
@@ -37,6 +37,8 @@ The `mixer` item leaves the registry:
 
 - `app-sdk migrate` tells a block copied from an earlier 0.13 release from this one's: it names the items to add again, the lines you edited in them and the other blocks you edited that `--overwrite` can replace. It writes none of them, and a copy of 0.13.0's keeps working.
 - `resource-page` asks for a record while the code of its page is still loading, not after it, on `/orders/7` and `/orders/7/edit`. It asks once, and never while the page takes over a server's HTML.
+- A new Eskais logo on the docs site, its favicons, app icons and social cards, on the showcase and on the DJ booth's wall.
+- The docs site's landing shows what came in the 0.5 line: the event calendar, the node canvas and the JSON editor live, the process recorder, the page guide and the page copilot on one table, App SDK's one list of fields beside its screens, and the morphing dialog, the range histogram and the outline from a component in the gallery.
 
 ### Fixed
 
@@ -44,7 +46,9 @@ The `mixer` item leaves the registry:
 - `three-stage`: on a computer without a GPU, a scene whose state changed on every frame was never drawn, because the runner waited for the changes to settle. It now draws the first frame at once and a changing state at least twice a second, and rests after each frame as long as it took, so the page keeps half the processor. `safe-vault` and `vinyl-scrubber` get it too.
 - `three-stage`: on a computer without a GPU, `safe-vault` and `vinyl-scrubber` show their first 3D frame sooner (about 0.2 s and 0.9 s in Chrome on four cores), because `lightWithStudio` makes the reflections smaller there. With a GPU nothing changes.
 - `eskais-ui-skill`: its list of components names `DjBooth` where it still offered the removed `Mixer`.
+- The docs site's `favicon.ico`, for browsers that don't take the SVG one, has a light background, so it shows on a dark tab.
 - `event-calendar`: an event's accessible name holds what it shows, so voice control finds it by the words on screen (WCAG 2.5.3). The day moved after the times: `Retro, 17:00 to 18:00, Wednesday 16 December` instead of `Retro, Wednesday 16 December, 17:00 to 18:00`. A line of the list view opens with its time, as it reads: `17:00 to 18:00, Retro, Wednesday 16 December`. A test or an agent's step that finds an event by its whole name needs the new order.
+- `event-calendar`: in an event short enough for one line, the title keeps its width. It shows only the time it starts, and none where both don't fit; before, a week cut `Stand-up` to `Stand-…` beside `9:00 to 9:30`.
 
 ### Removed files
 

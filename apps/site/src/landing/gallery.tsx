@@ -31,12 +31,12 @@ const groups: readonly Group[] = [
     label: "Forms",
     categories: ["Forms"],
     live: [
-      { name: "combobox", stage: "min-h-24" },
+      { name: "form", stage: "min-h-108" },
+      { name: "recurrence-field", stage: "min-h-108" },
       { name: "date-picker", stage: "min-h-54" },
-      { name: "otp-input", stage: "min-h-24" },
-      { name: "slider", stage: "min-h-23" },
       { name: "color-picker", stage: "min-h-67" },
-      { name: "token-input", stage: "min-h-35" },
+      { name: "combobox", stage: "min-h-24" },
+      { name: "range-histogram", stage: "min-h-67" },
     ],
   },
   {
@@ -44,7 +44,7 @@ const groups: readonly Group[] = [
     label: "Overlays",
     categories: ["Overlays"],
     live: [
-      { name: "dialog", stage: "min-h-17" },
+      { name: "morph", stage: "min-h-42 narrow:min-h-76" },
       { name: "confirm-button", stage: "min-h-35" },
       { name: "drawer", stage: "min-h-28" },
       { name: "popover", stage: "min-h-17" },
@@ -74,19 +74,23 @@ const groups: readonly Group[] = [
       { name: "chart", stage: "min-h-79" },
       { name: "tree", stage: "min-h-98" },
       { name: "stat", stage: "min-h-115" },
+      { name: "skeleton-of", stage: "min-h-60" },
       { name: "alert", stage: "min-h-105" },
-      { name: "meter", stage: "min-h-60" },
     ],
   },
   {
     id: "agents",
     label: "Agents",
-    categories: ["Agent tasks"],
+    categories: ["Agent tasks", "Assistants"],
     live: [
+      { name: "prompt-composer", stage: "min-h-46" },
       { name: "conversation-list", stage: "min-h-46" },
-      { name: "memory-card", stage: "min-h-116" },
       { name: "kill-switch", stage: "min-h-38" },
-      { name: "activity-log", stage: "min-h-64" },
+      { name: "page-steps", stage: "min-h-80" },
+      { name: "page-assistant", stage: "min-h-80" },
+      { name: "activity-log", stage: "min-h-80" },
+      { name: "tool-approval", stage: "min-h-120" },
+      { name: "memory-card", stage: "min-h-120" },
       { name: "attempt-timeline", stage: "min-h-120" },
     ],
   },
@@ -127,7 +131,16 @@ const groups: readonly Group[] = [
       { name: "device-code-prompt", stage: "min-h-90" },
     ],
   },
-  { id: "blocks", label: "Blocks and App SDK", categories: ["Blocks", "App SDK"], live: [] },
+  {
+    id: "blocks",
+    label: "Blocks and App SDK",
+    categories: ["Blocks", "App SDK"],
+    live: [
+      { name: "resource-list", stage: "min-h-104" },
+      { name: "nav-appearance-menu", stage: "min-h-104" },
+      { name: "steps", stage: "min-h-104" },
+    ],
+  },
 ]
 
 // Perf: the examples' imports, with the files each one preloads, load with the first tile that nears the viewport.
@@ -228,9 +241,7 @@ function Gallery() {
   const [selected, setSelected] = useState(groups[0]!.id)
   return (
     <LandingSection
-      id="components"
-      number={1}
-      chapter="Components"
+      id="gallery"
       title={`${catalogSummary}. Restyle them here.`}
       description="Every tile is the component's own example, loaded as it scrolls into view. Style, density, radius and palette are attributes on any element: the switcher sets them on this grid."
     >

@@ -1,13 +1,13 @@
 import type { ComponentType } from "react"
 
 const loaders: Record<string, () => Promise<{ default: ComponentType }>> = {
+  form: () => import("../examples/form"),
+  "recurrence-field": () => import("../examples/recurrence-field"),
   combobox: () => import("../examples/combobox"),
   "date-picker": () => import("../examples/date-picker"),
-  "otp-input": () => import("../examples/otp-input"),
-  slider: () => import("../examples/slider"),
+  "range-histogram": () => import("../examples/range-histogram"),
   "color-picker": () => import("../examples/color-picker"),
-  "token-input": () => import("../examples/token-input"),
-  dialog: () => import("../examples/dialog"),
+  morph: () => import("../examples/morph"),
   "confirm-button": () => import("../examples/confirm-button"),
   drawer: () => import("../examples/drawer"),
   popover: () => import("../examples/popover"),
@@ -24,10 +24,14 @@ const loaders: Record<string, () => Promise<{ default: ComponentType }>> = {
   tree: () => import("../examples/tree"),
   stat: () => import("../examples/stat"),
   alert: () => import("../examples/alert"),
-  meter: () => import("../examples/meter"),
+  "skeleton-of": () => import("../examples/skeleton-of"),
+  "prompt-composer": () => import("../examples/prompt-composer"),
   "conversation-list": () => import("../examples/conversation-list"),
   "memory-card": () => import("../examples/memory-card"),
   "kill-switch": () => import("../examples/kill-switch"),
+  "page-steps": () => import("../examples/page-steps"),
+  "page-assistant": () => import("../examples/page-assistant"),
+  "tool-approval": () => import("../examples/tool-approval"),
   "activity-log": () => import("../examples/activity-log"),
   "attempt-timeline": () => import("../examples/attempt-timeline"),
   "code-block": () => import("../examples/code-block"),
@@ -46,6 +50,9 @@ const loaders: Record<string, () => Promise<{ default: ComponentType }>> = {
   "secret-fingerprint": () => import("../examples/secret-fingerprint"),
   "connected-account": () => import("../examples/connected-account"),
   "device-code-prompt": () => import("../examples/device-code-prompt"),
+  "resource-list": () => import("../examples/resource-list"),
+  "nav-appearance-menu": () => import("../examples/nav-appearance-menu"),
+  steps: () => import("../examples/steps"),
 }
 
 export { loaders }

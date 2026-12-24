@@ -1,9 +1,9 @@
 import type { ReactNode } from "react"
 
-import { VisibleText } from "@/components/ui/visible-text"
 import { cn } from "@/lib/utils"
 
 import djBoothPoster from "../assets/dj-booth-poster.webp"
+import djBoothPosterNarrow from "../assets/dj-booth-poster-narrow.webp"
 import { useHydrated } from "../hooks/use-hydrated"
 
 // Perf: a poster's caption is in the prerendered page and its drawing, decorative markup that would add some 30 kB to
@@ -82,28 +82,6 @@ function MarkdownEditorPoster() {
   )
 }
 
-function DocumentWorkspacePoster() {
-  return (
-    <Poster label="A notes workspace: an explorer of files, a tab and the open document" className="grid grid-cols-3">
-      <div className="flex flex-col gap-inline rounded-surface border bg-card p-items text-caption">
-        <span className="font-medium">Notes</span>
-        {["Roadmap.md", "Ideas.md", "Standup.md"].map((file) => (
-          <span key={file} className="truncate border-s ps-inline text-muted-foreground">
-            {file}
-          </span>
-        ))}
-      </div>
-      <div className="col-span-2 flex flex-col gap-items rounded-surface border bg-background p-items">
-        <span className="self-start rounded-sm border-b-2 border-primary text-caption font-medium">Roadmap.md</span>
-        <span className="text-title-sm">Roadmap</span>
-        <span className={cn(line, "w-full")} />
-        <span className={cn(line, "w-3/4")} />
-        <span className="mt-auto text-caption text-muted-foreground">Saved · 3 backlinks</span>
-      </div>
-    </Poster>
-  )
-}
-
 const diffLines = [
   { sign: " ", text: "const total = items.reduce(sum, 0)", className: "" },
   { sign: "−", text: "return Math.round(total)", className: "bg-destructive-soft text-destructive-soft-foreground" },
@@ -151,72 +129,23 @@ function GitPoster() {
   )
 }
 
-function TerminalPoster() {
-  return (
-    <Poster label="A terminal that ran a build and a test run" className="p-0">
-      <div className={cn("flex size-full flex-col gap-inline rounded-surface border bg-card p-group", mono)}>
-        <span>
-          <span className="text-success">~/shop</span> $ bun run build
-        </span>
-        <span className="text-muted-foreground">building for production…</span>
-        <span>
-          <span className="text-success">✓</span> 182 modules transformed in 1.4s
-        </span>
-        <span>
-          <span className="text-success">~/shop</span> $ bun test
-        </span>
-        <span>
-          <span className="text-success">48 pass</span> <span className="text-destructive">1 fail</span>
-        </span>
-        <span>
-          <span className="text-success">~/shop</span> ${" "}
-          <span className="inline-block h-3.5 w-2 translate-y-0.5 bg-foreground" />
-        </span>
-      </div>
-    </Poster>
-  )
-}
-
 function DjBoothPoster() {
   return (
     <Poster label="Two turntables and a mixer on a wooden table, in a room of white tiles" className="p-0">
-      <img
-        src={djBoothPoster}
-        alt=""
-        width={1280}
-        height={704}
-        loading="lazy"
-        decoding="async"
-        className="size-full object-cover"
-      />
+      <picture className="size-full">
+        <source media="(width <= 47.5rem)" srcSet={djBoothPosterNarrow} width={616} height={1408} />
+        <img
+          src={djBoothPoster}
+          alt=""
+          width={1280}
+          height={704}
+          loading="lazy"
+          decoding="async"
+          className="size-full object-cover narrow:object-top"
+        />
+      </picture>
     </Poster>
   )
 }
 
-const hidden = ["invoice_‮fdp.exe", "pay​pal.com", "total: 100"]
-
-/** Not a poster: VisibleText is small enough to run in the prerendered page. */
-function AgentSafetyLive() {
-  return (
-    <div className="flex size-full flex-col justify-center gap-items p-group">
-      <span className="text-caption text-muted-foreground">Text an agent wrote, every hidden character shown:</span>
-      <ul className="flex flex-col gap-inline text-body-sm">
-        {hidden.map((text) => (
-          <li key={text} className="rounded-control border bg-card px-inset-item py-inset-item">
-            <VisibleText text={text} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  )
-}
-
-export {
-  AgentSafetyLive,
-  DjBoothPoster,
-  DocumentViewerPoster,
-  DocumentWorkspacePoster,
-  GitPoster,
-  MarkdownEditorPoster,
-  TerminalPoster,
-}
+export { DjBoothPoster, DocumentViewerPoster, GitPoster, MarkdownEditorPoster }

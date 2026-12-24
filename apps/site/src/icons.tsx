@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react"
 
-import symbol from "./brand/eskais-symbol.svg?raw"
+import symbol from "./brand/eskais-symbol-small.svg?raw"
 
 type IconProps = ComponentProps<"svg">
 
@@ -31,20 +31,12 @@ const GithubIcon = (props: IconProps) => (
 const symbolViewBox = /viewBox="([^"]+)"/.exec(symbol)?.[1]
 const symbolPath = / d="([^"]+)"/.exec(symbol)?.[1]
 
-/** Brand rules: monochrome, between 16 and 64px, never animated. Named "Eskais" unless `aria-hidden`. */
+/** The mark drawn for small sizes, up to 32px: monochrome, never animated. Named "Eskais" unless `aria-hidden`. */
 function Logo({ "aria-hidden": hidden, ...props }: Omit<IconProps, "children">) {
   const name = hidden ? { "aria-hidden": hidden } : { role: "img", "aria-label": "Eskais" }
   return (
     // oxlint-disable-next-line eskais/no-inline-icons -- the Eskais logo, not an icon
-    <svg
-      viewBox={symbolViewBox}
-      fill="currentColor"
-      stroke="currentColor"
-      strokeWidth="40"
-      strokeLinejoin="round"
-      {...name}
-      {...props}
-    >
+    <svg viewBox={symbolViewBox} fill="currentColor" {...name} {...props}>
       <path d={symbolPath} />
     </svg>
   )

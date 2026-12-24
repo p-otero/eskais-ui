@@ -1,12 +1,14 @@
 import { useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
+import { CodeBlock } from "@/components/ui/code-block"
 import { TaskCard } from "@/components/ui/task-card"
 import { agentTaskBoardLabels } from "@/lib/agent-task-board-labels"
 import { TaskStatus, type TaskView } from "@/lib/agent-task-types"
 
 import { GENERATED_AT, sampleStages, sampleTasks } from "../examples/fixtures"
 import type { AgentRunStep, SeenControl } from "./agent-run"
+import { agentCode } from "./agent-view-sample"
 import { LandingSection } from "./landing-section"
 import { RunPhase } from "./agent-phase"
 
@@ -214,6 +216,7 @@ function LiveCard({
           <runtime.ProposalDecisions label={decisionsLabel} task={task} onApprove={onApprove} onReject={onReject} />
         )}
       </div>
+      <CodeBlock title="In your app" code={agentCode} language="ts" />
     </div>
   )
 }

@@ -3,46 +3,57 @@ import { resolve } from "node:path"
 
 import { chromium } from "playwright"
 
-const site = resolve(import.meta.dirname, "..", "apps", "site")
-const out = resolve(site, "public")
-const symbol = await readFile(resolve(site, "src", "brand", "eskais-symbol.svg"), "utf8")
+const apps = resolve(import.meta.dirname, "..", "apps")
+const brand = (name) => readFile(resolve(apps, "site", "src", "brand", name), "utf8")
+const out = resolve(apps, "site", "public")
+const showcase = resolve(apps, "showcase", "public")
 
-const [, , width, height] = /viewBox="([^"]+)"/.exec(symbol)[1].split(" ").map(Number)
-const path = / d="([^"]+)"/.exec(symbol)[1]
+const [small, appIcon] = await Promise.all([brand("eskais-symbol-small.svg"), brand("eskais-app-icon.svg")])
 
-function square({ padding, background, color, style = "" }) {
-  const side = Math.round(width / (1 - 2 * padding))
-  const x = Math.round((side - width) / 2)
-  const y = Math.round((side - height) / 2)
-  const fill = background ? `<rect width="${side}" height="${side}" fill="${background}"/>` : ""
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${side} ${side}">`,
-    style,
-    fill,
-    `<path transform="translate(${x} ${y})" d="${path}" fill="${color}" stroke="${color}" stroke-width="40" stroke-linejoin="round"/>`,
-    `</svg>`,
-  ].join("")
-}
+const ink = "#0a0a0a"
+const paper = "#fafafa"
 
-// Spec: favicons get no currentColor, so the SVG switches between black and white with the browser's scheme.
-const favicon = square({
-  padding: 0.04,
-  color: "#000",
-  style: "<style>path{fill:#000;stroke:#000}@media(prefers-color-scheme:dark){path{fill:#fff;stroke:#fff}}</style>",
-})
+const inked = small.replace('fill="currentColor"', `fill="${ink}"`)
 
-// Spec: an ICO entry may hold a PNG as is; a 32px fallback for browsers without SVG favicons.
-function ico(png, size) {
-  const header = Buffer.alloc(22)
-  header.writeUInt16LE(1, 2)
-  header.writeUInt16LE(1, 4)
-  header.writeUInt8(size, 6)
-  header.writeUInt8(size, 7)
-  header.writeUInt16LE(1, 10)
-  header.writeUInt16LE(32, 12)
-  header.writeUInt32LE(png.length, 14)
-  header.writeUInt32LE(header.length, 18)
-  return Buffer.concat([header, png])
+// Spec: favicons get no currentColor, so the SVG switches between ink and paper with the browser's scheme.
+const favicon = small
+  .replace(' fill="currentColor"', "")
+  .replace("<path", `<style>path{fill:${ink}}@media(prefers-color-scheme:dark){path{fill:${paper}}}</style><path`)
+
+const squareTile = appIcon.replace(/ rx="[^"]+"/, "")
+
+const tile = (scale) =>
+  squareTile
+    .replace("<path", `<g transform="translate(128 128) scale(${scale}) translate(-128 -128)"><path`)
+    .replace("</svg>", "</g></svg>")
+
+const icoSizes = [16, 32, 48]
+
+// Spec: an ICO can't follow the browser's scheme, so its ink symbol sits on a paper tile to show on a dark tab too.
+const papered = inked
+  .replace(
+    "<path",
+    `<rect width="256" height="256" rx="40" fill="${paper}"/><g transform="translate(128 128) scale(0.84) translate(-128 -128)"><path`,
+  )
+  .replace("</svg>", "</g></svg>")
+
+// Spec: an ICO entry may hold a PNG as is; the fallback for browsers without SVG favicons.
+function ico(images) {
+  const directory = Buffer.alloc(6 + 16 * images.length)
+  directory.writeUInt16LE(1, 2)
+  directory.writeUInt16LE(images.length, 4)
+  let offset = directory.length
+  images.forEach(({ png, size }, index) => {
+    const at = 6 + 16 * index
+    directory.writeUInt8(size, at)
+    directory.writeUInt8(size, at + 1)
+    directory.writeUInt16LE(1, at + 4)
+    directory.writeUInt16LE(32, at + 6)
+    directory.writeUInt32LE(png.length, at + 8)
+    directory.writeUInt32LE(offset, at + 12)
+    offset += png.length
+  })
+  return Buffer.concat([directory, ...images.map(({ png }) => png)])
 }
 
 async function rasterize(page, svg, size) {
@@ -55,25 +66,25 @@ async function rasterize(page, svg, size) {
 }
 
 await mkdir(out, { recursive: true })
-await writeFile(resolve(out, "favicon.svg"), `${favicon}\n`)
+await Promise.all([out, showcase].map((folder) => writeFile(resolve(folder, "favicon.svg"), `${favicon.trim()}\n`)))
 
 const browser = await chromium.launch({ channel: "chrome" })
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 })
-  const small = await rasterize(page, square({ padding: 0.04, color: "#000" }), 32)
-  await writeFile(resolve(out, "favicon.ico"), ico(small, 32))
+  const images = []
+  // oxlint-disable-next-line no-await-in-loop -- one browser page draws every size in turn
+  for (const size of icoSizes) images.push({ size, png: await rasterize(page, papered, size) })
+  await writeFile(resolve(out, "favicon.ico"), ico(images))
+  await writeFile(resolve(showcase, "favicon-32.png"), await rasterize(page, inked, 32))
   // Spec: iOS fills a transparent touch icon with black and rounds the corners itself, so it gets an opaque tile.
-  await writeFile(
-    resolve(out, "apple-touch-icon.png"),
-    await rasterize(page, square({ padding: 0.18, background: "#fff", color: "#000" }), 180),
-  )
-  const tile = { background: "#fff", color: "#000" }
-  const icon = square({ padding: 0.1, ...tile })
-  await writeFile(resolve(out, "icon-192.png"), await rasterize(page, icon, 192))
-  await writeFile(resolve(out, "icon-512.png"), await rasterize(page, icon, 512))
+  const touch = await rasterize(page, tile(1), 180)
+  await writeFile(resolve(out, "apple-touch-icon.png"), touch)
+  await writeFile(resolve(showcase, "apple-touch-icon.png"), touch)
+  await writeFile(resolve(out, "icon-192.png"), await rasterize(page, appIcon, 192))
+  await writeFile(resolve(out, "icon-512.png"), await rasterize(page, appIcon, 512))
   // Spec: a maskable icon may be cut to a circle 80% of its side wide.
-  await writeFile(resolve(out, "icon-maskable-512.png"), await rasterize(page, square({ padding: 0.24, ...tile }), 512))
+  await writeFile(resolve(out, "icon-maskable-512.png"), await rasterize(page, tile(0.88), 512))
 } finally {
   await browser.close()
 }
-console.log(`Wrote favicon.svg, favicon.ico and the PNG icons to ${out}`)
+console.log(`Wrote the favicons and PNG icons to ${out} and ${showcase}`)

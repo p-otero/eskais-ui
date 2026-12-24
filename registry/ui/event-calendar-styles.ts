@@ -34,6 +34,9 @@ const barClassName =
 const titleClassName = "max-w-full truncate font-medium"
 const timeClassName = "max-w-full shrink-0 truncate tabular-nums opacity-85"
 
+/** In a block of one line, which wraps: a time that doesn't fit beside the title goes out of sight. */
+const lineTimeClassName = `flex min-h-full items-center ${timeClassName}`
+
 /** What follows the pointer, and where it would land. */
 const liftedClassName =
   "pointer-events-none absolute top-0 left-0 z-20 shadow-floating ring-2 ring-primary will-change-transform [contain:layout] data-refused:ring-destructive"
@@ -47,6 +50,7 @@ export {
   eventTone,
   landingClassName,
   liftedClassName,
+  lineTimeClassName,
   rowClassName,
   softTone,
   timeClassName,
